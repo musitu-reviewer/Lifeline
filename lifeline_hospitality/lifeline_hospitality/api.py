@@ -198,17 +198,22 @@ def scan_due():
 def room_board():
     _authorize()
     rows=frappe.db.sql("""SELECT r.name AS room,r.room_label,r.capacity,r.readiness,
-        s.name AS stay_id,s.state,s.revision,s.started_at,s.due_at,s.sales_invoice,s.guest_customer
+        s.name AS stay_id,s.state,s.revision,s.started_at,s.due_at,s.sales_invoice,s.guest_customer,s.tariff_quote_json
         FROM `tabLifeline Room` r LEFT JOIN `tabLifeline Stay` s ON s.name=r.active_stay
         ORDER BY r.name LIMIT 101""",as_dict=True)
     if len(rows)>100: frappe.throw("Synthetic board capacity exceeded")
     now=_now()
     for row in rows:
+        snapshot=row.pop("tariff_quote_json",None)
+        row.tariff_quoted=bool(snapshot)
+        if snapshot:
+            quote=json.loads(snapshot)
+            row.grace_until=policy.stamp(quote["grace_until"])
         if row.stay_id:
             row.started_at=_api_time(row.started_at); row.due_at=_api_time(row.due_at)
             row.overdue=bool(policy.alert(dict(row),now))
         else: row.overdue=False
-    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","guest_choices":[{"id":_fixture_guest(),"label":"Synthetic guest (test only)"}],"financial_posting_enabled":False,"synthetic_cash_candidate":True}
+    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","guest_choices":[{"id":_fixture_guest(),"label":"Synthetic guest (test only)"}],"financial_posting_enabled":False,"synthetic_cash_candidate":True,"duration_tariffs_enabled":frappe.conf.get("lifeline_duration_tariffs") is not None}
 
 @frappe.whitelist(methods=["GET"])
 def current_alerts():

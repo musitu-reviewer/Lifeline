@@ -20,7 +20,7 @@ function storage(failWrite=false){
   return {map,getItem:k=>map.get(k)??null,setItem:(k,v)=>{if(failWrite)throw Error("Storage blocked");map.set(k,v);},removeItem:k=>map.delete(k)};
 }
 async function flush(){for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));}
-async function loadPage(store,post,actor="reception@example.test",board=null,folio=null){
+async function loadPage(store,post,actor="reception@example.test",board=null,folio=null,quote=null){
   let tick;
   const root=new Element("main");
   const document={createElement:tag=>new Element(tag),hidden:false};
@@ -29,6 +29,7 @@ async function loadPage(store,post,actor="reception@example.test",board=null,fol
     if(type==="POST")return post(method,args);
     if(method.endsWith(".room_board")){if(board)return {message:await board()};return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",guest_choices:[{id:"LIFELINE SYNTHETIC GUEST",label:"Synthetic guest"}],rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};}
     if(method.endsWith(".folio_summary")&&folio)return {message:await folio(args)};
+    if(method.endsWith(".quote_stay")&&quote)return {message:await quote(args)};
     if(method.endsWith(".current_shift"))return {message:null};
     return {message:[]};
   }};
@@ -117,4 +118,39 @@ test("native folio displays exact cents and clears unavailable or mismatched rea
   result={...result,revision:2};button.click();await flush();assert.match(node().textContent,/Native folio unavailable/);
   result=null;button.click();await flush();assert.match(node().textContent,/Native folio unavailable/);
   assert.equal(calls.length,0);
+});
+
+
+test("configured tariff requires preview and binds exact server quote to check-in",async()=>{
+  const posts=[],reads=[];
+  const board=()=>({classification:"SYNTHETIC",server_utc:"2026-12-16T17:00:00Z",duration_tariffs_enabled:true,guest_choices:[{id:"LIFELINE SYNTHETIC GUEST",label:"Synthetic guest"}],rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]});
+  const quote={quote_id:"synthetic-quote",version:"SYNTHETIC-V1",mode:"HOURLY",hours:1,currency:"USD",amount_minor:"500",start_at:"2026-12-16T17:00:00Z",due_at:"2026-12-16T18:00:00Z",expires_at:"2026-12-16T17:02:00Z",grace_until:"2026-12-16T18:10:00Z"};
+  const page=await loadPage(storage(),async(method,args)=>{posts.push([method,args]);return {room:"TEST-01",stay_id:"SYNTH-01",revision:1,state:"ACTIVE"};},"reception@example.test",board,null,args=>{reads.push(args);return quote;});
+  const nodes=()=>descendants(page.root);
+  const button=label=>nodes().find(n=>n.tagName==="button"&&n.textContent===label);
+  nodes().find(n=>n.tagName==="select"&&n.id.startsWith("guest-")).value="LIFELINE SYNTHETIC GUEST";
+  button("Start stay").click();await flush();assert.equal(posts.length,0);
+  button("Preview approved tariff").click();await flush();
+  assert.match(nodes().find(n=>n.attributes["aria-label"]==="Approved tariff quote").textContent,/USD 5\.00/);
+  assert.equal(JSON.stringify(reads[0]),JSON.stringify({mode:"HOURLY",hours:"1"}));
+  const hours=nodes().find(n=>n.tagName==="input"&&n.type==="number");
+  hours.value="2";hours.listeners.input();button("Start stay").click();await flush();assert.equal(posts.length,0);
+  hours.value="1";hours.listeners.input();button("Preview approved tariff").click();await flush();
+  button("Start stay").click();await flush();
+  assert.equal(posts.length,1);
+  assert.equal(posts[0][1].due_at,quote.due_at);
+  assert.equal(JSON.stringify(posts[0][1].tariff_quote),JSON.stringify(quote));
+});
+
+test("Tari offline text read is explicit and clears the input",async()=>{
+  const calls=[];
+  const page=await loadPage(storage(),async(method,args)=>{
+    calls.push([method,args]);return {message:{mode:"OFFLINE_TEXT_ONLY",mutation:false,tool:"rooms.list_available",rooms:["TEST-01"],as_of:"2026-12-16T06:00:00Z"}};
+  });
+  const n=descendants(page.root);
+  const field=n.find(x=>x.attributes["aria-label"]==="Tari synthetic text query");field.value="Show available rooms";
+  n.find(x=>x.tagName==="button"&&x.textContent==="Tari: offline text (limited)").click();await flush();
+  assert.equal(field.value,"");
+  assert.equal(calls.length,1);assert.equal(calls[0][0],"lifeline_hospitality.tari.offline_text");
+  assert.ok(descendants(page.root).some(x=>x.textContent.includes("Offline text (read only): TEST-01")));
 });

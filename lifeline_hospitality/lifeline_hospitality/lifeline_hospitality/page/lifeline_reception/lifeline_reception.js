@@ -120,6 +120,17 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
             el("p",result?.status==="ABSTAIN"?"Tari abstained.":(result?.rooms||[]).join(", ")||"None",readPanel);
         }catch(e){readPanel.replaceChildren();el("p","Local model unavailable or disabled.",readPanel);}
     });
+    button("Tari: offline text (limited)",async()=>{
+        const text=utterance.value;utterance.value="";
+        readPanel.replaceChildren();
+        try{
+            const result=await call("tari.offline_text",{text},"POST");
+            if(result?.mode!=="OFFLINE_TEXT_ONLY"||result.mutation!==false)throw Error("Unexpected offline response");
+            if(result.status==="ABSTAIN"){el("p","Offline text: unsupported query; no action taken.",readPanel);return;}
+            if(!["rooms.list_available","stays.list_due"].includes(result.tool)||!Array.isArray(result.rooms))throw Error("Unexpected read response");
+            el("p","Offline text (read only): "+(result.rooms.join(", ")||"None")+" · as of "+cat(result.as_of),readPanel);
+        }catch(e){el("p","Offline text unavailable; no action taken.",readPanel);}
+    });
     async function printQz(intent){
         if(busy||pending.value||pending.blocked||!window.confirm("Print one synthetic test copy on the approved Epson queue?"))return;
         busy=true;
@@ -235,10 +246,11 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                         node.setAttribute("aria-label","Room time remaining");
                         countdowns.set(room.room,{node,stay:room.stay_id,revision:room.revision,changed:false});
                     }
+                    if(room.grace_until)el("p","Approved grace until "+cat(room.grace_until)+" (does not change occupancy)",box);
                     el("p",room.guest_customer?"Guest: "+room.guest_customer:"Guest binding absent — reconcile before billing.",box);
                 }
                 if(room.readiness==="READY"||room.readiness==="OCCUPIED"){
-                    const value=dueInput(box);
+                    const value=data.duration_tariffs_enabled===true&&room.readiness==="READY"||room.tariff_quoted?()=>null:dueInput(box);
                     if(room.readiness==="READY"){
                         const guestLabel=el("label","Select approved synthetic guest",box);
                         const guest=el("select","",box);guest.id="guest-"+crypto.randomUUID();guestLabel.htmlFor=guest.id;
@@ -249,17 +261,52 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                             const opt=el("option",choice.label,guest);opt.value=choice.id;admitted.add(choice.id);
                         }
                         guest.value="";
+                        let quote=null;
+                        let readQuote=()=>null;
+                        if(data.duration_tariffs_enabled===true){
+                            const modeLabel=el("label","Approved stay mode",box);
+                            const mode=el("select","",box);mode.id="mode-"+crypto.randomUUID();modeLabel.htmlFor=mode.id;
+                            for(const k of ["HOURLY","OVERNIGHT"]){const opt=el("option",k,mode);opt.value=k;}
+                            mode.value="HOURLY";
+                            const hoursLabel=el("label","Whole hours (hourly only)",box);
+                            const hours=el("input","",box);hours.id="hours-"+crypto.randomUUID();hoursLabel.htmlFor=hours.id;hours.type="number";hours.min=1;hours.max=48;hours.step=1;hours.value="1";
+                            const preview=el("p","Request approved tariff before starting.",box);preview.setAttribute("aria-label","Approved tariff quote");
+                            const selection=()=>mode.value==="HOURLY"?{mode:"HOURLY",hours:hours.value}:{mode:mode.value};
+                            let selected=null;
+                            const invalidate=()=>{quote=null;selected=null;preview.textContent="Request approved tariff before starting.";};
+                            mode.addEventListener("change",()=>{hours.disabled=mode.value!=="HOURLY";invalidate();});
+                            hours.addEventListener("input",invalidate);
+                            readQuote=()=>selected===JSON.stringify(selection())?quote:null;
+                            button("Preview approved tariff",async()=>{
+                                invalidate();
+                                const input=selection(), fingerprint=JSON.stringify(input);
+                                try{
+                                    const result=await call("quote_stay",input);
+                                    if(fingerprint!==JSON.stringify(selection())||!result||result.mode!==input.mode||result.currency!=="USD"||
+                                       typeof result.quote_id!=="string"||!result.due_at||!result.expires_at)throw Error("Invalid quote");
+                                    const price=exactUsd(result.amount_minor);
+                                    const deadline=cat(result.due_at),expiry=cat(result.expires_at);
+                                    quote=result;selected=fingerprint;
+                                    preview.textContent=price+" · "+result.version+" · due "+deadline+" · confirm before "+expiry;
+                                }catch(e){invalidate();preview.textContent="Approved tariff unavailable; no stay started.";}
+                            },box);
+                        }
                         button("Start stay",()=>{
                             const due_at=value(),customer=guest.value;
                             if(!admitted.has(customer)){status.textContent="Select an approved synthetic guest before starting a stay.";return;}
-                            if(due_at)submit("check_in",{room:room.room,due_at,customer});
+                            if(data.duration_tariffs_enabled===true){
+                                const q=readQuote();
+                                if(!q){status.textContent="Preview the approved tariff before starting a stay.";return;}
+                                submit("check_in",{room:room.room,due_at:q.due_at,customer,tariff_quote:q});
+                            }else if(due_at)submit("check_in",{room:room.room,due_at,customer});
                         },box);
                     } else{
                         const stayArgs={room:room.room,stay_id:room.stay_id,revision:room.revision};
                         const folio=el("p","Native folio not yet read.",box);folio.setAttribute("role","status");folio.setAttribute("aria-label","Native folio balance");
                         button("View native folio",()=>showFolio(stayArgs,folio),box);
                         if(!room.sales_invoice){
-                            button("Extend before billing",()=>{const due_at=value();if(due_at)submit("extend",{...stayArgs,due_at});},box);
+                            if(room.tariff_quoted)el("p","Priced extension not admitted; manager must reconcile a new approved charge.",box);
+                            else button("Extend before billing",()=>{const due_at=value();if(due_at)submit("extend",{...stayArgs,due_at});},box);
                             button("Create synthetic invoice",()=>submit("accounting.create_invoice",stayArgs),box);
                         }else{
                             el("p","Native invoice: "+room.sales_invoice,box);

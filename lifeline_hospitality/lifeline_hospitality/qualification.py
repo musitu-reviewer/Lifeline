@@ -176,3 +176,39 @@ def measure_due(room):
     return {"classification":"SYNTHETIC","samples":len(vals),"max_db_lag_us":max(vals),
             "all_db_lags_within_5s":all(0<=n<=5000000 for n in vals),
             "ui_delivery":"NOT_MEASURED","audio":"NOT_MEASURED","rows":rows}
+
+
+def smoke_duration_tariffs(room, manager):
+    """Exercise approved synthetic quote -> native stay -> invoice with exact values."""
+    api._gate()
+    prior=frappe.session.user
+    if prior!="Administrator" or not isinstance(manager,str) or not manager.endswith("@example.test"):
+        frappe.throw("Qualification operator and synthetic manager required",frappe.PermissionError)
+    cfg={"version":"SYNTHETIC-V1","currency":"USD","hourly_minor":"500","overnight_minor":"2400",
+         "max_hourly_hours":12,"overnight_start":"00:01","overnight_checkout":"00:00","grace_minutes":10}
+    sentinel=object(); old=frappe.conf.get("lifeline_duration_tariffs",sentinel)
+    try:
+        frappe.conf["lifeline_duration_tariffs"]=cfg
+        frappe.set_user(manager)
+        results=[]
+        for mode,hours,expected in (("HOURLY",3,"1500"),("OVERNIGHT",None,"2400")):
+            # Each case rolls back completely before reusing the same disposable room.
+            quote=api.quote_stay(mode,hours)
+            assert quote["amount_minor"]==expected
+            s=api.check_in(room,quote["due_at"],uuid.uuid4().hex,
+                           customer="LIFELINE SYNTHETIC GUEST",tariff_quote=quote)
+            assert s["tariff_quote"]==quote
+            stored=frappe.get_doc("Lifeline Stay",s["stay_id"])
+            assert policy._time(api._api_time(stored.due_at))==policy._time(quote["due_at"])
+            inv=accounting.create_invoice(room,s["stay_id"],s["revision"],uuid.uuid4().hex)
+            assert inv["amount_minor"]==expected
+            folio=accounting.folio_summary(room,s["stay_id"],s["revision"])
+            assert folio["billed_minor"]==expected and folio["outstanding_minor"]==expected
+            results.append({"mode":mode,"native_amount_minor":expected,"currency":"USD","snapshot_match":True})
+            frappe.db.rollback()
+        return {"classification":"SYNTHETIC_DURATION_TARIFF_NATIVE","results":results,"release_authorized":False}
+    finally:
+        frappe.db.rollback()
+        frappe.set_user(prior)
+        if old is sentinel: frappe.conf.pop("lifeline_duration_tariffs",None)
+        else: frappe.conf["lifeline_duration_tariffs"]=old

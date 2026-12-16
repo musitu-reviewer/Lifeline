@@ -108,3 +108,25 @@ The original Build 01/02 instructions above are historical; this supplement take
 - QZ: install verified local QZ Tray and vendor JS on isolated workstation. Configure supported signed trust/approved private origin using official QZ instructions and local CA/certificate under operator custody. Silent printing may require a paid certificate or own trusted root; no unauthorized purchase or disabled trust checks. Configure `lifeline_qz_probe` exactly `{"enabled":1,"printer":"<exact installed EPSON TM-T20III queue>"}` only after trust verification. Use a manager's own synthetic receipt intent and one-use QZ action; inspect physical print, cut and matching amount, verify client ack vs paper, failure/quarantine, duplicate denial, copy and no duplicate GL. Do not enable arbitrary signing endpoints or change QZ settings to bypass prompts. The app does not supply signed trust credentials; external qualification mandatory. Native print permission paths must also be denied or audited.
 - Tari: provision exact pinned compatible llama-server GGUF, tokenizer/template and license; run service at 127.0.0.1:8088 with OS-level egress denial, no secrets/DB access, CPU/RAM limits. Enable `lifeline_local_model_probe=1` only for synthetic site. Test allowed query, malformed model output, hostile input, unauthorized role, service loss, latency, offline restart. Run `python hardware/offline_voice_probe.py <local pinned manifest.json> --synthetic-isolated-host` in separate no-egress test host with approved Whisper/Piper/ffmpeg files. The manifest expects exact keys whisper_cli, whisper_model, piper_cli, piper_voice, piper_voice_config, ffmpeg, each a local absolute path and sha256. Test live microphone and speech output, no raw retention, actual 100-question intent suite and combined load. The supplied eSpeak WAV is fallback synthesis evidence only.
 - Independent acceptance: run exact-source SBOM/license/dependency/secret scans and independent human code/security review; independently verify MariaDB consistent backup/restic encryption, restore on clean separate host, balances/receipt intents/due alerts/role denial, outage/recovery/rollback and actual physical Epson plus customer hardware and staff acceptance. Obtain approved fiscal applicability and commercial signoff; no release on self-authored evidence.
+
+
+## Approved duration tariff candidate (synthetic only)
+
+A fresh native migration adds the read-only stay tariff snapshot. Set the site-local
+`lifeline_duration_tariffs` object only after explicit synthetic fixture approval:
+`version`, `currency` (USD), `hourly_minor`, `overnight_minor`, `max_hourly_hours`
+(integer 1–48), `overnight_start` and `overnight_checkout` (Harare HH:MM, checkout
+next local day), and `grace_minutes` (integer 0–120). No live customer rates are
+provided. Reception previews a server quote (120-second expiry), explicitly
+confirms the guest and exact quote, and the server validates it again before
+saving the immutable stay snapshot. Invoice creation uses that snapshot rather
+than repricing from current configuration. Priced extensions remain denied until
+an approved incremental charge and native transaction acceptance exist. The
+legacy unpriced synthetic fixture remains available only when duration config
+is absent. Grace is informational; expiry never vacates a room. The
+`smoke_duration_tariffs` runner uses deliberately synthetic rates, not customer
+prices. It verifies the native hourly and overnight invoices and rollback.
+
+Tari's explicit offline text button is a limited deterministic read-only mode
+without ASR, TTS, local LLM, internet or mutation. Full offline voice/model
+qualification remains a separate acceptance gate.
