@@ -1,0 +1,58 @@
+name: Hospitality V4 esbuild native security rebuild
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-esbuild-security.yml'
+      - 'ci/rebuild_esbuild.sh'
+      - 'ci/acquire_esbuild_fixture.py'
+      - 'ci/esbuild_compatibility.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  esbuild:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Rebuild exact public source with verified Go toolchain
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          docker build --platform linux/amd64 -f ci/Dockerfile.restic-rebuild -t lifeline-esbuild-builder:qualification ci
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/rebuild_esbuild.sh:/probe.sh:ro" -w /work --entrypoint /bin/bash)
+          docker run "${common[@]}" lifeline-esbuild-builder:qualification /probe.sh acquire
+          docker run --network none "${common[@]}" lifeline-esbuild-builder:qualification /probe.sh build
+          cp -a "$work/esbuild-evidence" esbuild-evidence
+          cp -a "$work/esbuild-transfer" esbuild-transfer
+      - name: Verify exact locked JavaScript wrapper and native API parity
+        run: |
+          set -euo pipefail
+          python3 ci/acquire_esbuild_fixture.py
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-node-bench -t lifeline-esbuild-node:qualification ci
+          common=(--rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/esbuild-inputs:/input:ro" -v "$PWD/esbuild-transfer:/replacement:ro" -v "$PWD/ci/esbuild_compatibility.cjs:/probe.cjs:ro" --entrypoint /opt/node/bin/node)
+          docker run "${common[@]}" -e ESBUILD_BINARY_PATH=/input/esbuild-linux-64/package/bin/esbuild lifeline-esbuild-node:qualification /probe.cjs /input/esbuild/package/lib/main.js > esbuild-evidence/publisher-fixture.json
+          docker run "${common[@]}" -e ESBUILD_BINARY_PATH=/replacement/esbuild lifeline-esbuild-node:qualification /probe.cjs /input/esbuild/package/lib/main.js > esbuild-evidence/rebuilt-fixture.json
+          cmp esbuild-evidence/publisher-fixture.json esbuild-evidence/rebuilt-fixture.json
+          cp esbuild-evidence/go-build-info.txt esbuild-evidence/go-release-sha256.txt esbuild-evidence/source-commit.txt esbuild-transfer/
+          printf '%s\n' '{"classification":"SCOPED_ESBUILD_FIXED_GO_REBUILD","esbuild":"0.14.54","go":"1.27.5","locked_wrapper_api_parity":"PASS","full_desk_rebuild":"NOT_RUN","full_candidate_scan":"NOT_RUN","release_authorized":false}' | tee esbuild-transfer/report.json
+          (cd esbuild-transfer && sha256sum esbuild LICENSE.md go-build-info.txt go-release-sha256.txt source-commit.txt report.json > SHA256SUMS)
+          (cd esbuild-evidence && sha256sum *.txt *.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: esbuild-fixed-go-transfer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: esbuild-transfer/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: esbuild-fixed-go-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: esbuild-evidence/
+          if-no-files-found: error
+          retention-days: 14
