@@ -1,0 +1,35 @@
+{
+  "classification": "SCOPED_PATCHED_IMAGE_AND_DESK_FAILURE_CHECKPOINT_NOT_RELEASE",
+  "date": "2026-12-16",
+  "release_authorized": false,
+  "patched_image": {
+    "run": 49785449942,
+    "job": 153379176784,
+    "artifact": 16994066300,
+    "artifact_digest": "sha256:0650bcfa18783b340a0cde6b719c97607c150e0b9d2e3bf27e8f409d6ebbd38e",
+    "os_packages": 549,
+    "python_distributions": 227,
+    "trivy": {
+      "critical": 0,
+      "high": 29
+    },
+    "grype": {
+      "critical": 2,
+      "high": 80
+    },
+    "secret_count": 0,
+    "ignored_records": 0,
+    "runtime_exit": 0,
+    "security_gate": false,
+    "scope": "Python/service image with Restic replacement and Node runtime; no native site qualification"
+  },
+  "desk": {
+    "run": 49787454208,
+    "job": 153386078335,
+    "conclusion": "failure",
+    "stage": "Frappe Studio Vite build",
+    "cause": "Missing socketio_port export in synthetic common_site_config.json",
+    "corrective_change": "Add public fixture-only socketio_port value without modifying recovered publisher sources",
+    "green": "NOT_RUN_AT_CHECKPOINT"
+  }
+}

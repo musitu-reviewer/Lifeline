@@ -74,11 +74,11 @@ def acquire():
     (OUT/"banking-source-preflight.json").write_text(json.dumps({"classification":"RECOVERED_PUBLIC_BANKING_SOURCE","entry_sha256":sha(banking_entry),"app_sha256":sha(banking_app),"release_authorized":False},indent=2))
     sites=BENCH/"sites";sites.mkdir()
     (sites/"apps.txt").write_text("frappe\nerpnext\n")
-    # ERPNext banking's Vite proxyOptions imports the Bench common config
-    # even during an offline production build. Provide only a synthetic
-    # loopback development port, never real site configuration or secrets.
+    # Banking's proxy and Frappe Studio's socket module import these
+    # public development port values during the offline production build.
+    # This is an inert build fixture, not a live site or service binding.
     config=sites/"common_site_config.json"
-    config.write_text(json.dumps({"webserver_port":8000})+"\n")
+    config.write_text(json.dumps({"webserver_port":8000,"socketio_port":9000})+"\n")
     (OUT/"synthetic-bench-config.json").write_text(json.dumps({
         "classification":"OFFLINE_BUILD_CONFIGURATION_ONLY",
         "sha256":sha(config),"production_site":"NOT_RUN","release_authorized":False
