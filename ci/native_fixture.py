@@ -154,17 +154,6 @@ def setup_fixture(frappe,path):
     for email,role,accounts_role in [('reception@example.test',ROLES[0],'Accounts User'),('manager@example.test',ROLES[1],'Accounts Manager')]:
         frappe.get_doc({'doctype':'User','email':email,'first_name':'Fixture '+role,'enabled':1,'user_type':'System User','send_welcome_email':0,'new_password':secrets.token_urlsafe(32),'roles':[{'role':role},{'role':accounts_role}]}).insert()
         if 'System Manager' in frappe.get_roles(email): raise ValueError('Unexpected broad fixture role')
-    # Native manager permission must include the exact synthetic service item
-    # required by ERPNext's price-list read. No broad Stock or System Manager role.
-    manager="manager@example.test"
-    if not frappe.has_permission("Item",ptype="read",doc=item,user=manager):
-        frappe.share.add("Item",item.name,user=manager,read=1,write=0,submit=0,share=0,notify=0)
-    if not frappe.has_permission("Item",ptype="read",doc=item,user=manager):
-        raise ValueError("Synthetic manager still lacks exact service item read permission")
-    shares=frappe.get_all("DocShare",filters={"share_doctype":"Item","share_name":item.name,"user":manager},fields=["read","write","submit","share","everyone"])
-    for grant in shares:
-        if grant.read!=1 or any(grant.get(k) for k in ("write","submit","share","everyone")):
-            raise ValueError("Synthetic item grant exceeds read-only scope")
     for room in ('TEST-01','TEST-02'):
         frappe.get_doc({'doctype':'Lifeline Room','code':room,'room_label':room,'capacity':2,'readiness':'READY'}).insert()
     if any(frappe.db.count(name) for name in COUNTED): raise ValueError('Fixture is not financially empty')

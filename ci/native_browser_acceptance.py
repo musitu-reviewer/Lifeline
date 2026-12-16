@@ -1,0 +1,135 @@
+"""Actual sandboxed Chromium browser and real native database on an isolated CI fixture."""
+import argparse,datetime as dt,json,os,pathlib,secrets,sys
+SITE="lifeline-v4.test"
+ACTOR="reception@example.test"
+COMPANY="LIFELINE SYNTHETIC"
+
+def require(v,msg):
+    if not v:raise ValueError(msg)
+
+def configure(args):
+    require(os.environ.get("CI")=="true" and os.environ.get("CI_PROJECT_ID")=="90373863","Authorized CI only")
+    require(os.getuid()!=0,"Non-root application process required")
+    require(args.bench.resolve()==pathlib.Path("/home/frappe/frappe-bench"),"Exact publisher bench")
+    require(args.work.name=="browser" and args.work.parent.name.startswith("lifeline-native."),"Disposable work path")
+    cfg=json.loads((args.bench/"sites"/SITE/"site_config.json").read_text())
+    require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1,"Synthetic admission")
+    require(cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Local database only")
+
+def frappe_action(args,mode):
+    import frappe
+    frappe.init(site=SITE,sites_path=str(args.bench/"sites"));frappe.connect();frappe.set_user("Administrator")
+    try:
+        from lifeline_hospitality import api
+        api._gate()
+        require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Synthetic company")
+        if mode=="prepare":
+            from frappe.utils.password import update_password
+            password=secrets.token_urlsafe(32)
+            update_password(ACTOR,password)
+            frappe.db.commit()
+            with (args.work/"credential.json").open("x") as f:json.dump({"actor":ACTOR,"password":password},f)
+            os.chmod(args.work/"credential.json",0o600)
+        else:
+            rows=frappe.get_all("Lifeline Stay",filters={"room":"TEST-02"},fields=["name","room","state","revision"])
+            require(len(rows)==1 and rows[0]["state"]=="ACTIVE","Expected one committed native stay")
+            require(frappe.db.count("Sales Invoice")==0 and frappe.db.count("Payment Entry")==0,"Unexpected financial mutation")
+            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"release_authorized":False}))
+    finally:frappe.db.rollback();frappe.destroy()
+
+def serve(args):
+    # Preserve native Frappe HTTP middleware and authentication, and serve the
+    # publisher's real static assets from its local bench. No debug server.
+    os.chdir(args.bench/"sites")
+    from frappe.app import application
+    from werkzeug.middleware.shared_data import SharedDataMiddleware
+    from werkzeug.serving import run_simple
+    app=SharedDataMiddleware(application,{"/assets":str(args.bench/"sites"/"assets")})
+    run_simple("127.0.0.1",18080,app,use_reloader=False,use_debugger=False,threaded=True,ssl_context=(str(args.work/"tls.pem"),str(args.work/"tls.key")))
+
+def browser(args):
+    from selenium import webdriver
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support.ui import WebDriverWait
+    from selenium.webdriver.support import expected_conditions as EC
+    from selenium.webdriver.chrome.service import Service
+    credential=json.loads((args.work/"credential.json").read_text())
+    options=webdriver.ChromeOptions()
+    options.binary_location="/usr/bin/chromium"
+    for flag in ("--headless=new","--window-size=1280,900","--disable-dev-shm-usage","--no-first-run","--no-default-browser-check","--disable-background-networking"):
+        options.add_argument(flag)
+    options.add_argument("--user-data-dir="+str(args.work/"profile"))
+    options.set_capability("goog:loggingPrefs",{"browser":"ALL"})
+    driver=webdriver.Chrome(service=Service("/usr/bin/chromedriver",log_output=str(args.work/"driver.log")),options=options)
+    wait=WebDriverWait(driver,45)
+    try:
+        origin="https://lifeline-v4.test:18080"
+        driver.get(origin+"/login")
+        # Record only pre-authentication diagnostics, never cookies or form values.
+        diagnostics={"classification":"PREAUTH_BROWSER_DIAGNOSTICS","url":driver.current_url.split("?")[0],"title":driver.title,"visible_inputs":driver.execute_script("return Array.from(document.querySelectorAll('input')).filter(e=>e.getClientRects().length).map(e=>({id:e.id,type:e.type,name:e.name}))"),"body_text":driver.find_element(By.TAG_NAME,"body").text[:1500]}
+        print(json.dumps(diagnostics),flush=True)
+        require(driver.current_url.startswith(origin+"/"),"Unexpected browser origin")
+        require(not driver.title.startswith("Privacy error"),"Browser certificate verification failed")
+        wait.until(EC.visibility_of_element_located((By.ID,"login_email"))).send_keys(credential["actor"])
+        wait.until(EC.visibility_of_element_located((By.ID,"login_password"))).send_keys(credential["password"])
+        # Frappe renders multiple login sections, some hidden. Select only a
+        # unique displayed enabled submit control in the visible login form.
+        def login_button(d):
+            email=d.find_element(By.ID,"login_email")
+            form=email.find_element(By.XPATH,"ancestor::form[1]")
+            buttons=[b for b in form.find_elements(By.CSS_SELECTOR,"button.btn-login,button[type='submit']") if b.is_displayed() and b.is_enabled()]
+            if len(buttons)>1:raise ValueError("Ambiguous visible login submit controls")
+            return buttons[0] if buttons else False
+        wait.until(login_button).click()
+        wait.until(lambda d:d.get_cookie("sid") and d.get_cookie("sid")["value"]!="Guest")
+        # Verify native login actually admitted the expected restricted actor.
+        # Verify the server-authenticated identity rather than cookie encoding or timing.
+        wait.until(lambda d:d.current_url.startswith(origin+"/") and ("/desk" in d.current_url or "/app" in d.current_url))
+        identity=driver.execute_async_script("""const done=arguments[0];fetch("/api/method/frappe.auth.get_logged_user",{credentials:"same-origin",cache:"no-store"}).then(async r=>done({status:r.status,actor:(await r.json()).message})).catch(()=>done({status:0}));""")
+        require(identity=={"status":200,"actor":ACTOR},"Server-authenticated actor mismatch")
+        print(json.dumps({"classification":"NATIVE_BROWSER_SERVER_IDENTITY","verified_tls":"PASS","authenticated_actor":"PASS","release_authorized":False}),flush=True)
+        # Derive the desk prefix from the actual post-login route, not a bypass.
+        wait.until(lambda d:"/desk" in d.current_url or "/app" in d.current_url)
+        prefix="/desk" if "/desk" in driver.current_url else "/app"
+        driver.get(origin+prefix+"/lifeline-reception")
+        try:
+            wait.until(EC.visibility_of_element_located((By.XPATH,"//*[contains(text(),'Connected to synthetic site')]")))
+        except Exception:
+            # Post-authentication diagnostics: no cookies, headers or form values.
+            import re
+            info=driver.execute_script("""return {
+                path:location.pathname,title:document.title,
+                frappe_loaded:typeof frappe!=='undefined',
+                route:typeof frappe!=='undefined'&&frappe.get_route?frappe.get_route():null,
+                page_registered:typeof frappe!=='undefined'&&!!frappe.pages?.['lifeline-reception'],
+                page_heading:document.querySelector('.page-title')?.textContent?.slice(0,200)||null,
+                statuses:Array.from(document.querySelectorAll('[role=status]')).filter(e=>e.getClientRects().length).map(e=>e.textContent.slice(0,200)).slice(0,10),
+                articles:document.querySelectorAll('article').length};""")
+            status=driver.execute_async_script("""const done=arguments[0];fetch('/api/method/lifeline_hospitality.api.room_board',{credentials:'same-origin',cache:'no-store'}).then(async r=>{let j=await r.json();done({status:r.status,has_room_array:Array.isArray(j.message?.rooms),exception_type:j.exc_type||null});}).catch(()=>done({status:0}));""")
+            logs=[]
+            for row in driver.get_log("browser"):
+                msg=row.get("message","")
+                if re.search(r"(?i)(password|token|cookie|authorization|credential|secret|sid=)",msg):continue
+                logs.append({"level":row.get("level"),"message":msg[:250]})
+            print(json.dumps({"classification":"SYNTHETIC_DESK_DIAGNOSTICS","page":info,"read_only_room_board":status,"console":logs[-20:]}),flush=True)
+            raise
+        card=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]")))
+        due=(dt.datetime.now(dt.timezone(dt.timedelta(hours=2)))+dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
+        field=card.find_element(By.CSS_SELECTOR,"input[type=datetime-local]")
+        # Browser-native input value plus events; no direct mutation RPC.
+        driver.execute_script("arguments[0].value=arguments[1]; arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",field,due)
+        card.find_element(By.XPATH,".//button[normalize-space()='Start stay']").click()
+        wait.until(EC.alert_is_present()).accept()
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'OCCUPIED')]")))
+        driver.refresh()
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'OCCUPIED')]")))
+        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"full_financial_browser":"NOT_RUN","release_authorized":False}))
+    finally:
+        driver.quit()
+        (args.work/"credential.json").unlink(missing_ok=True)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("phase",choices=("prepare","serve","browser","readback"));p.add_argument("--bench",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);a=p.parse_args();configure(a)
+    if a.phase=="serve":serve(a)
+    elif a.phase=="browser":browser(a)
+    else:frappe_action(a,a.phase)

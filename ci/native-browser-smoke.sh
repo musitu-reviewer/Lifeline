@@ -21,6 +21,7 @@ if pgrep -x mariadbd || pgrep -x redis-server; then echo "Unexpected pre-existin
 # All listeners bind to loopback; no shared database or production credentials.
 tmp=$(mktemp -d /tmp/lifeline-native.XXXXXXXX)
 cleanup() {
+  if [ -n "${web_pid:-}" ]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
   if [ -n "${redis_pid:-}" ]; then kill "$redis_pid" 2>/dev/null || true; fi
   if [ -n "${db_pid:-}" ]; then kill "$db_pid" 2>/dev/null || true; wait "$db_pid" 2>/dev/null || true; fi
 }
@@ -118,31 +119,56 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
-counts() { as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase counts; }
-counts | tee "$out/before-counts.json"
-as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.qualification.smoke --kwargs '{"room":"TEST-01","receptionist":"reception@example.test","manager":"manager@example.test"}' | tee "$out/native-smoke.json"
-counts | tee "$out/after-smoke-counts.json"
-# Split tender remains an independent mandatory integration release gate.
-# This branch isolates the already qualified cash scenario, then runs its own
-# durability and specialized acceptance checks. No full-financial-pass claim.
-printf '%s\n' '{"split_tender":"SEPARATE_INTEGRATION_GATE_NOT_RUN","release_authorized":false}' > "$out/independent-scope.json"
-# After non-persistent golden cases, exercise a real committed payment on the
-# disposable site, then restart the local database and replay from a new process.
-cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/native_durability.py"
-mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
-as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/durability-write.json"
-old_db_pid="$db_pid"
-kill -TERM "$db_pid"
-wait "$db_pid"
-db_pid=
-test ! -e "$tmp/db/mysql.pid"
-mariadbd --no-defaults --user=mysql --datadir="$tmp/db" --bind-address=127.0.0.1 --port=13306 --socket="$tmp/db/mysql.sock" --pid-file="$tmp/db/mysql.pid" --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-name-resolve > "$tmp/db-restart.log" 2>&1 & db_pid=$!
-[ "$old_db_pid" != "$db_pid" ]
-for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent >/dev/null 2>&1 && break; sleep 1; done
-mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent
-printf '{"previous_pid":%s,"restarted_pid":%s,"shutdown":"CLEAN","database_ready":true}\n' "$old_db_pid" "$db_pid" > "$out/database-restart.json"
-as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/durability-replay.json"
-cp "$repo/ci/native_concurrent_payment.py" "$tmp/native_concurrent_payment.py"; chmod 644 "$tmp/native_concurrent_payment.py"
-mkdir "$tmp/race"; chown "$frappe_uid:$frappe_gid" "$tmp/race"; chmod 700 "$tmp/race"
-as_frappe env/bin/python "$tmp/native_concurrent_payment.py" --sites-path "$bench_dir/sites" --work "$tmp/race" | tee "$out/concurrent-first-write.json"
-printf '%s\n' '{"classification":"SCOPED_NATIVE_SYNTHETIC_BASELINE","release_authorized":false,"independent_scanners":"NOT_RUN","full_browser":"NOT_RUN"}' > "$out/scope.json"
+# The digest-pinned production publisher stores built assets outside sites.
+# CI overrides the publisher entrypoint, so restore the normal asset link
+# before invoking the real native login and Desk templates.
+python3 "$repo/ci/link_publisher_assets.py" --bench "$bench_dir" --work "$tmp" | tee "$out/publisher-assets.json"
+as_frappe test -r "$bench_dir/sites/assets/assets.json"
+# Native browser qualification is independent of the financial golden-case job.
+apt-get -y --no-remove --no-install-recommends install chromium chromium-driver python3-selenium libnss3-tools openssl
+cp "$repo/ci/native_browser_acceptance.py" "$tmp/native_browser_acceptance.py"
+chmod 644 "$tmp/native_browser_acceptance.py"
+mkdir "$tmp/browser"; chown "$frappe_uid:$frappe_gid" "$tmp/browser"; chmod 700 "$tmp/browser"
+# Ephemeral synthetic CA and exact DNS certificate. Trust only in a dedicated
+# browser profile; never disable certificate verification or the sandbox.
+mkdir -p "$tmp/browser/home/.pki/nssdb"
+chown -R "$frappe_uid:$frappe_gid" "$tmp/browser/home"
+printf '%s\n' '127.0.0.1 lifeline-v4.test' >> /etc/hosts
+openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 1 -subj '/CN=Lifeline disposable CI test CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$tmp/browser/ca.key" -out "$tmp/browser/ca.pem" >/dev/null 2>&1
+openssl req -new -newkey rsa:2048 -nodes -sha256 -subj '/CN=lifeline-v4.test' -keyout "$tmp/browser/tls.key" -out "$tmp/browser/tls.csr" >/dev/null 2>&1
+printf '%s\n' 'subjectAltName=DNS:lifeline-v4.test' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' > "$tmp/browser/tls.ext"
+openssl x509 -req -in "$tmp/browser/tls.csr" -CA "$tmp/browser/ca.pem" -CAkey "$tmp/browser/ca.key" -CAcreateserial -days 1 -sha256 -extfile "$tmp/browser/tls.ext" -out "$tmp/browser/tls.pem" >/dev/null 2>&1
+rm -f "$tmp/browser/ca.key" "$tmp/browser/tls.csr" "$tmp/browser/tls.ext" "$tmp/browser/ca.srl"
+chown "$frappe_uid:$frappe_gid" "$tmp/browser/tls.key" "$tmp/browser/tls.pem" "$tmp/browser/ca.pem"
+chmod 600 "$tmp/browser/tls.key"
+as_frappe env HOME="$tmp/browser/home" certutil -N -d "sql:$tmp/browser/home/.pki/nssdb" --empty-password
+as_frappe env HOME="$tmp/browser/home" certutil -A -d "sql:$tmp/browser/home/.pki/nssdb" -n lifeline-disposable-ci-ca -t 'C,,' -i "$tmp/browser/ca.pem"
+as_frappe env/bin/python "$tmp/native_browser_acceptance.py" prepare --bench "$bench_dir" --work "$tmp/browser"
+# No debugger, public bind, privilege expansion or browser sandbox bypass.
+as_frappe env/bin/python "$tmp/native_browser_acceptance.py" serve --bench "$bench_dir" --work "$tmp/browser" > "$tmp/browser/server.log" 2>&1 & web_pid=$!
+ready=0
+for _ in $(seq 1 30); do
+  if ! kill -0 "$web_pid" 2>/dev/null; then echo "Native server exited before TLS readiness"; break; fi
+  if as_frappe /usr/bin/python3 -c 'import ssl,sys,urllib.request; op=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=sys.argv[1]))); r=op.open("https://lifeline-v4.test:18080/login",timeout=2); assert r.status==200 and r.geturl().startswith("https://lifeline-v4.test:18080/"); print("Verified HTTPS readiness: HTTP",r.status)' "$tmp/browser/ca.pem" > "$tmp/browser/readiness.log" 2>&1; then ready=1; break; fi
+  sleep 1
+done
+if [ "$ready" != 1 ]; then
+  # Only bounded exception classes, file/line references and status diagnostics.
+  # Never persist cookies, configuration values, or server request payloads.
+  /usr/bin/python3 - "$tmp/browser/readiness.log" "$tmp/browser/server.log" <<'PY'
+import pathlib,re,sys
+for name in sys.argv[1:]:
+    p=pathlib.Path(name)
+    if not p.is_file():continue
+    for line in p.read_text(errors="replace").splitlines()[-70:]:
+        if re.search(r'(?i)(password|secret|token|authorization|cookie|credential|site_config)',line):continue
+        if re.search(r'(Error|Exception|Traceback|File ".*", line [0-9]+|Running on|HTTP/[0-9.]+)',line):
+            print(p.name+": "+line[:300])
+PY
+  exit 1
+fi
+cat "$tmp/browser/readiness.log"
+as_frappe env HOME="$tmp/browser/home" /usr/bin/python3 "$tmp/native_browser_acceptance.py" browser --bench "$bench_dir" --work "$tmp/browser" | tee "$out/browser-result.json"
+as_frappe env/bin/python "$tmp/native_browser_acceptance.py" readback --bench "$bench_dir" --work "$tmp/browser" | tee "$out/browser-readback.json"
+kill "$web_pid"; wait "$web_pid" || true; web_pid=
+printf '%s\n' '{"classification":"SCOPED_NATIVE_BROWSER_SYNTHETIC","release_authorized":false,"physical_hardware":"NOT_RUN","production_acceptance":"NOT_RUN"}' > "$out/scope.json"
