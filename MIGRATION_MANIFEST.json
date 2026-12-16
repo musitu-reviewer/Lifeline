@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/p1-native-tender-readback-20261216",
-  "source_commit": "7f6c81207a70f35bdb92d68f7b05b92844ad1cb2",
-  "source_files": 98,
+  "source_branch": "recovery/hospitality-v4-continuous-checkpoint-20261216-0636",
+  "source_commit": "2a4375e044fcdd233fe0b7970830a6052ed20844",
+  "source_files": 99,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",

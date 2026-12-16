@@ -132,6 +132,14 @@ def setup_fixture(frappe,path):
     frappe.db.set_single_value('Selling Settings','cust_master_name','Customer Name')
     frappe.db.set_single_value('Stock Settings','item_naming_by','Item Code')
     customer=frappe.get_doc({'doctype':'Customer','customer_name':CUSTOMER,'customer_type':'Individual','customer_group':first_leaf(frappe,'Customer Group'),'territory':first_leaf(frappe,'Territory')}).insert()
+    # Setup-wizard masters are absent from the publisher's raw site install.
+    # Provision only the exact synthetic selling list required by invoice validation.
+    price_list_name="LIFELINE SYNTHETIC USD SELLING"
+    if not frappe.db.exists("Price List",price_list_name):
+        price_list=frappe.get_doc({"doctype":"Price List","price_list_name":price_list_name,"currency":"USD","selling":1,"buying":0,"enabled":1}).insert()
+        if price_list.name!=price_list_name:raise ValueError("Unexpected synthetic price list naming")
+    price_list=frappe.get_doc("Price List",price_list_name)
+    if price_list.currency!="USD" or not price_list.selling or not price_list.enabled:raise ValueError("Invalid synthetic price list")
     uom=ensure_fixture_uom(frappe)
     item=frappe.get_doc({'doctype':'Item','item_code':ITEM,'item_name':ITEM,'item_group':first_leaf(frappe,'Item Group'),'stock_uom':uom,'is_stock_item':0,'is_sales_item':1,'is_purchase_item':0}).insert()
     if customer.name!=CUSTOMER or item.name!=ITEM: raise ValueError('Native fixture naming mismatch')

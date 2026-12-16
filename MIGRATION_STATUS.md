@@ -1,5 +1,5 @@
 # Branch snapshot
 
-Source: qualification/p1-native-tender-readback-20261216 at 7f6c81207a70f35bdb92d68f7b05b92844ad1cb2.
+Source: recovery/hospitality-v4-continuous-checkpoint-20261216-0636 at 2a4375e044fcdd233fe0b7970830a6052ed20844.
 
 Public preservation snapshot only; no CI or release authorization.

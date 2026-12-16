@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-16",
+  "integration": {
+    "branch": "integration/hospitality-v4-gitlab-recovery-20261216",
+    "commit": "b83060e92570d11613fc56009d55cae4d1c75d78",
+    "pipeline": 3205969504
+  },
+  "verified": {
+    "p0": {
+      "packages": 135,
+      "critical": 0,
+      "high": 0,
+      "native_abi_functions": "PASS",
+      "jobs": [
+        19024459825,
+        19024534467
+      ]
+    },
+    "expanded_os": {
+      "packages": 528,
+      "critical": 0,
+      "high": 0,
+      "job": 19024187000,
+      "scope": "OS only; embedded Go failed"
+    },
+    "python": {
+      "registry_wheels": 215,
+      "source_wheels": 6,
+      "recovered_forks": 2,
+      "installed": 223,
+      "required": 226,
+      "pip_check": "PASS",
+      "jobs": [
+        19024206855,
+        19024513022
+      ]
+    },
+    "publisher_sources": {
+      "files": 12216,
+      "job": 19024513020
+    },
+    "unit_tests": {
+      "count": 53,
+      "result": "PASS"
+    },
+    "client_regression": {
+      "count": 3,
+      "result": "PASS"
+    }
+  },
+  "active": [
+    {
+      "name": "Restic signed replacement and combined toolchain",
+      "pipeline": 3205952255,
+      "job": 19024523850,
+      "commit": "048e7a06927bac0fe82a3cff95be8b9bea0638f9"
+    },
+    {
+      "name": "Exact application builds and independent scanning",
+      "pipeline": 3205971201,
+      "job": 19024657764,
+      "commit": "3a359389bc33f786c60a80062200f059f21b160a"
+    },
+    {
+      "name": "Native financial baseline, synthetic USD price list corrected",
+      "pipeline": 3205969504,
+      "job": 19024646389,
+      "commit": "b83060e92570d11613fc56009d55cae4d1c75d78"
+    },
+    {
+      "name": "Native Chromium trusted TLS",
+      "pipeline": 3205965710,
+      "job": 19024619495,
+      "commit": "759ebb4e89730cc5cc15f9a914f1ca26c30f960b"
+    },
+    {
+      "name": "Native eight-connection concurrent payment",
+      "pipeline": 3205971773,
+      "job": 19024661569,
+      "commit": "3e1ffd9c86935f9833914cfb0e756d1bda96d3d2"
+    },
+    {
+      "name": "Native financial PDF parity",
+      "pipeline": 3205972107,
+      "job": 19024663434,
+      "commit": "57b1dae8c74df997bf08f3e2cc25ab8fbfb6feff"
+    }
+  ],
+  "last_confirmed_financial_failure": "Mandatory selling_price_list, price_list_currency and plc_conversion_rate; corrected and rerun, not yet passed.",
+  "release": {
+    "decision": "NO_GO",
+    "reason": "No single integrated candidate has passed all P0–P2 gates; full site, finance, browser, PDF, combined vulnerability and secret scans remain unverified.",
+    "suppression": false,
+    "production_deployed": false,
+    "paid_service_purchase": false,
+    "runner_billing_verified": false
+  },
+  "resume": "Inspect live pipeline jobs; reconcile branch heads before changes. Repair failed real checks without weakening gates. Consolidate only verified artifacts and rerun complete candidate."
+}
