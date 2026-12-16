@@ -1,0 +1,49 @@
+name: Hospitality V4 npm archive dependency qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-npm-tar.yml'
+      - 'ci/qualify_npm_tar.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  npm_tar:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire public same-range release and verify offline npm parity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          mkdir -p npm-tar-evidence
+          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-npm-tar:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-npm-tar:qualification > npm-tar-evidence/builder-image-id.txt
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/qualify_npm_tar.py:/probe.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          rc=0
+          docker run "${common[@]}" lifeline-npm-tar:qualification /probe.py acquire || rc=$?
+          if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-npm-tar:qualification /probe.py qualify || rc=$?; fi
+          if [ -d "$work/npm-tar-evidence" ]; then cp -a "$work/npm-tar-evidence/." npm-tar-evidence/; fi
+          if [ "$rc" = 0 ]; then cp -a "$work/npm-tar-transfer" npm-tar-transfer; (cd npm-tar-transfer && sha256sum -c SHA256SUMS); fi
+          exit "$rc"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: npm-tar-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: npm-tar-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: success()
+        with:
+          name: npm-tar-qualified-transfer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: npm-tar-transfer/
+          if-no-files-found: error
+          retention-days: 14
