@@ -63,6 +63,29 @@ def main():
         result['cases'][name] = report
         assert report['pass'] == (not failures), name
         assert set(failures).issubset(report['failures']), name
+    # Both PDF generators can agree on the same incorrect value. Compare
+    # actual extracted documents against independent fixture identifiers.
+    oracle_cases = [
+        ('larger_amount', 'USD 115.00', '15.00', False),
+        ('negative_amount', 'USD -15.00', '15.00', False),
+        ('accounting_negative', 'USD (15.00)', '15.00', False),
+        ('excess_precision', 'USD 15.001', '15.00', False),
+        ('grouped_amount', 'USD 1,015.00', '15.00', False),
+        ('longer_invoice', 'Invoice ACC-SINV-00010', 'ACC-SINV-0001', False),
+        ('suffixed_invoice', 'Invoice ACC-SINV-0001-extra', 'ACC-SINV-0001', False),
+        ('exact_amount', 'Invoice ACC-SINV-0001 USD 15.00', '15.00', True),
+    ]
+    result['independent_oracle_cases'] = {}
+    for name, actual, term, expected_pass in oracle_cases:
+        path = out / ('oracle-' + name + '.pdf')
+        path.write_bytes(pdf_bytes([actual]))
+        manifest['oracle-' + name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        document = extract(path)
+        assert document['pages'] == [actual], name
+        report = compare(document, document, [term])
+        assert report['pass'] == expected_pass, name
+        assert set(report['failures']) == (set() if expected_pass else {'reference_required_term_1','candidate_required_term_1'}), name
+        result['independent_oracle_cases'][name] = report
     (out/'report.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))
 
