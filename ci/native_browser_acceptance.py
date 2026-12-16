@@ -53,7 +53,7 @@ def frappe_action(args,mode):
             os.chmod(args.work/"credential.json",0o600)
         else:
             rows=frappe.get_all("Lifeline Stay",filters={"room":"TEST-02"},fields=["name","room","state","revision","guest_customer"])
-            require(len(rows)==1 and rows[0]["state"]=="ACTIVE","Expected one committed native stay")
+            require(len(rows)==1 and rows[0]["state"]=="CHECKED_OUT" and rows[0]["revision"]==2,"Expected one explicitly checked-out native stay")
             require(rows[0]["guest_customer"]==GUEST_CUSTOMER,"Native committed stay must reference selected Customer")
             require(frappe.db.exists("Customer",GUEST_CUSTOMER),"Bound native Customer absent")
             from lifeline_hospitality import policy
@@ -76,8 +76,17 @@ def frappe_action(args,mode):
                 verify_voucher("Payment Entry",pe.name,vector(cfg["cash_account"],cfg["receivable_account"],amount))
                 require(frappe.db.count("Lifeline Receipt Intent",{"payment":pe.name,"copy_no":0})==1,"Original receipt intent mismatch")
             require(frappe.db.count("Lifeline Receipt Intent")==2 and frappe.db.count("Lifeline Shift Payment")==2,"Unexpected receipt or shift linkage count")
-            require(frappe.db.count("Lifeline Room",{"readiness":"OCCUPIED"})==1,"Financial operation changed occupancy")
-            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","physical_print":"NOT_RUN","release_authorized":False}))
+            room=frappe.get_doc("Lifeline Room","TEST-02")
+            require(room.readiness=="DIRTY" and not room.active_stay and stay.checked_out_at,"Checkout did not preserve housekeeping boundary")
+            require(frappe.db.count("Lifeline Room",{"readiness":"OCCUPIED"})==0,"Unexpected occupied room")
+            require(frappe.db.count("Lifeline Shift")==1,"Unexpected shift count")
+            shifts=frappe.get_all("Lifeline Shift",fields=["name","state","cashier","opening_minor","result_json"])
+            shift=shifts[0]
+            require(shift.cashier==ACTOR and shift.state=="CLOSED" and str(shift.opening_minor)=="1000","Unexpected cashier shift")
+            result=json.loads(shift.result_json)
+            require(result=={"expected_minor":"2500","counted_minor":"2500","difference_minor":"0","ledger_difference_minor":"0","state":"CLOSED"},"Cashier reconciliation mismatch")
+            require(frappe.db.count("Lifeline Shift Payment",{"shift":shift.name})==2,"Cashier allocations missing")
+            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","explicit_checkout":"PASS","room_readiness":"DIRTY","shift_reconciliation":result,"physical_print":"NOT_RUN","release_authorized":False}))
     finally:frappe.db.rollback();frappe.destroy()
 
 def serve(args):
@@ -261,7 +270,18 @@ def browser(args):
         driver.refresh()
         wait.until(EC.visibility_of_element_located(binding))
         read_folio("Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
-        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","scope":"SYNTHETIC_USD_CASHIER","physical_print":"NOT_RUN","release_authorized":False}))
+        # Staff checkout is explicit and follows authoritative settlement.
+        click_room("Checkout → dirty");confirm()
+        dirty=(By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[normalize-space()='DIRTY']")
+        wait.until(EC.visibility_of_element_located(dirty))
+        require(not room_card().find_elements(By.CSS_SELECTOR,"[aria-label='Room time remaining']"),"Checkout left active countdown")
+        enter_money("Counted cash (USD minor units)","2500")
+        driver.find_element(By.XPATH,"//button[normalize-space()='Count and close shift']").click();confirm()
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Open shift']")))
+        driver.refresh()
+        wait.until(EC.visibility_of_element_located(dirty))
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Open shift']")))
+        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","scope":"SYNTHETIC_USD_CASHIER","physical_print":"NOT_RUN","release_authorized":False}))
     finally:
         try:
             if driver is not None:driver.quit()
