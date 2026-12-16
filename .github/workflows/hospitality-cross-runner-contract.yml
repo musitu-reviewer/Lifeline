@@ -1,0 +1,39 @@
+name: Hospitality V4 cross-runner envelope contract
+on:
+  push:
+    branches: [workstream/hospitality-cross-runner-recovery-20261216]
+    paths:
+      - 'ci/cross_runner_crypto.py'
+      - 'ci/test_cross_runner_crypto.py'
+      - '.github/workflows/hospitality-cross-runner-contract.yml'
+      - 'ci/cross_runner_recovery.py'
+      - 'ci/verify_cross_runner_recovery.py'
+      - 'ci/native-erpnext-smoke.sh'
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Execute cryptographic envelope contract
+        run: |
+          set -eu
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          /home/frappe/frappe-bench/env/bin/python ci/test_cross_runner_crypto.py
+      - name: Parse integrated recovery qualification sources
+        run: |
+          set -eu
+          bash -n ci/native-erpnext-smoke.sh
+          python3 - <<'PY'
+          import ast,pathlib
+          for p in ('ci/cross_runner_crypto.py','ci/cross_runner_recovery.py','ci/verify_cross_runner_recovery.py'):
+              ast.parse(pathlib.Path(p).read_text(),filename=p)
+          PY

@@ -157,13 +157,52 @@ if [ "$runtime_mode" = ubuntu-combined ]; then
   test -d "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" && as_frappe ln -s "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" "$bench_dir/sites/assets/lifeline_hospitality"
 fi
 for key in redis_cache redis_queue redis_socketio; do as_frappe bench set-config -g "$key" redis://127.0.0.1:16379; done
-as_frappe bench new-site lifeline-v4.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext
+site_db_args=()
+case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
+  cross-runner-source|cross-runner-recipient)
+    test "$runtime_mode" = publisher
+    test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 separate runner synthetic recovery'
+    test "${GITHUB_REPOSITORY_ID:-}" = 1498891738
+    test "${LIFELINE_QUALIFICATION_MODE}" = "cross-runner-${LIFELINE_RECOVERY_ROLE}"
+    site_db_args=(--db-name lifeline_cross_restore)
+    ;;
+esac
+as_frappe bench new-site lifeline-v4.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext "${site_db_args[@]}"
 unset db_admin site_admin
 as_frappe bench --site lifeline-v4.test set-config -p lifeline_synthetic_demo 1
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase roles
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
+  cross-runner-source|cross-runner-recipient)
+    cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"
+    cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"
+    chmod 644 "$tmp/native_durability.py" "$tmp/github_qualification_context.py"
+    mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
+    transfer_args=(--work "$tmp" --config "$bench_dir/sites/lifeline-v4.test/site_config.json" --state "$tmp/durable/durability-state.json")
+    if [ "$LIFELINE_RECOVERY_ROLE" = source ]; then
+      as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/source-committed.json"
+      as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/source-replay.json"
+      env/bin/python "$repo/ci/cross_runner_recovery.py" export "${transfer_args[@]}" | tee "$out/source-transfer.json"
+    else
+      kill -TERM "$db_pid"; wait "$db_pid"; db_pid=
+      test ! -e "$tmp/db/mysql.sock"
+      kill -TERM "$redis_pid"; wait "$redis_pid"; redis_pid=
+      mkdir "$tmp/restored-db"; chown mysql:mysql "$tmp/restored-db"
+      mariadb-install-db --no-defaults --user=mysql --datadir="$tmp/restored-db" --auth-root-authentication-method=socket --skip-test-db > "$tmp/restore-db-init.log" 2>&1
+      mariadbd --no-defaults --user=mysql --datadir="$tmp/restored-db" --bind-address=127.0.0.1 --port=13306 --socket="$tmp/restored-db/mysql.sock" --pid-file="$tmp/restored-db/mysql.pid" --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-name-resolve > "$tmp/restore-db.log" 2>&1 & db_pid=$!
+      for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/restored-db/mysql.sock" -u root ping --silent >/dev/null 2>&1 && break; sleep 1; done
+      mariadb-admin --no-defaults --socket="$tmp/restored-db/mysql.sock" -u root ping --silent
+      env/bin/python "$repo/ci/cross_runner_recovery.py" restore "${transfer_args[@]}" | tee "$out/recipient-restore.json"
+      redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no --protected-mode yes > "$tmp/restore-redis.log" 2>&1 & redis_pid=$!
+      for _ in $(seq 1 30); do redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG && break; sleep 1; done
+      redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG
+      as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/recipient-financial-readback.json"
+    fi
+    exit 0
+    ;;
+esac
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = rq-catchup ]; then
   test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 native RQ alert qualification'
   test "${GITHUB_ACTIONS:-}" = true

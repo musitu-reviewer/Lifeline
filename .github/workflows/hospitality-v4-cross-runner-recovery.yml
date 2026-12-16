@@ -1,0 +1,144 @@
+name: Hospitality V4 separate runner synthetic recovery
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-cross-runner-recovery.yml'
+      - 'ci/cross_runner_recovery.py'
+      - 'ci/cross_runner_crypto.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hospitality-cross-runner-recovery-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native_erpnext_baseline:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        role: [source, recipient]
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+    env:
+      LIFELINE_RECOVERY_ROLE: ${{ matrix.role }}
+      LIFELINE_RUNTIME_MODE: publisher
+      LIFELINE_QUALIFICATION_MODE: cross-runner-${{ matrix.role }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact context and encryption contract
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 ci/github_qualification_context.py native-runtime
+          /home/frappe/frappe-bench/env/bin/python ci/test_cross_runner_crypto.py
+          mkdir native-evidence
+          printf '{"classification":"CROSS_RUNNER_RECOVERY_CONTEXT","commit":"%s","run":"%s","attempt":"%s","role":"%s","release_authorized":false}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$LIFELINE_RECOVERY_ROLE" > native-evidence/context.json
+      - name: Generate recipient-only ephemeral key
+        if: matrix.role == 'recipient'
+        run: /home/frappe/frappe-bench/env/bin/python ci/cross_runner_recovery.py prepare-recipient
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: matrix.role == 'recipient'
+        with:
+          name: cross-recovery-recipient-public-${{ github.run_id }}-${{ github.run_attempt }}
+          path: recipient-public/recipient.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for recipient public key
+        if: matrix.role == 'source'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /home/frappe/frappe-bench/env/bin/python ci/cross_runner_recovery.py wait-public
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.role == 'source'
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: ${{ github.run_id }}
+          name: cross-recovery-recipient-public-${{ github.run_id }}-${{ github.run_attempt }}
+          path: recipient-public
+      - name: Create and encrypt committed native financial fixture
+        if: matrix.role == 'source'
+        run: bash ci/native-erpnext-smoke.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: matrix.role == 'source'
+        with:
+          name: cross-recovery-encrypted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: encrypted-transfer/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for authenticated encrypted backup
+        if: matrix.role == 'recipient'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /home/frappe/frappe-bench/env/bin/python ci/cross_runner_recovery.py wait-encrypted
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.role == 'recipient'
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: ${{ github.run_id }}
+          name: cross-recovery-encrypted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: encrypted-transfer
+      - name: Restore on separate runner and verify independent native ledger
+        if: matrix.role == 'recipient'
+        run: bash ci/native-erpnext-smoke.sh
+      - name: Remove private key from recipient scratch directory
+        if: always() && matrix.role == 'recipient'
+        run: /home/frappe/frappe-bench/env/bin/python ci/cross_runner_recovery.py cleanup
+      - name: Hash bounded native metadata evidence
+        if: always()
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cross-recovery-evidence-${{ matrix.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  consolidate:
+    needs: native_erpnext_baseline
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cross-recovery-evidence-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-recovery-input/source
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cross-recovery-evidence-recipient-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-recovery-input/recipient
+      - name: Verify exact source and recipient hosted jobs and native evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir cross-recovery-report
+          python3 ci/verify_cross_runner_recovery.py cross-recovery-input cross-recovery-report/report.json
+          (cd cross-recovery-report && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: cross-recovery-consolidated-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-recovery-report/
+          if-no-files-found: error
+          retention-days: 14

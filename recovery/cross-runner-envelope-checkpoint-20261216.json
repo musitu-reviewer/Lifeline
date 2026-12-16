@@ -1,0 +1,19 @@
+{
+  "classification": "SCOPED_CROSS_RUNNER_ENVELOPE_TDD_NOT_RELEASE",
+  "red": {
+    "commit": "8b9d7640f685a2950e4979f053cb6ecc4a457556205f1240c2cac89109850777",
+    "run": 49794585882,
+    "job": 153410591888,
+    "assertion_failures": 3
+  },
+  "green": {
+    "commit": "e31c1aa2f12fce7dd656366373c6987f422daefc95907de0011500bfe4694923",
+    "run": 49794963422,
+    "job": 153411914169,
+    "tests_passed": 3
+  },
+  "same_test_command": "/home/frappe/frappe-bench/env/bin/python ci/test_cross_runner_crypto.py",
+  "matrix_restore": "NOT_RUN",
+  "physical_separate_host": "NOT_ESTABLISHED",
+  "release_authorized": false
+}
