@@ -49,7 +49,7 @@ def verify(frappe,state):
     return evidence
 
 
-def record(frappe,path):
+def record(frappe,path,lose_ack=False):
     from lifeline_hospitality import api, accounting, shifts
     require(not path.exists(),"State file already exists")
     require(not any(count(frappe).values()),"Fresh zero-transaction site required")
@@ -67,10 +67,35 @@ def record(frappe,path):
     state["ledger"]=verify(frappe,state)
     state["counts"]=count(frappe)
     require(state["counts"]["Payment Entry"]==1 and state["counts"]["Sales Invoice"]==1 and state["counts"]["Lifeline Receipt Intent"]==1,"Unexpected committed fixture counts")
+    if lose_ack:
+        # Private test oracle, not a client response. A new process must
+        # independently prove commitment before accepting this oracle.
+        with path.open("x") as stream:
+            json.dump(state,stream,indent=2);stream.flush();os.fsync(stream.fileno())
+        frappe.db.commit()
+        # Deliberately lose the application response after the real commit.
+        # No successful response or graceful request teardown is emitted.
+        os._exit(75)
     frappe.db.commit()
     with path.open("x") as stream:
         json.dump(state,stream,indent=2);stream.flush();os.fsync(stream.fileno())
     print(json.dumps({"classification":"SYNTHETIC_NATIVE_DURABILITY_WRITE","counts":state["counts"],"release_authorized":False}))
+
+
+def reconcile_lost_ack(frappe,path):
+    from lifeline_hospitality import accounting
+    state=json.loads(path.read_text())
+    require(state["room"]==ROOM and state["invoice"]["amount_minor"]==TOTAL,"Independent fixture oracle mismatch")
+    require(count(frappe)==state["counts"],"Lost response does not establish committed counts")
+    require(verify(frappe,state)==state["ledger"],"Lost response does not establish committed ledger")
+    stay=state["stay"];shift=state["shift"]
+    frappe.set_user(ACTOR)
+    result=accounting.receive_cash(ROOM,stay["stay_id"],stay["revision"],TOTAL,state["keys"]["payment"],shift["shift_id"])
+    require(result==state["payment"],"Exact-key reconciliation differs from original native result")
+    frappe.db.commit()
+    frappe.set_user("Administrator")
+    require(count(frappe)==state["counts"] and verify(frappe,state)==state["ledger"],"Lost-response reconciliation changed financial records")
+    print(json.dumps({"classification":"SYNTHETIC_NATIVE_LOST_ACK_RECONCILIATION","counts":state["counts"],"commit_independently_observed":True,"response_lost_after_commit":True,"exact_key_replay":True,"duplicate_records":0,"transport_fault_injection":"APPLICATION_PROCESS_EXIT_ONLY","release_authorized":False}))
 
 
 def replay(frappe,path):
@@ -95,7 +120,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sites-path",type=Path,required=True)
     parser.add_argument("--state",type=Path,required=True)
-    parser.add_argument("--phase",choices=("record","replay"),required=True)
+    parser.add_argument("--phase",choices=("record","replay","record-unacknowledged","reconcile-unacknowledged"),required=True)
     a=parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS")=="true":
         from github_qualification_context import validate
@@ -114,7 +139,14 @@ def main():
         require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Exact synthetic company required")
         from lifeline_hospitality import api
         api._gate()
-        (record if a.phase=="record" else replay)(frappe,a.state)
+        if a.phase=="record-unacknowledged":
+            require(os.environ.get("GITHUB_ACTIONS")=="true","GitHub synthetic process interruption only")
+            record(frappe,a.state,lose_ack=True)
+        elif a.phase=="reconcile-unacknowledged":
+            require(os.environ.get("GITHUB_ACTIONS")=="true","GitHub synthetic reconciliation only")
+            reconcile_lost_ack(frappe,a.state)
+        else:
+            (record if a.phase=="record" else replay)(frappe,a.state)
     finally:
         frappe.db.rollback();frappe.destroy()
 

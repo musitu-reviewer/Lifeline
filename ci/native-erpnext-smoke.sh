@@ -146,7 +146,24 @@ done
 cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/native_durability.py"
 cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"; chmod 644 "$tmp/github_qualification_context.py"
 mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
-as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/durability-write.json"
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  lost_ack_rc=0
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record-unacknowledged || lost_ack_rc=$?
+  [ "$lost_ack_rc" -eq 75 ]
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase reconcile-unacknowledged | tee "$out/lost-ack-reconciliation.json"
+  # Preserve the prior durability artifact contract using the independently
+  # verified reconciliation result, never the precommit oracle alone.
+  python3 - "$out/lost-ack-reconciliation.json" "$out/durability-write.json" <<'PY'
+import json,sys
+from pathlib import Path
+r=json.loads(Path(sys.argv[1]).read_text())
+assert r["classification"]=="SYNTHETIC_NATIVE_LOST_ACK_RECONCILIATION"
+assert r["commit_independently_observed"] is True and r["exact_key_replay"] is True and r["duplicate_records"]==0
+Path(sys.argv[2]).write_text(json.dumps({"classification":"SYNTHETIC_NATIVE_DURABILITY_WRITE","counts":r["counts"],"independent_reconciliation":True,"release_authorized":False})+"\n")
+PY
+else
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/durability-write.json"
+fi
 old_db_pid="$db_pid"
 kill -TERM "$db_pid"
 wait "$db_pid"
