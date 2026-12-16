@@ -1,0 +1,23 @@
+{
+  "classification": "SCOPED_ATOMIC_TENDER_TEST_PROMOTION_CANDIDATE_NOT_RELEASE",
+  "base_revision": "44ee02d0dbececffef90baa7a4e6844ef4b5d090",
+  "qualified_source_revision": "256f5ae075e970aa2ff5fb963897a548275fe916",
+  "source_pipeline": 3206247822,
+  "source_job": 19026583116,
+  "source_status": "success",
+  "scope": {
+    "interrupted_split_tender_rollback": "PASS_SCOPED",
+    "sequential_same_key_retry": 100,
+    "duplicates": 0,
+    "native_ledger_readback": "PASS_SCOPED",
+    "actual_bank_settlement": "NOT_RUN",
+    "power_loss": "NOT_RUN"
+  },
+  "files": {
+    "ci/native-atomic-tender.sh": "d83b4027954e464957b2db878fb2da28de8cd83365e1133ca905d1ab318967e5",
+    "ci/native_atomic_tender.py": "dcc2083dd121e2730a7c5fcfcbbebdd0cd61d25acbcfc5ffa999c28fec93ea37"
+  },
+  "integrated_native_execution": "NOT_RUN",
+  "opt_in_variable": "LIFELINE_QUALIFY_ATOMIC_TENDER=1",
+  "release_authorized": false
+}
