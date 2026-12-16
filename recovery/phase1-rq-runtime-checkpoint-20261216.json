@@ -1,0 +1,60 @@
+{
+  "classification": "SCOPED_PHASE1_QUEUE_AND_RUNTIME_CHECKPOINT_NOT_RELEASE",
+  "rq": {
+    "commit": "fb04cabdaa805830573a927fb67e85f27fa6a00a2118040b32a76e26b9186a44",
+    "run": 49778667866,
+    "job": 153355859503,
+    "artifact": 16988891494,
+    "digest": "sha256:4e05c1f2804ef75eaf5f1dbee34f930bc9698393345d10fbf3b2f99930285dfc",
+    "samples": 2,
+    "db_creation_lag_us": [
+      278032,
+      427350
+    ],
+    "independent_observation_lag_us": [
+      490529,
+      490576
+    ],
+    "five_second_slo": true,
+    "duplicates": 0,
+    "financial_mutations": 0,
+    "occupancy_preserved": true,
+    "ui_delivery": "NOT_MEASURED",
+    "physical_audio": "NOT_MEASURED"
+  },
+  "ubuntu_python": {
+    "run": 49778040213,
+    "job": 153353697134,
+    "artifact": 16987673520,
+    "digest": "sha256:087b1adeecdc66cca768b7a55da013c077e91b8ece31912ab1410adfbc05d0bc",
+    "expected": 226,
+    "installed_exact": 226,
+    "extra_distributions": [],
+    "pip_check": "PASS",
+    "native_imports": "PASS",
+    "flow_web_assets": "PASS",
+    "full_runtime_scan": "NOT_RUN",
+    "native_site": "NOT_RUN"
+  },
+  "financial": {
+    "latest_completed_run": 49777476260,
+    "workers": 100,
+    "acknowledged": 1,
+    "deadlocks": 99,
+    "acceptance": "FAIL",
+    "new_candidate": "87d4128788d436a5615cba8650dc4b61251a67661b523ccdcb185b75d8fe1b55",
+    "candidate_native_run": 49779091423
+  },
+  "browser": {
+    "review_run": 49778699092,
+    "tls": "PASS",
+    "authenticated_actor": "PASS",
+    "boot_page_admitted": true,
+    "page_endpoint_status": 200,
+    "page_endpoint_script_present": true,
+    "desk_page_registered": false,
+    "missing_asset_categories": 8,
+    "native_acceptance": "FAIL"
+  },
+  "release_authorized": false
+}
