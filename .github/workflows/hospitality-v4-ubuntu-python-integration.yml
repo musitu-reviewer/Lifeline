@@ -1,0 +1,67 @@
+name: Hospitality V4 Ubuntu Python runtime integration
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-ubuntu-python-integration.yml'
+      - 'ci/ubuntu_python_integration.py'
+      - 'ci/Dockerfile.ubuntu-python-builder'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-ubuntu-python-integration-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  exact_python_install:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire exact public inputs and integrate without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          out="$PWD/python-integration-evidence"
+          mkdir -p "$out"
+          trap 'rm -rf "$work"' EXIT
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
+          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_inputs.py:/probe/recover_publisher_inputs.py:ro" -v "$PWD/ci/publisher_lock.py:/probe/publisher_lock.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe/recover_publisher_inputs.py)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          docker start -a "$cid"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
+          docker cp "$cid:/tmp/publisher-lock" "$work/"
+          docker rm "$cid" >/dev/null
+          trap 'rm -rf "$work"' EXIT
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-python-builder -t lifeline-ubuntu-python:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-ubuntu-python:qualification > "$out/builder-image-id.txt"
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e PYTHONNOUSERSITE=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -v "$PWD/ci/ubuntu_offline_source_build.py:/probe/ubuntu_offline_source_build.py:ro" -v "$PWD/ci/ubuntu_python_integration.py:/probe/ubuntu_python_integration.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          docker run "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_wheel_resolution.py
+          docker run "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_offline_source_build.py acquire
+          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_offline_source_build.py build
+          docker run "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_python_integration.py acquire
+          rc=0
+          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_python_integration.py integrate || rc=$?
+          if [ -d "$work/integration-evidence" ]; then cp -a "$work/integration-evidence/." "$out/"; fi
+          exit "$rc"
+      - name: Hash metadata evidence
+        if: always()
+        run: |
+          if [ -d python-integration-evidence ]; then
+            (cd python-integration-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-python-integration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: python-integration-evidence/
+          if-no-files-found: error
+          retention-days: 14
