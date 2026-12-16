@@ -1,0 +1,139 @@
+name: Hospitality V4 Python bootstrap wheel ownership qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-python-bootstrap-owner.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owner:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require successful authenticated publisher admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            meta=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49906517996)
+            jq -e '.head_sha=="028fe5470204c050ce55331de510278911f8e0dba67f68ad926c16cadaa082e5" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$meta" >/dev/null
+            if [ "$(jq -r .status <<<"$meta")" = completed ]; then
+              jq -e '.conclusion=="success"' <<<"$meta" >/dev/null
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Authenticated publisher admission has not passed; stopping without another login attempt.' >&2
+          exit 1
+      - name: Authenticate Docker pulls with read-only repository credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo 'Required Docker Hub repository secrets are unavailable.' >&2
+            exit 1
+          fi
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/lifeline-docker.XXXXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          trap - EXIT
+      - name: Identify system-owned bootstrap wheels and compare the unfiltered scan
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          out="$PWD/bootstrap-owner-evidence"
+          mkdir "$out" "$work/scan"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' '{"classification":"SCOPED_UBUNTU_PYTHON_BOOTSTRAP_OWNER_ATTEMPT","release_authorized":false}' > "$out/attempt.json"
+          cat > "$work/Dockerfile" <<'DOCKER'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::By-Hash=true -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install python3.14 python3.14-venv; \
+              apt-get check; test -z "$(dpkg --audit)"; rm -rf /var/lib/apt/lists/*
+          USER 65534:65534
+          DOCKER
+          docker build --platform linux/amd64 -t lifeline-python-bootstrap:qualification "$work"
+          image=$(docker image inspect --format '{{.Id}}' lifeline-python-bootstrap:qualification)
+          printf '%s\n' "$image" > "$out/image-id.txt"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/bin/python3.14 -i "$image" - <<'PY' > "$out/bootstrap-wheels.json"
+          import hashlib,json,pathlib,zipfile,subprocess,os
+          assert os.getuid()!=0
+          roots=(pathlib.Path("/usr/share/python-wheels"),pathlib.Path("/usr/lib/python3.14/ensurepip/_bundled"))
+          rows=[]
+          for root in roots:
+              if not root.is_dir():continue
+              for p in sorted(root.glob("*.whl")):
+                  assert p.is_file() and p.stat().st_size<64*1024*1024
+                  owner=subprocess.run(["dpkg-query","-S",str(p)],capture_output=True,text=True)
+                  with p.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
+                  with zipfile.ZipFile(p) as z:
+                      names=z.namelist()
+                      manifests=[n for n in names if n=="pip/_vendor/vendor.txt"]
+                      for n in manifests:assert z.getinfo(n).file_size<65536
+                      vendored=[line for n in manifests for line in z.read(n).decode().splitlines() if line.lower().startswith("setuptools==")]
+                      bundled=[n for n in names if n.startswith("pip/_vendor/pkg_resources/")]
+                      rows.append({"path":str(p),"sha256":sha,"dpkg_owner":owner.stdout.strip() if owner.returncode==0 else None,"vendored_setuptools":vendored,"pkg_resources_entries":len(bundled)})
+          print(json.dumps({"wheels":rows,"release_authorized":False},indent=2))
+          PY
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image" -ec 'test "$(id -u)" != 0; python3.14 -m venv /tmp/fixture; /tmp/fixture/bin/python -m pip --version; /tmp/fixture/bin/python -m pip check; /tmp/fixture/bin/python -c "import pathlib,pip; p=pathlib.Path(pip.__file__).parent / \"_vendor/vendor.txt\"; print([x for x in p.read_text().splitlines() if x.lower().startswith(\"setuptools==\")])"' > "$out/fresh-venv.txt"
+          docker save -o "$work/image.tar" "$image"
+          sha256sum "$work/image.tar" | cut -d ' ' -f 1 > "$out/archive-sha256.txt"
+          bash ci/verified-scanner-release.sh "$work/image.tar" "$out" "$work/scan"
+          printf '%s  %s\n' "$(cat "$out/archive-sha256.txt")" "$work/image.tar" | sha256sum -c -
+          python3 - "$out" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          w=json.loads((p/"bootstrap-wheels.json").read_text())["wheels"]
+          t=json.loads((p/"trivy.json").read_text())
+          g=json.loads((p/"grype.json").read_text())
+          assert not g.get("ignoredMatches") and not any(r.get("ModifiedFindings") for r in t["Results"])
+          matches=[{"package":v["PkgName"],"version":v["InstalledVersion"],"severity":v["Severity"],"target":r.get("Target"),"fixed":v.get("FixedVersion")} for r in t["Results"] for v in r.get("Vulnerabilities") or [] if v["PkgName"]=="setuptools" and v.get("Severity","").upper() in {"HIGH","CRITICAL"}]
+          report={"classification":"SCOPED_UBUNTU_PYTHON_BOOTSTRAP_OWNER_REVIEW","image_id":(p/"image-id.txt").read_text().strip(),"wheels":w,"trivy_setuptools_findings":matches,"legacy_bootstrap_vendor_detected":any("setuptools==70.3.0" in row["vendored_setuptools"] for row in w),"exact_combined_owner":"NOT_ESTABLISHED","release_authorized":False}
+          (p/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+      - name: Remove temporary registry authentication
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/lifeline-docker.*)
+              docker logout docker.io >/dev/null 2>&1 || true
+              rm -rf "$DOCKER_CONFIG"
+              ;;
+            *) echo 'No job-local Docker credential directory to remove.' ;;
+          esac
+      - name: Hash bounded evidence
+        if: always()
+        run: |
+          if [ -d bootstrap-owner-evidence ]; then
+            (cd bootstrap-owner-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: bootstrap-owner-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bootstrap-owner-evidence/
+          if-no-files-found: error
+          retention-days: 14
