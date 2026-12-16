@@ -31,8 +31,8 @@ def locked_open(shift_id,actor,cfg):
 @frappe.whitelist(methods=["POST"])
 def open_shift(opening_minor,request_id):
     actor=api._authorize(); cfg=_config(); opening=str(policy.amount(opening_minor,"USD"))
+    _account_lock(cfg)
     def action():
-        _account_lock(cfg)
         if frappe.db.sql("""SELECT name FROM `tabLifeline Shift` WHERE company=%s AND cash_account=%s
               AND state IN ('OPEN','REVIEW_REQUIRED') LIMIT 1 FOR UPDATE""",(cfg["company"],cfg["cash_account"])):
             frappe.throw("Existing shift requires closure or review")
@@ -50,6 +50,8 @@ def close_shift(shift_id,counted_minor,request_id,reason=""):
     actor=api._authorize(); cfg=_config(); sid=api._key(shift_id)
     counted=str(policy.amount(counted_minor,"USD"))
     if not isinstance(reason,str) or len(reason)>240: frappe.throw("Invalid close reason")
+    # Keep payment and shift-close operations in the same lock order.
+    _account_lock(cfg)
     def action():
         s=locked_open(sid,actor,cfg)
         links=frappe.db.sql("""SELECT payment FROM `tabLifeline Shift Payment` WHERE shift=%s

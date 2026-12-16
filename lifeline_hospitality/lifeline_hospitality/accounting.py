@@ -174,6 +174,9 @@ def _receive(room,stay_id,revision,legs,request_id,shift_id,operation):
         bank=_bank_fixture(cfg)
     from . import shifts, receipts
     sid=api._key(shift_id)
+    # Serialize on the existing cash-account row before the command lookup.
+    # This keeps the first-use command and all native effects in one transaction.
+    shifts._account_lock(cfg)
     def action():
         shift=shifts.locked_open(sid,actor,cfg)
         r=api._locked_room(code); stay=api._locked_active(r)

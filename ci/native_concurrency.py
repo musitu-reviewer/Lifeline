@@ -172,9 +172,11 @@ def main():
         before=count(frappe);frappe.db.rollback()
     finally:
         frappe.db.rollback();frappe.destroy()
-    # Fresh independent DB sessions; first-use errors may be reconciled only by exact-key replay.
+    # All first-use requests must acknowledge the same result without errors.
+    # A successful replay must not mask a first-use transaction failure.
     first=run_wave(str(a.sites_path),args,1)
-    result=validate_wave(first,WORKERS,1,True)
+    print(json.dumps({'classification':'NATIVE_FIRST_USE_WAVE','workers':WORKERS,'acknowledged':sum(len(r['results']) for r in first),'errors':[e for r in first for e in r['errors']],'release_authorized':False}),flush=True)
+    result=validate_wave(first,WORKERS,1,False)
     frappe=connect(a.sites_path)
     try:
         after=count(frappe);delta=verify_delta(before,after)
