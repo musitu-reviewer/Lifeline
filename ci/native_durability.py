@@ -97,7 +97,11 @@ def main():
     parser.add_argument("--state",type=Path,required=True)
     parser.add_argument("--phase",choices=("record","replay"),required=True)
     a=parser.parse_args()
-    require(os.environ.get("CI")=="true" and os.environ.get("CI_PROJECT_ID")=="90373863","Authorized CI fixture only")
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        from github_qualification_context import validate
+        validate(os.environ,"native_erpnext_baseline")
+    else:
+        require(os.environ.get("CI")=="true" and os.environ.get("CI_PROJECT_ID")=="90373863","Authorized CI fixture only")
     site=(a.sites_path/SITE).resolve()
     require(site.parent==a.sites_path.resolve() and (site/"site_config.json").is_file(),"Exact site required")
     cfg=json.loads((site/"site_config.json").read_text())
