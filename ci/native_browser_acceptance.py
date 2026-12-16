@@ -1,5 +1,5 @@
 """Actual sandboxed Chromium browser and real native database on an isolated CI fixture."""
-import argparse,datetime as dt,json,os,pathlib,secrets,sys
+import argparse,datetime as dt,json,os,pathlib,secrets,shutil,sys
 SITE="lifeline-v4.test"
 ACTOR="reception@example.test"
 COMPANY="LIFELINE SYNTHETIC"
@@ -49,7 +49,12 @@ def serve(args):
     from werkzeug.middleware.shared_data import SharedDataMiddleware
     from werkzeug.serving import run_simple
     app=SharedDataMiddleware(application,{"/assets":str(args.bench/"sites"/"assets")})
-    run_simple("127.0.0.1",18080,app,use_reloader=False,use_debugger=False,threaded=True,ssl_context=(str(args.work/"tls.pem"),str(args.work/"tls.key")))
+    # Host-client mode runs only in a dedicated bridge container with a
+    # loopback-only published port. The database remains container-loopback.
+    bind="0.0.0.0" if args.phase=="serve-host" else "127.0.0.1"
+    if args.phase=="serve-host":
+        require(os.environ.get("LIFELINE_BROWSER_MODE")=="host","Explicit disposable host-client mode")
+    run_simple(bind,18080,app,use_reloader=False,use_debugger=False,threaded=True,ssl_context=(str(args.work/"tls.pem"),str(args.work/"tls.key")))
 
 def browser(args):
     from selenium import webdriver
@@ -59,7 +64,16 @@ def browser(args):
     from selenium.webdriver.chrome.service import Service
     credential=json.loads((args.work/"credential.json").read_text())
     options=webdriver.ChromeOptions()
-    options.binary_location="/usr/bin/chromium"
+    host_mode=args.phase=="browser-host"
+    options.binary_location=shutil.which("google-chrome") if host_mode else "/usr/bin/chromium"
+    require(options.binary_location and pathlib.Path(options.binary_location).is_file(),"Expected browser binary unavailable")
+    driver_path=shutil.which("chromedriver") if host_mode else "/usr/bin/chromedriver"
+    if host_mode and not driver_path:
+        driver_path=str(pathlib.Path(os.environ.get("CHROMEWEBDRIVER","/nonexistent"))/"chromedriver")
+    require(driver_path and pathlib.Path(driver_path).is_file(),"Expected driver unavailable")
+    options.set_capability("acceptInsecureCerts",False)
+    if host_mode:
+        options.add_argument("--host-resolver-rules=MAP lifeline-v4.test 127.0.0.1")
     for flag in ("--headless=new","--window-size=1280,900","--disable-dev-shm-usage","--no-first-run","--no-default-browser-check","--disable-background-networking"):
         options.add_argument(flag)
     options.add_argument("--user-data-dir="+str(args.work/"profile"))
@@ -67,7 +81,7 @@ def browser(args):
     driver=None
     try:
         try:
-            driver=webdriver.Chrome(service=Service("/usr/bin/chromedriver",log_output=str(args.work/"driver.log")),options=options)
+            driver=webdriver.Chrome(service=Service(driver_path,log_output=str(args.work/"driver.log")),options=options)
         except Exception as exc:
             # Startup is pre-authentication. Publish only fixed classifications,
             # not the ChromeDriver log, environment, profile paths or credentials.
@@ -164,7 +178,19 @@ def browser(args):
             (args.work/"credential.json").unlink(missing_ok=True)
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("phase",choices=("prepare","serve","browser","readback"));p.add_argument("--bench",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);a=p.parse_args();configure(a)
-    if a.phase=="serve":serve(a)
-    elif a.phase=="browser":browser(a)
-    else:frappe_action(a,a.phase)
+    p=argparse.ArgumentParser();p.add_argument("phase",choices=("prepare","serve","serve-host","browser","browser-host","readback"));p.add_argument("--bench",type=pathlib.Path);p.add_argument("--work",type=pathlib.Path,required=True);a=p.parse_args()
+    if a.phase=="browser-host":
+        from github_browser_context import validate
+        validate(os.environ)
+        require(os.getuid()!=0 and a.bench is None,"Restricted stock runner browser required")
+        require(a.work.is_dir() and a.work.name.startswith("lifeline-host-browser.") and not a.work.is_symlink(),"Disposable host work directory required")
+        for name in ("credential.json","ca.pem"):
+            f=a.work/name
+            require(f.is_file() and not f.is_symlink() and f.stat().st_uid==os.getuid() and f.stat().st_mode&0o077==0,"Private synthetic handoff required")
+        browser(a)
+    else:
+        require(a.bench is not None,"Native bench required")
+        configure(a)
+        if a.phase in ("serve","serve-host"):serve(a)
+        elif a.phase=="browser":browser(a)
+        else:frappe_action(a,a.phase)

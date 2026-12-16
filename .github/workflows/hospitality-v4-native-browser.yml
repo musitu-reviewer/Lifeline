@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-native-browser.yml'
       - 'ci/native-browser-smoke.sh'
+      - 'ci/native-browser-host.sh'
       - 'ci/native_browser_acceptance.py'
       - 'ci/link_publisher_assets.py'
       - 'ci/github_browser_context.py'
@@ -20,9 +21,6 @@ jobs:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    container:
-      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
-      options: --user 0
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -36,7 +34,8 @@ jobs:
           mkdir -p native-evidence
           python3 ci/github_browser_context.py > native-evidence/github-browser-context.json
           bash -n ci/native-browser-smoke.sh
-          bash ci/native-browser-smoke.sh
+          bash -n ci/native-browser-host.sh
+          bash ci/native-browser-host.sh
       - name: Hash scoped browser evidence
         if: always()
         run: |

@@ -120,7 +120,11 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 python3 "$repo/ci/link_publisher_assets.py" --bench "$bench_dir" --work "$tmp" | tee "$out/publisher-assets.json"
 as_frappe test -r "$bench_dir/sites/assets/assets.json"
 # Native browser qualification is independent of the financial golden-case job.
-apt-get -y --no-remove --no-install-recommends install chromium chromium-driver python3-selenium libnss3-tools openssl
+if [ "${LIFELINE_BROWSER_MODE:-container}" = host ]; then
+  apt-get -y --no-remove --no-install-recommends install openssl
+else
+  apt-get -y --no-remove --no-install-recommends install chromium chromium-driver python3-selenium libnss3-tools openssl
+fi
 cp "$repo/ci/native_browser_acceptance.py" "$tmp/native_browser_acceptance.py"
 cp "$repo/ci/github_browser_context.py" "$tmp/github_browser_context.py"; chmod 644 "$tmp/github_browser_context.py"
 chmod 644 "$tmp/native_browser_acceptance.py"
@@ -137,11 +141,15 @@ openssl x509 -req -in "$tmp/browser/tls.csr" -CA "$tmp/browser/ca.pem" -CAkey "$
 rm -f "$tmp/browser/ca.key" "$tmp/browser/tls.csr" "$tmp/browser/tls.ext" "$tmp/browser/ca.srl"
 chown "$frappe_uid:$frappe_gid" "$tmp/browser/tls.key" "$tmp/browser/tls.pem" "$tmp/browser/ca.pem"
 chmod 600 "$tmp/browser/tls.key"
-as_frappe env HOME="$tmp/browser/home" certutil -N -d "sql:$tmp/browser/home/.pki/nssdb" --empty-password
-as_frappe env HOME="$tmp/browser/home" certutil -A -d "sql:$tmp/browser/home/.pki/nssdb" -n lifeline-disposable-ci-ca -t 'C,,' -i "$tmp/browser/ca.pem"
+if [ "${LIFELINE_BROWSER_MODE:-container}" != host ]; then
+  as_frappe env HOME="$tmp/browser/home" certutil -N -d "sql:$tmp/browser/home/.pki/nssdb" --empty-password
+  as_frappe env HOME="$tmp/browser/home" certutil -A -d "sql:$tmp/browser/home/.pki/nssdb" -n lifeline-disposable-ci-ca -t 'C,,' -i "$tmp/browser/ca.pem"
+fi
 as_frappe env/bin/python "$tmp/native_browser_acceptance.py" prepare --bench "$bench_dir" --work "$tmp/browser"
 # No debugger, public bind, privilege expansion or browser sandbox bypass.
-as_frappe env/bin/python "$tmp/native_browser_acceptance.py" serve --bench "$bench_dir" --work "$tmp/browser" > "$tmp/browser/server.log" 2>&1 & web_pid=$!
+serve_phase=serve
+if [ "${LIFELINE_BROWSER_MODE:-container}" = host ]; then serve_phase=serve-host; fi
+as_frappe env/bin/python "$tmp/native_browser_acceptance.py" "$serve_phase" --bench "$bench_dir" --work "$tmp/browser" > "$tmp/browser/server.log" 2>&1 & web_pid=$!
 ready=0
 for _ in $(seq 1 30); do
   if ! kill -0 "$web_pid" 2>/dev/null; then echo "Native server exited before TLS readiness"; break; fi
@@ -164,7 +172,24 @@ PY
   exit 1
 fi
 cat "$tmp/browser/readiness.log"
-as_frappe env HOME="$tmp/browser/home" /usr/bin/python3 "$tmp/native_browser_acceptance.py" browser --bench "$bench_dir" --work "$tmp/browser" | tee "$out/browser-result.json"
+if [ "${LIFELINE_BROWSER_MODE:-container}" = host ]; then
+  # Synthetic credential and public CA only; no database config, private key or logs.
+  handoff=/tmp/lifeline-browser-handoff
+  mkdir -m 700 "$handoff"
+  install -m 600 "$tmp/browser/credential.json" "$handoff/credential.json"
+  rm -f "$tmp/browser/credential.json"
+  install -m 600 "$tmp/browser/ca.pem" "$handoff/ca.pem"
+  touch "$handoff/ready"
+  for _ in $(seq 1 300); do
+    [ -f "$handoff/accepted" ] && break
+    kill -0 "$web_pid" || exit 1
+    sleep 1
+  done
+  test -f "$handoff/accepted"
+  rm -rf "$handoff"
+else
+  as_frappe env HOME="$tmp/browser/home" /usr/bin/python3 "$tmp/native_browser_acceptance.py" browser --bench "$bench_dir" --work "$tmp/browser" | tee "$out/browser-result.json"
+fi
 as_frappe env/bin/python "$tmp/native_browser_acceptance.py" readback --bench "$bench_dir" --work "$tmp/browser" | tee "$out/browser-readback.json"
 kill "$web_pid"; wait "$web_pid" || true; web_pid=
 printf '%s\n' '{"classification":"SCOPED_NATIVE_BROWSER_SYNTHETIC","release_authorized":false,"physical_hardware":"NOT_RUN","production_acceptance":"NOT_RUN"}' > "$out/scope.json"

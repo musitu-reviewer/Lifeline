@@ -1,0 +1,81 @@
+#!/bin/bash
+# Stock runner browser, isolated digest-pinned native fixture. No privileged
+# container, host networking, sandbox bypass, or TLS verification bypass.
+set -euo pipefail
+umask 077
+python3 ci/github_browser_context.py
+test "$(id -u)" != 0
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+repo="$PWD"
+out="$repo/native-evidence"
+mkdir -p "$out"
+work=$(mktemp -d /tmp/lifeline-host-browser.XXXXXXXX)
+name="lifeline-browser-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+network="$name-net"
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+# Package installation uses the runner's standard signed package sources.
+sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+sudo apt-get -y --no-remove --no-install-recommends install python3-selenium libnss3-tools
+command -v google-chrome
+docker network create "$network" >/dev/null
+docker run -d --name "$name" --network "$network" --publish 127.0.0.1:18080:18080 --user 0 --entrypoint /bin/sleep docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41 infinity >/dev/null
+test "$(docker port "$name" 18080/tcp)" = "127.0.0.1:18080"
+docker exec "$name" mkdir /qualification
+git archive HEAD | docker exec -i "$name" tar -x -C /qualification
+context=()
+for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
+  context+=(-e "$key=${!key}")
+done
+docker exec "${context[@]}" -e LIFELINE_BROWSER_MODE=host -w /qualification "$name" bash ci/native-browser-smoke.sh > "$work/server-output.log" 2>&1 & fixture_pid=$!
+ready=0
+for _ in $(seq 1 900); do
+  if docker exec "$name" test -f /tmp/lifeline-browser-handoff/ready; then ready=1; break; fi
+  if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+if [ "$ready" != 1 ]; then
+  echo "Native fixture did not reach authenticated TLS handoff"
+  docker cp "$name:/qualification/native-evidence/." "$out/" 2>/dev/null || true
+  exit 1
+fi
+# Only two explicitly named synthetic handoff files leave the container.
+for file in credential.json ca.pem; do
+  docker exec "$name" cat "/tmp/lifeline-browser-handoff/$file" > "$work/$file"
+  chmod 600 "$work/$file"
+done
+docker exec "$name" rm -f /tmp/lifeline-browser-handoff/credential.json
+mkdir -p "$work/home/.pki/nssdb"
+HOME="$work/home" certutil -N -d "sql:$work/home/.pki/nssdb" --empty-password
+HOME="$work/home" certutil -A -d "sql:$work/home/.pki/nssdb" -n lifeline-disposable-ci-ca -t 'C,,' -i "$work/ca.pem"
+curl --noproxy '*' --fail --silent --show-error --cacert "$work/ca.pem" --resolve lifeline-v4.test:18080:127.0.0.1 https://lifeline-v4.test:18080/login -o /dev/null
+# The stock runner uses its installed Chrome and matching driver, non-root.
+# Keep only structured browser evidence; never persist raw driver or server logs.
+set +e
+HOME="$work/home" NO_PROXY="localhost,127.0.0.1,lifeline-v4.test" no_proxy="localhost,127.0.0.1,lifeline-v4.test" /usr/bin/python3 ci/native_browser_acceptance.py browser-host --work "$work" > "$work/browser-output.log" 2>&1
+browser_rc=$?
+set -e
+python3 - "$work/browser-output.log" "$out/browser-result.json" <<'PY'
+import json,pathlib,sys
+allowed={"NATIVE_BROWSER_STARTUP_FAILURE","PREAUTH_BROWSER_DIAGNOSTICS","NATIVE_BROWSER_SERVER_IDENTITY","SYNTHETIC_DESK_DIAGNOSTICS","ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION"}
+rows=[]
+for line in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+    try: row=json.loads(line)
+    except ValueError: continue
+    if isinstance(row,dict) and row.get("classification") in allowed: rows.append(row)
+pathlib.Path(sys.argv[2]).write_text(json.dumps(rows,indent=2)+"\n")
+# Print classification only; detailed structured reports are retained.
+for row in rows: print(row["classification"])
+PY
+if [ "$browser_rc" != 0 ]; then
+  docker cp "$name:/qualification/native-evidence/." "$out/" 2>/dev/null || true
+  exit "$browser_rc"
+fi
+docker exec "$name" touch /tmp/lifeline-browser-handoff/accepted
+wait "$fixture_pid"
+docker cp "$name:/qualification/native-evidence/." "$out/"
+test -s "$out/browser-readback.json"
