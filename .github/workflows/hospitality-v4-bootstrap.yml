@@ -1,0 +1,110 @@
+name: Hospitality V4 GitHub qualification bootstrap
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-v4-bootstrap-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  snapshot_integrity:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify current checkout and preserved snapshot
+        env:
+          SNAPSHOT_REF: refs/remotes/origin/gitlab-snapshot/integration/hospitality-v4-gitlab-recovery-20261216
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$SNAPSHOT_REF")" = '16b59b10b297000cfef9c5783d4fb1fcb614a76376119e61a5a6c2db714986fa'
+          mkdir -p qualification-bootstrap
+          python3 - <<'PY'
+          import ast, hashlib, json, os, pathlib, subprocess
+          root = pathlib.Path('.')
+          snapshot = os.environ['SNAPSHOT_REF']
+          paths = subprocess.check_output(['git','ls-tree','-r','--name-only','-z',snapshot]).decode().rstrip('\0').split('\0')
+          records = {}
+          for name in paths:
+              raw = subprocess.check_output(['git','show',f'{snapshot}:{name}'])
+              records[name] = hashlib.sha256(raw).hexdigest()
+          manifest = json.loads(subprocess.check_output(['git','show',f'{snapshot}:MIGRATION_MANIFEST.json']))
+          if manifest['source_file_count'] != 103 or manifest['unchanged_file_count'] != 93 or len(manifest['customer_name_redacted_paths']) != 10:
+              raise ValueError('Unexpected migration declaration')
+          for name in manifest['customer_name_redacted_paths']:
+              if name not in records: raise ValueError('Missing redacted path')
+          for directory in ('ci','tests','lifeline_hospitality'):
+              for path in root.joinpath(directory).rglob('*.py'):
+                  ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+              for path in root.joinpath(directory).rglob('*.json'):
+                  json.loads(path.read_text(encoding='utf-8'))
+          report = {'classification':'GITHUB_SNAPSHOT_INVENTORY_AND_STATIC_PARSE_ONLY','repository':os.environ['GITHUB_REPOSITORY'],'commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],'snapshot':subprocess.check_output(['git','rev-parse',snapshot],text=True).strip(),'migration_declaration':manifest,'snapshot_sha256':records,'original_gitlab_bytes_independently_verified':False,'release_authorized':False}
+          pathlib.Path('qualification-bootstrap/source.json').write_text(json.dumps(report,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: snapshot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qualification-bootstrap/
+          if-no-files-found: error
+          retention-days: 14
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [python, browser-request, pdf-extraction]
+    env:
+      PYTHONPATH: lifeline_hospitality
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Run selected regression without suppressing failures
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p qualification-bootstrap
+          printf 'repository=%s\ncommit=%s\nrun_id=%s\nattempt=%s\nsuite=%s\nrelease_authorized=false\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SUITE" > qualification-bootstrap/identity.txt
+          case "$SUITE" in
+            python) python -m unittest discover -s tests -v 2>&1 | tee qualification-bootstrap/unit.log ;;
+            browser-request) node --version; node --test --test-reporter=tap tests/browser_pending_request.test.cjs 2>&1 | tee qualification-bootstrap/browser-request.log ;;
+            pdf-extraction)
+              sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+              sudo apt-get -y --no-remove --no-install-recommends install poppler-utils
+              python ci/pdf_extraction_probe.py 2>&1 | tee qualification-bootstrap/pdf-extraction.log
+              ;;
+            *) exit 2 ;;
+          esac
+      - name: Bind bootstrap evidence to exact run
+        if: always()
+        run: |
+          if [ -d qualification-bootstrap ]; then
+            (cd qualification-bootstrap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: regression-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qualification-bootstrap/
+          if-no-files-found: error
+          retention-days: 14
