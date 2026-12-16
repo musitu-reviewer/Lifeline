@@ -6,6 +6,7 @@ on:
       - '.github/workflows/hospitality-v4-ubuntu-node-bench.yml'
       - 'ci/Dockerfile.ubuntu-node-bench'
       - 'ci/ubuntu_node_bench.py'
+      - 'ci/recover_publisher_inputs.py'
   workflow_dispatch:
 permissions:
   contents: read

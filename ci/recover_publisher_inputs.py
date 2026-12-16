@@ -43,10 +43,13 @@ def main():
             if p.suffix in {".pyc",".pyo",".so",".dll",".dylib"}:continue
             if p.stat().st_size>16*1024*1024:raise ValueError("Oversize publisher source file")
             # Restrict to public source, templates, docs, schemas and build declarations.
-            if p.suffix.lower() not in {".py",".json",".js",".ts",".vue",".html",".css",".scss",".less",".txt",".md",".rst",".toml",".yaml",".yml",".csv",".po",".sql",".svg",".png",".jpg",".jpeg",".gif",".woff",".woff2",".ttf",".lock",".xml",".ini",".cfg",".sh",".map",".ico",".webp",".mo",".mjs",".cjs",".patch"} and p.name not in {"LICENSE","MANIFEST.in","Makefile","Dockerfile"}:continue
+            if p.suffix.lower() not in {".py",".json",".js",".ts",".tsx",".jsx",".mts",".cts",".vue",".html",".css",".scss",".less",".txt",".md",".rst",".toml",".yaml",".yml",".csv",".po",".sql",".svg",".png",".jpg",".jpeg",".gif",".woff",".woff2",".ttf",".lock",".xml",".ini",".cfg",".sh",".map",".ico",".webp",".mo",".mjs",".cjs",".patch"} and p.name not in {"LICENSE","MANIFEST.in","Makefile","Dockerfile"}:continue
             if p.name.lower() in {"credentials.json","secrets.json","id_rsa","id_ed25519"}:continue
             dest=target/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dest)
             records.append({"path":str(rel),"sha256":sha(dest),"bytes":dest.stat().st_size})
+        if name=="erpnext":
+            required={"banking/index.html","banking/src/main.tsx","banking/src/App.tsx"}
+            if not required.issubset({x["path"] for x in records}):raise ValueError("Banking frontend source incomplete in exact publisher recovery")
         manifests[name]=records
         if not any(x["path"] in {"LICENSE","license.txt"} for x in records):raise ValueError("Missing public source license")
     (OUT/"apps-manifest.json").write_text(json.dumps(manifests,indent=2))

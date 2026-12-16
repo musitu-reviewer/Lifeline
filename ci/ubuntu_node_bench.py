@@ -68,6 +68,10 @@ def acquire():
             p=src/row["path"]
             require(p.resolve().is_relative_to(src.resolve()) and p.is_file() and not p.is_symlink() and sha(p)==row["sha256"],"Publisher source hash mismatch")
         shutil.copytree(src,APPS/name)
+    banking_entry=ERPNEXT/"banking/src/main.tsx"
+    banking_app=ERPNEXT/"banking/src/App.tsx"
+    require(banking_entry.is_file() and banking_app.is_file(),"Publisher banking TSX source absent")
+    (OUT/"banking-source-preflight.json").write_text(json.dumps({"classification":"RECOVERED_PUBLIC_BANKING_SOURCE","entry_sha256":sha(banking_entry),"app_sha256":sha(banking_app),"release_authorized":False},indent=2))
     sites=BENCH/"sites";sites.mkdir()
     (sites/"apps.txt").write_text("frappe\nerpnext\n")
     # ERPNext banking's Vite proxyOptions imports the Bench common config
