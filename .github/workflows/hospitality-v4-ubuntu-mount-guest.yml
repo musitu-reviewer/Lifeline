@@ -1,0 +1,66 @@
+name: Hospitality V4 isolated Ubuntu mount guest qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-ubuntu-mount-guest.yml'
+      - 'ci/Dockerfile.ubuntu-mount-guest'
+      - 'ci/build_mount_guest.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest_mount:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build exact signed Ubuntu guest inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p mount-guest-evidence
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          image=lifeline-mount-guest:qualification
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-mount-guest -t "$image" ci
+          cid=$(docker create --network none "$image")
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          for f in vmlinuz initramfs.cpio.gz; do docker cp "$cid:/qualification/$f" "$work/$f"; done
+          for f in kernel-package.txt kernel-deb-sha256.txt mount-package-versions.tsv mount-binary-sha256.txt guest-input-sha256.txt; do docker cp "$cid:/qualification/$f" "mount-guest-evidence/$f"; done
+          (cd "$work" && sha256sum -c "$GITHUB_WORKSPACE/mount-guest-evidence/guest-input-sha256.txt")
+          if ! command -v qemu-system-x86_64 >/dev/null; then
+            test -r /etc/apt/sources.list.d/ubuntu.sources
+            grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' /etc/apt/sources.list.d/ubuntu.sources
+            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
+            sudo apt-get "${opts[@]}" update
+            sudo apt-get "${opts[@]}" -y --no-remove --no-install-recommends install qemu-system-x86
+          fi
+          # QEMU runs as ordinary runner user. No KVM, disk, network, shared
+          # filesystem, host mount, privileged container or host policy change.
+          test "$(id -u)" != 0
+          qemu-system-x86_64 --version > mount-guest-evidence/qemu-version.txt
+          timeout 240 qemu-system-x86_64 -accel tcg -m 512 -smp 2 -nic none -nodefaults -no-reboot -display none -serial stdio -monitor none -kernel "$work/vmlinuz" -initrd "$work/initramfs.cpio.gz" -append 'console=ttyS0 panic=1 rdinit=/init' > mount-guest-evidence/serial.log 2>&1
+          grep -qx 'LIFELINE_GUEST_MOUNT_RESULT=PASS' <(tr -d '\r' < mount-guest-evidence/serial.log)
+          python3 - <<'PY'
+          import json,pathlib
+          r={"classification":"SCOPED_UBUNTU_GUEST_NATIVE_MOUNT","actual_mount":"PASS","actual_unmount":"PASS","guest_network":"none","host_policy_changed":False,"full_image_same_candidate":"NOT_ESTABLISHED","release_authorized":False}
+          pathlib.Path("mount-guest-evidence/report.json").write_text(json.dumps(r,indent=2)+"\n")
+          print(json.dumps(r))
+          PY
+      - name: Hash scoped evidence
+        if: always()
+        run: |
+          if [ -d mount-guest-evidence ]; then
+            (cd mount-guest-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-guest-mount-${{ github.run_id }}-${{ github.run_attempt }}
+          path: mount-guest-evidence/
+          if-no-files-found: error
+          retention-days: 14
