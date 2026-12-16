@@ -1,0 +1,74 @@
+{
+  "classification": "VERIFIED_SCOPED_SOURCE_DESK_REGRESSION_CHECKPOINT_NOT_RELEASE",
+  "source_fix": "6e29f76be03381f46066141544b205fb277e7e2144f38ddbf1fe7ff04e547740",
+  "runtime_build_commit": "9321f3b33c46b950482f74bc8d9803f963b4fe88045b419c93ebad8a4556164a",
+  "regression_commit": "e467a9fe9a46da93f80d241fc8423073b1851f9561e894446477d88fc46dcb4c",
+  "verified_scopes": [
+    {
+      "scope": "publisher source recovery",
+      "run": 49927927152,
+      "job": 153883527351,
+      "artifact": 17059746919,
+      "digest": "sha256:50a26060d44afc7d69ca8621e2ff8c38ed5cf4ce8ea6067341a3d097a2abaea2",
+      "frappe_files": 6183,
+      "erpnext_files": 5847,
+      "flow_files": 285,
+      "conclusion": "success"
+    },
+    {
+      "scope": "native Desk and Bench reconstruction",
+      "run": 49927927389,
+      "job": 153883527725,
+      "artifact": 17058699185,
+      "digest": "sha256:cb90bd2accc9bd1ac985f4ea4c11c3195988e51d368763dc60072d728d5e52dd",
+      "bundles": 86,
+      "bench_version": "5.31.1",
+      "native_site": "NOT_RUN",
+      "conclusion": "success"
+    },
+    {
+      "scope": "regression",
+      "run": 49929278136,
+      "conclusion": "success",
+      "artifacts": [
+        {
+          "id": 17060555064,
+          "digest": "sha256:6e0ecb2d756fb0e306b0563781f99a9adaa2528335979a4760b105c01c458305"
+        },
+        {
+          "id": 17060232092,
+          "digest": "sha256:c1528fcfa2c867fd9258304c925111cd57bc41adc5f622e69c6cf0475cb229bd"
+        },
+        {
+          "id": 17060030730,
+          "digest": "sha256:b75eafe6d4a181e91735dffd7a11d18b77059785c332b591fc2e7db6b4a55157"
+        },
+        {
+          "id": 17057644373,
+          "digest": "sha256:da3fca86a252344134385f8ab37b2d07f58b7099a5bd989f7c81684b7d5e0bde"
+        }
+      ]
+    }
+  ],
+  "verification_boundary": "GitHub job conclusions, selected job logs and artifact metadata observed; no independent archive byte rehash in this session",
+  "active_at_observation": [
+    {
+      "run": 49927952489,
+      "job": 153886552373,
+      "scope": "same-image native finance browser Tari and security",
+      "status": "in_progress"
+    },
+    {
+      "run": 49929278387,
+      "job": 153888227400,
+      "scope": "scoped Python bootstrap separation",
+      "status": "in_progress"
+    }
+  ],
+  "superseded_trial": {
+    "run": 49927927372,
+    "conclusion": "failure",
+    "reason": "obsolete NanoID selector no longer referenced by updated PostCSS dependency graph"
+  },
+  "release_authorized": false
+}
