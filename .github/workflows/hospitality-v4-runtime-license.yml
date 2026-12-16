@@ -1,0 +1,49 @@
+name: Hospitality V4 runtime license inventory
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-runtime-license.yml'
+      - 'ci/runtime_license_inventory.py'
+      - 'tests/test_runtime_license_inventory.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify preserved source artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49785449942 | jq -e '.head_sha=="502365e8cffe7d3cbc3ffc934b77ec9db4196eef6bf70d0532b74b423ce937c0" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/16994066300 | jq -e '.workflow_run.id==49785449942 and .name=="ubuntu-patched-image-49785449942-1" and .expired==false and .digest=="sha256:0650bcfa18783b340a0cde6b719c97607c150e0b9d2e3bf27e8f409d6ebbd38e"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49785449942
+          name: ubuntu-patched-image-49785449942-1
+          path: preserved-runtime-license-input
+      - name: Verify source manifest and review license declarations
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_runtime_license_inventory.py -v
+          mkdir runtime-license-evidence
+          python3 ci/runtime_license_inventory.py preserved-runtime-license-input runtime-license-evidence/report.json
+          (cd runtime-license-evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: runtime-license-not-clearance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime-license-evidence/
+          if-no-files-found: error
+          retention-days: 14
