@@ -1,0 +1,138 @@
+name: Hospitality V4 actual publisher PDF renderer parity
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-native-pdfkit-parity.yml'
+      - 'ci/parallel-security/native_pdfkit_parity_probe.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  renderer:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require successful authenticated publisher admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            meta=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49906517996)
+            jq -e '.head_sha=="028fe5470204c050ce55331de510278911f8e0dba67f68ad926c16cadaa082e5" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$meta" >/dev/null
+            if [ "$(jq -r .status <<<"$meta")" = completed ]; then
+              jq -e '.conclusion=="success"' <<<"$meta" >/dev/null
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Authenticated publisher admission has not passed; stopping without another login attempt.' >&2
+          exit 1
+      - name: Authenticate Docker pulls with read-only repository credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo 'Required Docker Hub repository secrets are unavailable.' >&2
+            exit 1
+          fi
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/lifeline-docker.XXXXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          trap - EXIT
+      - name: Compare actual pinned legacy renderer with the candidate offline
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$PWD/native-renderer-evidence"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$out" "$work/source" "$work/output"
+          chmod 755 "$work" "$work/source"
+          cp ci/parallel-security/{native_pdfkit_parity_probe,financial_pdf_candidate}.py "$work/source/"
+          chmod 644 "$work/source/"*.py
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          docker image inspect --format '{{.Id}}' "$base" > "$out/publisher-image-id.txt"
+          docker image inspect --format '{{json .RepoDigests}}' "$base" > "$out/publisher-digests.json"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
+          uid=$(docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint id "$base" -u)
+          gid=$(docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint id "$base" -g)
+          test "$uid" != 0
+          sudo chown "$uid:$gid" "$work/output"
+          sudo chmod 700 "$work/output"
+          docker run --rm --network none --user "$uid:$gid" --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,src=$work/source,dst=/probe,readonly" \
+            --mount "type=bind,src=$work/output,dst=/output" \
+            --workdir /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe/native_pdfkit_parity_probe.py /output
+          sudo chown -R "$(id -u):$(id -g)" "$work/output"
+          cp -a "$work/output/." "$out/"
+          # Independent extraction and raster geometry on the host. No renderer
+          # output is trusted simply because its generator exited successfully.
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' /etc/apt/sources.list.d/ubuntu.sources
+          apt_scope=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
+          sudo apt-get "${apt_scope[@]}" update
+          sudo apt-get "${apt_scope[@]}" -y --no-remove --no-install-recommends install poppler-utils
+          python3 - "$out" <<'PY'
+          import json,pathlib,subprocess,sys
+          sys.path.insert(0,"ci")
+          from verify_financial_pdf import compare,extract
+          p=pathlib.Path(sys.argv[1]); raw=json.loads((p/"renderer-probe.json").read_text())
+          reports={}
+          for name,case in raw["documents"].items():
+              old=p/(name+"-publisher.pdf"); new=p/(name+"-candidate.pdf")
+              a,b=extract(old),extract(new)
+              terms=[term for page in case["expected_pages"] for term in page]
+              parity=compare(a,b,terms)
+              for label,doc in (("publisher",old),("candidate",new)):
+                  subprocess.run(["pdftoppm","-r","72","-png",str(doc),str(p/(name+"-"+label))],check=True,timeout=30)
+              reports[name]=parity
+          result={"classification":"ACTUAL_LEGACY_RENDERER_TEXT_AND_PAGE_PARITY",
+                  "documents":reports,"all_parity_pass":all(x["pass"] for x in reports.values()),
+                  "native_print_templates":"NOT_RUN","visual_human_review":"REQUIRED","release_authorized":False}
+          (p/"parity-report.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          assert result["all_parity_pass"]
+          PY
+      - name: Remove temporary registry authentication
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/lifeline-docker.*)
+              docker logout docker.io >/dev/null 2>&1 || true
+              rm -rf "$DOCKER_CONFIG"
+              ;;
+            *) echo 'No job-local Docker credential directory to remove.' ;;
+          esac
+      - name: Preserve parity evidence
+        if: always()
+        run: |
+          if [ -d native-renderer-evidence ]; then
+            (cd native-renderer-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-renderer-parity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-renderer-evidence/
+          if-no-files-found: error
+          retention-days: 14
