@@ -48,7 +48,8 @@ build)
   git diff -- go.mod go.sum > /work/observed-module-lock.patch
   cmp /work/observed-module-lock.patch "$out/module-lock.patch"
   go version -m /work/restic-built/restic > "$out/go-build-info.txt"
-  grep -Eq '^/work/restic-built/restic:[[:space:]]+go1\.27\.5
+  grep -Eq '^/work/restic-built/restic:[[:space:]]+go1\.27\.5$' "$out/go-build-info.txt"
+  grep -Eq '^[[:space:]]*dep[[:space:]]+golang.org/x/net[[:space:]]+v0\.64\.0[[:space:]]' "$out/go-build-info.txt"
   sha256sum /work/restic-built/restic | sed 's|/work/restic-built/||' > "$out/restic-binary.sha256"
   /work/restic-built/restic version | tee "$out/candidate-version.txt"
   /usr/bin/restic version > "$out/previous-version.txt"
