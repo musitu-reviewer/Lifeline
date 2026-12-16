@@ -16,7 +16,7 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
     const actor=frappe.session?.user;
     const origin=window.location.origin;
     const storageKey="lifeline.synthetic.pending.v1:"+origin+":"+actor;
-    const admittedMethods=new Set(["check_in","extend","accounting.create_invoice","accounting.receive_cash","accounting.receive_tenders","checkout","housekeeping","shifts.open_shift","shifts.close_shift","receipts.claim","receipts.report","receipts.quarantine","receipts.marked_copy","acknowledge"]);
+    const admittedMethods=new Set(["check_in","extend","extend_priced","accounting.create_invoice","accounting.receive_cash","accounting.receive_tenders","checkout","housekeeping","shifts.open_shift","shifts.close_shift","receipts.claim","receipts.report","receipts.quarantine","receipts.marked_copy","acknowledge"]);
     function decodePending(raw){
         if(typeof raw!=="string"||raw.length>8192)throw Error("Invalid pending record");
         const p=JSON.parse(raw);
@@ -305,7 +305,29 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                         const folio=el("p","Native folio not yet read.",box);folio.setAttribute("role","status");folio.setAttribute("aria-label","Native folio balance");
                         button("View native folio",()=>showFolio(stayArgs,folio),box);
                         if(!room.sales_invoice){
-                            if(room.tariff_quoted)el("p","Priced extension not admitted; manager must reconcile a new approved charge.",box);
+                            if(room.tariff_quoted){
+                                if(data.extension_tariff_enabled===true && room.tariff_extended!==true && frappe.user.has_role("Lifeline Manager")){
+                                    const label=el("label","Additional approved hours",box);
+                                    const hours=el("input","",box);hours.type="number";hours.min=1;hours.max=48;hours.step=1;hours.id="extension-hours-"+crypto.randomUUID();label.htmlFor=hours.id;
+                                    const display=el("p","No extension quote selected.",box);display.setAttribute("aria-live","polite");
+                                    let quote=null;
+                                    hours.addEventListener("input",()=>{quote=null;display.textContent="Request a new extension quote.";});
+                                    button("Preview incremental charge",async()=>{
+                                        quote=null;const selected=hours.value;
+                                        try{
+                                            const result=await call("quote_extension",{...stayArgs,hours:selected});
+                                            if(selected!==hours.value||!result||result.currency!=="USD"||result.revision!==stayArgs.revision||result.hours!==Number(selected))throw Error("Extension quote identity mismatch");
+                                            const additional=exactUsd(result.additional_minor),total=exactUsd(result.total_minor);
+                                            display.textContent="Additional: "+additional+" · New total: "+total+" · Deadline: "+cat(result.due_at)+" · Quote valid until "+cat(result.expires_at);
+                                            quote=result;
+                                        }catch(e){display.textContent="Approved extension quote unavailable.";}
+                                    },box);
+                                    button("Confirm incremental extension",()=>{
+                                        if(!quote||quote.hours!==Number(hours.value)){display.textContent="Preview an approved incremental charge first.";return;}
+                                        submit("extend_priced",{...stayArgs,extension_quote:quote});
+                                    },box);
+                                }else el("p","Priced extension requires an approved manager tariff; no posted invoice is changed.",box);
+                            }
                             else button("Extend before billing",()=>{const due_at=value();if(due_at)submit("extend",{...stayArgs,due_at});},box);
                             button("Create synthetic invoice",()=>submit("accounting.create_invoice",stayArgs),box);
                         }else{

@@ -147,6 +147,46 @@ def extend(room, stay_id, revision, due_at, request_id):
         return _response(stay)
     return _command("EXTEND",request_id,{"room":code,"stay_id":expected,"revision":rev,"due_at":due},actor,action)
 
+@frappe.whitelist(methods=["GET"])
+def quote_extension(room,stay_id,revision,hours):
+    _authorize(MANAGERS)
+    from .tariff import extension_quote
+    r=frappe.get_doc("Lifeline Room",_key(room))
+    if r.readiness!="OCCUPIED" or not r.active_stay:frappe.throw("No active occupancy")
+    stay=frappe.get_doc("Lifeline Stay",r.active_stay)
+    if stay.room!=r.name:frappe.throw("Occupancy invariant violation")
+    rev=_revision(revision)
+    policy.require_current_stay({**_stay(stay),"stay_id":stay.name},_key(stay_id),rev)
+    policy.require_unbilled_extension(stay.sales_invoice)
+    base=json.loads(stay.tariff_quote_json) if stay.tariff_quote_json else None
+    if isinstance(hours,str) and re.fullmatch(r"[1-9][0-9]?",hours):hours=int(hours)
+    return extension_quote(frappe.conf.get("lifeline_extension_tariff"),base,rev,hours,_now())
+
+@frappe.whitelist(methods=["POST"])
+def extend_priced(room,stay_id,revision,extension_quote,request_id):
+    actor=_authorize(MANAGERS);code=_key(room);expected=_key(stay_id);rev=_revision(revision)
+    if isinstance(extension_quote,str):
+        if len(extension_quote)>2048:frappe.throw("Extension quote too large")
+        extension_quote=json.loads(extension_quote)
+    if not isinstance(extension_quote,dict):frappe.throw("Explicit extension quote required")
+    payload={"room":code,"stay_id":expected,"revision":rev,"extension_quote":extension_quote}
+    def action():
+        from .tariff import apply_extension
+        r=_locked_room(code);stay=_locked_active(r)
+        policy.require_current_stay({**_stay(stay),"stay_id":stay.name},expected,rev)
+        policy.require_unbilled_extension(stay.sales_invoice)
+        base=json.loads(stay.tariff_quote_json) if stay.tariff_quote_json else None
+        now=_now()
+        snapshot=apply_extension(frappe.conf.get("lifeline_extension_tariff"),base,rev,extension_quote,now)
+        if policy._time(base["due_at"])!=policy._time(_api_time(stay.due_at)):
+            frappe.throw("Original tariff deadline differs from stay")
+        result=policy.extend(_stay(stay),rev,snapshot["due_at"],now)
+        stay.revision=result["revision"];stay.due_at=_db_time(result["due_at"])
+        stay.tariff_quote_json=json.dumps(snapshot,sort_keys=True)
+        stay.save(ignore_permissions=True)
+        return _response(stay)
+    return _command("EXTEND_PRICED",request_id,payload,actor,action)
+
 @frappe.whitelist(methods=["POST"])
 def checkout(room, stay_id, revision, request_id):
     actor=_authorize(); code=_key(room); rev=_revision(revision); expected=_key(stay_id)
@@ -215,11 +255,12 @@ def room_board():
         if snapshot:
             quote=json.loads(snapshot)
             row.grace_until=policy.stamp(quote["grace_until"])
+            row.tariff_extended="extension_quote" in quote
         if row.stay_id:
             row.started_at=_api_time(row.started_at); row.due_at=_api_time(row.due_at)
             row.overdue=bool(policy.alert(dict(row),now))
         else: row.overdue=False
-    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","guest_choices":[{"id":_fixture_guest(),"label":"Synthetic guest (test only)"}],"financial_posting_enabled":False,"synthetic_cash_candidate":True,"duration_tariffs_enabled":frappe.conf.get("lifeline_duration_tariffs") is not None}
+    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","guest_choices":[{"id":_fixture_guest(),"label":"Synthetic guest (test only)"}],"financial_posting_enabled":False,"synthetic_cash_candidate":True,"duration_tariffs_enabled":frappe.conf.get("lifeline_duration_tariffs") is not None,"extension_tariff_enabled":frappe.conf.get("lifeline_extension_tariff") is not None}
 
 @frappe.whitelist(methods=["GET"])
 def current_alerts():

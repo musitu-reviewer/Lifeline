@@ -172,6 +172,7 @@ run_rollback_case() {
 run_rollback_case native-smoke lifeline_hospitality.qualification.smoke '{"room":"TEST-01","receptionist":"reception@example.test","manager":"manager@example.test"}'
 run_rollback_case native-tenders lifeline_hospitality.qualification.smoke_tenders '{"room":"TEST-02","manager":"manager@example.test"}'
 run_rollback_case native-duration-tariffs lifeline_hospitality.qualification.smoke_duration_tariffs '{"room":"TEST-02","manager":"manager@example.test"}'
+run_rollback_case native-incremental-extension lifeline_hospitality.qualification.smoke_incremental_extension '{"room":"TEST-02","manager":"manager@example.test","receptionist":"reception@example.test"}'
 run_rollback_case native-alert-offline-text lifeline_hospitality.qualification.smoke_alert_lifecycle '{"room":"TEST-02","receptionist":"reception@example.test"}'
 # Every rollback golden case must leave the exact independently read baseline.
 for path in "$out"/after-native-*-counts.json; do

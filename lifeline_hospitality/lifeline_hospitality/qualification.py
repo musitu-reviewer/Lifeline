@@ -280,3 +280,46 @@ def smoke_alert_lifecycle(room, receptionist):
     finally:
         frappe.db.rollback()
         frappe.set_user(prior)
+
+
+def smoke_incremental_extension(room,manager,receptionist):
+    api._gate()
+    prior=frappe.session.user
+    if prior!="Administrator" or manager==receptionist or not all(isinstance(x,str) and x.endswith("@example.test") for x in (manager,receptionist)):
+        frappe.throw("Synthetic operator required",frappe.PermissionError)
+    sentinel=object()
+    configs={"lifeline_duration_tariffs":{"version":"SYNTHETIC-V1","currency":"USD","hourly_minor":"500","overnight_minor":"2400","max_hourly_hours":12,"overnight_start":"00:01","overnight_checkout":"00:00","grace_minutes":10},
+             "lifeline_extension_tariff":{"version":"SYNTHETIC-EXT-1","currency":"USD","hourly_minor":"600","max_additional_hours":4}}
+    previous={k:frappe.conf.get(k,sentinel) for k in configs}
+    try:
+        frappe.conf.update(configs)
+        frappe.set_user(manager)
+        base=api.quote_stay("HOURLY",3)
+        stay=api.check_in(room,base["due_at"],uuid.uuid4().hex,customer="LIFELINE SYNTHETIC GUEST",tariff_quote=base)
+        sid=stay["stay_id"]
+        frappe.set_user(receptionist)
+        try:api.quote_extension(room,sid,1,2)
+        except frappe.PermissionError:pass
+        else:raise AssertionError("Receptionist approved incremental charge")
+        frappe.set_user(manager)
+        quote=api.quote_extension(room,sid,1,2)
+        assert quote["additional_minor"]=="1200" and quote["total_minor"]=="2700"
+        key=uuid.uuid4().hex
+        extended=api.extend_priced(room,sid,1,quote,key)
+        assert extended["revision"]==2 and extended["tariff_quote"]["base_quote"]==base
+        assert extended["tariff_quote"]["extension_quote"]==quote
+        assert api.extend_priced(room,sid,1,quote,key)==extended
+        assert frappe.db.count("Sales Invoice")==0 and frappe.db.count("Payment Entry")==0
+        inv=accounting.create_invoice(room,sid,2,uuid.uuid4().hex)
+        assert inv["amount_minor"]=="2700"
+        folio=accounting.folio_summary(room,sid,2)
+        assert folio["billed_minor"]=="2700" and folio["outstanding_minor"]=="2700"
+        try:api.quote_extension(room,sid,2,1)
+        except (policy.Conflict,frappe.ValidationError):pass
+        else:raise AssertionError("Posted invoice allowed incremental mutation")
+        return {"classification":"SCOPED_NATIVE_PRE_INVOICE_INCREMENTAL_EXTENSION","base_minor":"1500","additional_minor":"1200","native_invoice_minor":"2700","currency":"USD","manager_only":True,"same_key_replay":"PASS","posted_invoice_immutable":True,"post_invoice_extension":"NOT_ADMITTED","release_authorized":False}
+    finally:
+        frappe.db.rollback();frappe.set_user(prior)
+        for k,v in previous.items():
+            if v is sentinel:frappe.conf.pop(k,None)
+            else:frappe.conf[k]=v
