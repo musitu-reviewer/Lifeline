@@ -89,19 +89,22 @@ def smoke_tenders(room,manager):
     if not isinstance(manager,str) or not manager.endswith("@example.test"):
         raise ValueError("Synthetic manager required")
     prior=frappe.session.user
+    if prior!="Administrator": frappe.throw("Qualification operator console required",frappe.PermissionError)
     def key(): return uuid.uuid4().hex
     try:
         frappe.set_user(manager)
         cfg=accounting._config()
-        accounting._bank_fixture(cfg)
+        bank=accounting._bank_fixture(cfg)
+        before_payments=frappe.db.count("Payment Entry",{"company":cfg["company"]})
+        before_receipts=frappe.db.count("Lifeline Receipt Intent")
         due=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=3)).isoformat()
         stay=api.check_in(room,due,key())
         args={"room":room,"stay_id":stay["stay_id"],"revision":stay["revision"]}
         shift=shifts.open_shift("1000",key())
         invoice=accounting.create_invoice(**args,request_id=key())
-        total=int(invoice["amount_minor"])
-        if total<3: raise ValueError("Fixture requires at least three minor units")
-        a=total//3; b=(total-a)//2; c=total-a-b
+        # Independent, fixed fixture oracle; do not derive the expected amounts from the posted invoice.
+        total=1500; a=500; b=500; c=500
+        assert invoice["amount_minor"]=="1500" and invoice["currency"]=="USD"
         k=key()
         first=accounting.receive_cash(**args,amount_minor=str(a),request_id=k,shift_id=shift["shift_id"])
         assert first["remaining_minor"]==str(total-a)
@@ -112,10 +115,34 @@ def smoke_tenders(room,manager):
         assert second["remaining_minor"]=="0" and len(second["payments"])==2
         assert second==accounting.receive_tenders(**args,legs=legs,request_id=k,shift_id=shift["shift_id"])
         assert second["payments"][1]["provider_status"]=="NOT_VERIFIED"
+        assert first["invoice_id"]==second["invoice_id"]==invoice["invoice_id"]
+        expected_legs=[(first,"CASH",a,cfg["cash_account"],"NOT_APPLICABLE"),
+                       (second["payments"][0],"CASH",b,cfg["cash_account"],"NOT_APPLICABLE"),
+                       (second["payments"][1],"BANK_RECORDED",c,bank["account"],"NOT_VERIFIED")]
+        assert len({leg["payment_id"] for leg,_,_,_,_ in expected_legs})==3
+        assert len({leg["receipt_intent_id"] for leg,_,_,_,_ in expected_legs})==3
+        assert frappe.db.count("Payment Entry",{"company":cfg["company"]})==before_payments+3
+        assert frappe.db.count("Lifeline Receipt Intent")==before_receipts+3
+        from .native_financial_evidence import verify_voucher
+        def vector(debit,credit,n):
+            n=str(n)
+            return [
+                {"account":debit,"account_currency":"USD","debit_minor":n,"credit_minor":"0","account_debit_minor":n,"account_credit_minor":"0"},
+                {"account":credit,"account_currency":"USD","debit_minor":"0","credit_minor":n,"account_debit_minor":"0","account_credit_minor":n},
+            ]
+        # Administrator is solely the independent read-back operator, never the posting actor.
+        frappe.set_user(prior)
+        evidence={"invoice":verify_voucher("Sales Invoice",invoice["invoice_id"],vector(cfg["receivable_account"],cfg["income_account"],total),"0"),"payments":[]}
+        for leg,method,minor,account,provider in expected_legs:
+            assert leg["method"]==method and leg["amount_minor"]==str(minor) and leg["provider_status"]==provider
+            intent=frappe.get_doc("Lifeline Receipt Intent",leg["receipt_intent_id"])
+            assert intent.payment==leg["payment_id"] and intent.copy_no==0 and intent.state=="PENDING"
+            evidence["payments"].append(verify_voucher("Payment Entry",leg["payment_id"],vector(account,cfg["receivable_account"],minor)))
+        frappe.set_user(manager)
         assert policy.native_minor(frappe.get_doc("Sales Invoice",invoice["invoice_id"],for_update=True).outstanding_amount)==0
         close=shifts.close_shift(shift["shift_id"],str(1000+a+b),key())
         assert close["state"]=="CLOSED"
-        return {"classification":"SYNTHETIC","partial":first,"split":second,"shift":close,"rollback_requested":True}
+        return {"classification":"SYNTHETIC","partial":first,"split":second,"shift":close,"native_readback":evidence,"payment_ledger_rows":"NOT_INDEPENDENTLY_VERIFIED","rollback_requested":True}
     finally:
         frappe.db.rollback()
         frappe.set_user(prior)
