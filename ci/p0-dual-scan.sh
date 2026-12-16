@@ -4,7 +4,10 @@
 set -euo pipefail
 umask 077
 [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
-[ "${CI_COMMIT_REF_NAME:-}" = "integration/hospitality-v4-gitlab-recovery-20261216" ]
+case "${CI_COMMIT_REF_NAME:-}" in
+  integration/hospitality-v4-gitlab-recovery-20261216|qualification/hospitality-v4-integrated-offline-20261216) ;;
+  *) echo "Unapproved scoped qualification ref" >&2; exit 1 ;;
+esac
 [ "$(id -u)" = 0 ]
 repo=$(pwd); out="$repo/foundation-evidence"
 [ -s "$out/dpkg-inventory.tsv" ] && [ -s "$out/p0-native.json" ]

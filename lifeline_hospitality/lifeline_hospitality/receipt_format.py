@@ -14,4 +14,4 @@ def raw_receipt(payment,currency,minor,copy_no,method):
     lines.extend(payment[i:i+32] for i in range(0,len(payment),32))
     lines.extend([currency+" "+str(n//100)+"."+str(n%100).zfill(2),method])
     if method=="BANK_RECORDED": lines.append("NOT BANK VERIFIED")
-    return b"\\x1b@"+("\\n".join(lines)+"\\n\\n\\n").encode("ascii")+b"\\x1dV\\x00"
+    return b"\x1b@"+("\n".join(lines)+"\n\n\n").encode("ascii")+b"\x1dV\x00"
