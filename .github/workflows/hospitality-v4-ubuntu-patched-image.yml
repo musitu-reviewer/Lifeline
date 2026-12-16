@@ -6,6 +6,8 @@ on:
       - '.github/workflows/hospitality-v4-ubuntu-patched-image.yml'
       - 'ci/Dockerfile.ubuntu-patched-runtime'
       - 'ci/verify_restic_transfer.py'
+      - 'ci/verify_opencv_transfer.py'
+      - 'ci/verify_integrated_media.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +19,7 @@ jobs:
   exact_python_install:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -44,6 +46,28 @@ jobs:
           run-id: 49785297811
           name: restic-qualified-package-49785297811-1
           path: qualified-restic-transfer
+      - name: Require exact OpenCV qualification and transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 90); do
+            metadata=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49787638696)
+            jq -e '.head_sha=="1edaa3faabb1e0ba8d8bcba1dbd1762cb35c235c2bb07bc0b8d967e8f01e9532" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$metadata" >/dev/null
+            if [ "$(jq -r .status <<<"$metadata")" = completed ]; then
+              jq -e '.conclusion=="success"' <<<"$metadata" >/dev/null
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49787638696
+          name: opencv-qualified-wheel-49787638696-1
+          path: qualified-opencv-transfer
       - name: Acquire exact public inputs and integrate without network
         shell: bash
         run: |
@@ -88,13 +112,31 @@ jobs:
           subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","check"],check=True)
           '
           python3 ci/verify_restic_transfer.py qualified-restic-transfer > "$out/restic-transfer-verification.json"
+          python3 ci/verify_opencv_transfer.py qualified-opencv-transfer > "$out/opencv-transfer-verification.json"
+          # The verified replacement has exactly the same distribution and
+          # version as the recovered lock. Do not change unrelated packages.
+          cp -a qualified-opencv-transfer "$work/"
+          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification -c '
+          import json,pathlib,subprocess
+          root=pathlib.Path("/work")
+          report=json.loads((root/"qualified-opencv-transfer/report.json").read_text())
+          wheel=root/"qualified-opencv-transfer"/report["wheel"]
+          py=str(root/"qualified-venv/bin/python")
+          subprocess.run([py,"-m","pip","--isolated","install","--no-index","--no-deps","--force-reinstall",str(wheel)],check=True)
+          subprocess.run([py,"-m","pip","check"],check=True)
+          '
           docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           mkdir "$work/runtime-context"
           mkdir "$work/runtime-context/restic-transfer"
           cp qualified-restic-transfer/restic_0.20.0+lifeline1_amd64.deb "$work/runtime-context/restic-transfer/"
           mv "$work/qualified-venv" "$work/runtime-context/qualified-venv"
           docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-patched-runtime -t lifeline-ubuntu-runtime:qualification "$work/runtime-context"
-          bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image"
+          media_rc=0
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_media.py:/probe/media.py:ro" -v "$out/opencv-transfer-verification.json:/probe/expected.json:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/media.py /probe/expected.json > "$out/integrated-media.json" || media_rc=$?
+          # Keep both scanners' evidence even if application media fails.
+          scan_rc=0
+          bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image" || scan_rc=$?
+          test "$media_rc" = 0 && test "$scan_rc" = 0
       - name: Hash metadata evidence
         if: always()
         run: |
