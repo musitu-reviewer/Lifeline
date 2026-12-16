@@ -1,0 +1,66 @@
+name: Lifeline immutable source backup
+on:
+  push:
+    branches: [backup/hospitality-v4-20261216-f30540ea]
+    paths: ['.github/workflows/lifeline-immutable-backup.yml']
+permissions:
+  contents: read
+jobs:
+  preserve:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/backup/hospitality-v4-20261216-f30540ea'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Archive pinned source and verify independent recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          target=f30540eace54b0f64f60dfb14496f714639c5ad4cb2a0d9b36db0832fb0fafba
+          git cat-file -e "$target^{commit}"
+          test "$(git rev-parse "$target")" = "$target"
+          mkdir backup-evidence
+          git ls-tree -r "$target" > backup-evidence/TREE.txt
+          test "$(wc -l < backup-evidence/TREE.txt)" = 304
+          git archive --format=zip --prefix=LIFELINE/ -o backup-evidence/LIFELINE_SOURCE_${target}_NOT_RELEASE.zip "$target"
+          git archive --format=tar "$target" | sha256sum > backup-evidence/source-tar.sha256
+          python3 - "$target" <<'PY'
+          import hashlib,json,pathlib,subprocess,sys,zipfile
+          target=sys.argv[1]
+          root=pathlib.Path("backup-evidence")
+          expected={}
+          for row in subprocess.check_output(["git","ls-tree","-rz",target]).split(b"\0"):
+              if not row:continue
+              metadata,name=row.split(b"\t",1)
+              mode,kind,oid=metadata.decode().split()
+              assert kind=="blob" and mode in ("100644","100755")
+              expected[name.decode()]=(mode,oid)
+          with zipfile.ZipFile(root/f"LIFELINE_SOURCE_{target}_NOT_RELEASE.zip") as z:
+              assert z.testzip() is None
+              rows=[i for i in z.infolist() if not i.is_dir()]
+              assert len(rows)==len(expected)
+              manifest=[]
+              for i in rows:
+                  name=i.filename.removeprefix("LIFELINE/")
+                  assert name in expected
+                  raw=z.read(i)
+                  mode,oid=expected.pop(name)
+                  actual=subprocess.check_output(["git","cat-file","blob",oid])
+                  assert raw==actual
+                  assert (i.external_attr>>16)&0o111 == (int(mode,8)&0o111)
+                  manifest.append({"path":name,"mode":mode,"source_blob":oid,"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw)})
+              assert not expected
+          (root/"MANIFEST.json").write_text(json.dumps({"classification":"VERIFIED_SOURCE_SNAPSHOT_NOT_RELEASE","source_commit":target,"files":sorted(manifest,key=lambda x:x["path"]),"history_included":False,"release_authorized":False},indent=2)+"\n")
+          print(json.dumps({"classification":"VERIFIED_SOURCE_SNAPSHOT_NOT_RELEASE","source_commit":target,"files":len(manifest),"byte_match":True,"mode_match":True,"release_authorized":False}))
+          PY
+          (cd backup-evidence && sha256sum LIFELINE_SOURCE_* MANIFEST.json TREE.txt source-tar.sha256 > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: lifeline-source-f30540ea-not-release
+          path: backup-evidence/
+          if-no-files-found: error
+          retention-days: 14
