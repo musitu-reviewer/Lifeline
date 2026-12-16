@@ -7,10 +7,15 @@ def require(ok,msg):
 def main():
     p=argparse.ArgumentParser();p.add_argument("phase",choices=("seed","verify"));p.add_argument("--sites-path",type=pathlib.Path,required=True);p.add_argument("--state",type=pathlib.Path,required=True);a=p.parse_args()
     expected_role="source" if a.phase=="seed" else "recipient"
-    require(os.getuid()!=0 and os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 separate runner synthetic recovery" and
-            os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("LIFELINE_RECOVERY_ROLE")==expected_role,
-            "Exact restricted synthetic recovery role required")
-    require(a.sites_path.resolve()==pathlib.Path("/home/frappe/frappe-bench/sites"),"Exact fixture required")
+    from github_qualification_context import native_runtime
+    bench=native_runtime(os.environ)
+    require(os.getuid()!=0 and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738","Exact restricted synthetic recovery required")
+    if bench=="/home/frappe/frappe-bench":
+        require(os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 separate runner synthetic recovery" and os.environ.get("LIFELINE_RECOVERY_ROLE")==expected_role,"Exact separate runner role required")
+    else:
+        require(bench=="/work/bench" and os.environ.get("LIFELINE_QUALIFICATION_MODE","financial")=="financial","Exact combined financial fixture required")
+    require(a.sites_path.resolve()==pathlib.Path(bench)/"sites","Exact fixture required")
+    require(a.state.name=="durability-state.json" and a.state.parent.name=="durable" and a.state.parent.parent.name.startswith("lifeline-native."),"Exact disposable state required")
     state=json.loads(a.state.read_text());invoice=state["invoice"]["invoice_id"]
     import frappe
     frappe.init(site="lifeline-v4.test",sites_path=str(a.sites_path));frappe.connect();frappe.set_user("Administrator")

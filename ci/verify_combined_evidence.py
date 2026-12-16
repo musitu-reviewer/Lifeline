@@ -55,6 +55,18 @@ def review(root):
             restore["ciphertext_sha256"]==backup["ciphertext_sha256"] and restore["fresh_schema"] is True and
             restore["source_preserved_offline"] is True and replay["identical_replays"]==100 and
             replay["duplicate_records"]==0,"Backup and restore incomplete")
+    require(all((f/name).is_file() for name in ("encrypted-attachments-backup.json","encrypted-attachments-restore.json","source-attachments.json","restored-attachments.json")),"Exact-image attachment recovery evidence missing")
+    ab=read(f,"encrypted-attachments-backup.json","SYNTHETIC_EXACT_IMAGE_ATTACHMENT_BACKUP")
+    ar=read(f,"encrypted-attachments-restore.json","SYNTHETIC_EXACT_IMAGE_ATTACHMENT_RESTORE")
+    seed=read(f,"source-attachments.json","SCOPED_NATIVE_RECOVERY_ATTACHMENTS")
+    restored=read(f,"restored-attachments.json","SCOPED_NATIVE_RECOVERY_ATTACHMENTS")
+    require(ab["tamper_rejected"] is True and ab["key_published"] is ab["archive_published"] is False and
+            ar["fresh_destination"] is ar["source_preserved"] is True and ar["attachment_bytes"]=="PASS" and
+            ar["physical_host"]=="NOT_RUN" and all(re.fullmatch(r"[a-f0-9]{64}",ab[k]) and ab[k]==ar[k] for k in ("ciphertext_sha256","site_file_manifest_sha256")) and
+            type(ab["site_file_count"]) is int and ab["site_file_count"]==ar["site_file_count"]>=2 and seed["phase"]=="seed" and restored["phase"]=="verify" and
+            seed["native_binding"]==restored["native_binding"]=="PASS" and seed["attachments"]==restored["attachments"] and
+            len(restored["attachments"])==2 and {x["private"] for x in restored["attachments"]}=={True,False} and
+            all(type(x["private"]) is bool and type(x["bytes"]) is int and x["bytes"]>0 and re.fullmatch(r"[a-f0-9]{64}",x["sha256"]) for x in restored["attachments"]),"Exact-image attachment recovery incomplete")
     b=root/"native-browser"
     browser=one(read(b,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
     require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection",
@@ -78,7 +90,7 @@ def review(root):
     check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
-            "finance":"PASS","browser":"PASS","same_host_restore":"PASS","separate_host":"NOT_ESTABLISHED",
+            "finance":"PASS","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
             "offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"NOT_RUN","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 

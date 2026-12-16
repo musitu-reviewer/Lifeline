@@ -44,3 +44,29 @@ class CombinedAttachmentAdmission(unittest.TestCase):
     def test_database_only_evidence_is_not_complete_recovery(self):
         with self.assertRaisesRegex(ValueError,"attachment recovery"):
             review(self.root)
+    def attachment_reports(self):
+        f="native-financial/"
+        metadata={"ciphertext_sha256":"f"*64,"site_file_manifest_sha256":"1"*64,"site_file_count":2}
+        self.report(f+"encrypted-attachments-backup.json","SYNTHETIC_EXACT_IMAGE_ATTACHMENT_BACKUP",tamper_rejected=True,key_published=False,archive_published=False,**metadata)
+        self.report(f+"encrypted-attachments-restore.json","SYNTHETIC_EXACT_IMAGE_ATTACHMENT_RESTORE",fresh_destination=True,source_preserved=True,attachment_bytes="PASS",physical_host="NOT_RUN",**metadata)
+        attachments=[{"private":False,"bytes":18,"sha256":"2"*64},{"private":True,"bytes":19,"sha256":"3"*64}]
+        for name,phase in (("source-attachments.json","seed"),("restored-attachments.json","verify")):
+            self.report(f+name,"SCOPED_NATIVE_RECOVERY_ATTACHMENTS",phase=phase,attachments=attachments,native_binding="PASS")
+        self.manifest()
+    def test_complete_attachment_evidence_admitted(self):
+        self.attachment_reports()
+        self.assertEqual(review(self.root)["same_image_attachment_restore"],"PASS")
+    def test_changed_archive_rejected(self):
+        self.attachment_reports()
+        name="native-financial/encrypted-attachments-restore.json"
+        data=json.loads((self.root/name).read_text());data["ciphertext_sha256"]="0"*64
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"attachment recovery"):review(self.root)
+    def test_missing_private_attachment_rejected(self):
+        self.attachment_reports()
+        for name in ("source-attachments.json","restored-attachments.json"):
+            path="native-financial/"+name
+            data=json.loads((self.root/path).read_text());data["attachments"].pop()
+            self.raw(path,json.dumps(data))
+        self.manifest()
+        with self.assertRaisesRegex(ValueError,"attachment recovery"):review(self.root)

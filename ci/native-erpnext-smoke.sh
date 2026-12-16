@@ -355,6 +355,11 @@ as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/si
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
   cp "$repo/ci/native_backup_restore.py" "$tmp/native_backup_restore.py"; chmod 600 "$tmp/native_backup_restore.py"
   site_config="$bench_dir/sites/lifeline-v4.test/site_config.json"
+  if [ "$runtime_mode" = ubuntu-combined ]; then
+    cp "$repo/ci/native_recovery_attachments.py" "$tmp/native_recovery_attachments.py"; chmod 644 "$tmp/native_recovery_attachments.py"
+    as_frappe env/bin/python "$tmp/native_recovery_attachments.py" seed --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/source-attachments.json"
+    env/bin/python "$repo/ci/native_attachment_recovery.py" backup --work "$tmp" --config "$site_config" | tee "$out/encrypted-attachments-backup.json"
+  fi
   env/bin/python "$tmp/native_backup_restore.py" backup --work "$tmp" --config "$site_config" | tee "$out/encrypted-backup.json"
   kill -TERM "$db_pid"; wait "$db_pid"; db_pid=
   test ! -e "$tmp/db/mysql.sock"
@@ -368,6 +373,10 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
   redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no --protected-mode yes > "$tmp/restore-redis.log" 2>&1 & redis_pid=$!
   for _ in $(seq 1 30); do redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG && break; sleep 1; done
   redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG
+  if [ "$runtime_mode" = ubuntu-combined ]; then
+    env/bin/python "$repo/ci/native_attachment_recovery.py" restore --work "$tmp" --config "$site_config" | tee "$out/encrypted-attachments-restore.json"
+    as_frappe env/bin/python "$tmp/native_recovery_attachments.py" verify --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/restored-attachments.json"
+  fi
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/encrypted-restore-readback.json"
   rm -f "$tmp/recovery-private/backup.aesgcm" "$tmp/recovery-key-private/key"
 fi
