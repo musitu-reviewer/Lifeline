@@ -117,9 +117,13 @@ jobs:
           )
           # Rebuild and test in an isolated offline namespace, preserving the
           # actual patched dependency graph and original upstream revision.
-          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$HOME" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=off GOMODCACHE="$GOMODCACHE" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off WORK="$work" /bin/bash -ec '
+          sudo unshare --net -- /bin/bash -ec 'ip link set lo up; test "$(ip -o link show | wc -l)" -eq 1; test -z "$(ip route show default)"; test -z "$(ip -6 route show default)"; exec "$@"' _ setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$HOME" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=off GOMODCACHE="$GOMODCACHE" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off WORK="$work" /bin/bash -ec '
             set -o pipefail
             cd "$WORK/source-revision"
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show default)"
+            ip -o link show lo | tee "$WORK/evidence/isolated-loopback.txt"
             sha256sum -c "$WORK/evidence/lock.sha256"
             go mod verify
             GOCACHE="$WORK/cache-a" go build -trimpath -buildvcs=true -mod=readonly -o "$WORK/evidence/pebble" ./cmd/pebble
