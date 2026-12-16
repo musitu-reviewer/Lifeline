@@ -47,7 +47,13 @@
   "latest_original_cumulative": {
     "run": 49609084968,
     "artifact": 16917065638,
-    "status": "NOT_RECOVERED_ORIGINAL_REPOSITORY_HTTP_404"
+    "status": "NOT_RECOVERED_ORIGINAL_REPOSITORY_HTTP_404",
+    "reconstruction": {
+      "run": 49771244500,
+      "job": 153330281066,
+      "status": "IN_PROGRESS_AT_OBSERVATION",
+      "scope": "New publisher derivative qualification, not recovered historical cumulative artifact"
+    }
   },
   "recovered_native_financial": {
     "run": 49769585275,
@@ -68,7 +74,42 @@
       "failed": 1
     },
     "candidate": "Native Customer link on synthetic check-in, explicit browser selection, financial mismatch denial; no real guest onboarding or historical source equivalence",
-    "green": "NOT_RUN"
+    "green": {
+      "run": 49771484366,
+      "job": 153331144529,
+      "commit": "3a39b64933ec7944246520d2385feaf625f38b63ef5798c436b6fb3d9cac5cf9",
+      "status": "PASS_BROWSER_REQUEST_BOUNDARY_ONLY",
+      "tests": 4,
+      "failed": 0
+    },
+    "implementation_commit": "c7a35c724f1c0d31e99d837f77741e52185e722d616d73413ca0c4a022b76547",
+    "native_browser_test_commit": "3a39b64933ec7944246520d2385feaf625f38b63ef5798c436b6fb3d9cac5cf9",
+    "native_browser_run": {
+      "run": 49771484187,
+      "job": 153331560137,
+      "status": "IN_PROGRESS_AT_OBSERVATION"
+    },
+    "prior_native_browser": {
+      "run": 49771170533,
+      "job": 153330028349,
+      "status": "FAIL",
+      "observed": "HTTPS readiness HTTP 200; ChromeDriver SessionNotCreatedException: Chrome instance exited before guest selection; exact browser-exit cause not established"
+    },
+    "native_financial_requalification": {
+      "run": 49771344708,
+      "job": 153331232267,
+      "status": "IN_PROGRESS_AT_OBSERVATION"
+    }
   },
-  "release_authorized": false
+  "release_authorized": false,
+  "bootstrap": {
+    "run": 49771484366,
+    "commit": "3a39b64933ec7944246520d2385feaf625f38b63ef5798c436b6fb3d9cac5cf9",
+    "snapshot": "PASS",
+    "python_tests": 82,
+    "python": "PASS",
+    "browser_request": "PASS",
+    "pdf_extraction": "PASS"
+  },
+  "custody_note": "Original private archives were inspected solely for checksum, manifest and Git object readback; no application build, testing, or implementation moved outside GitHub. Only hashes and scoped synthetic source/evidence records committed to public GitHub."
 }
