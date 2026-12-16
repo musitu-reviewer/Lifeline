@@ -31,14 +31,14 @@ def main():
     p.add_argument("--work",type=Path,required=True)
     p.add_argument("--config",type=Path,required=True)
     a=p.parse_args()
-    from github_qualification_context import validate
-    validate(os.environ,"native_erpnext_baseline")
+    from github_qualification_context import native_runtime
+    bench=Path(native_runtime(os.environ))
     require(os.getuid()==0,"Disposable provisioning identity required")
     os.umask(0o077)
     w=a.work.resolve()
     require(w.parent==Path("/tmp") and w.name.startswith("lifeline-native.") and w.is_dir(),"Exact disposable fixture required")
     config=a.config.resolve()
-    require(config==Path("/home/frappe/frappe-bench/sites/lifeline-v4.test/site_config.json"),"Exact synthetic site required")
+    require(config==bench/"sites/lifeline-v4.test/site_config.json","Exact synthetic site required")
     cfg=json.loads(config.read_text())
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Local synthetic database only")
     name=cfg["db_name"]; user=cfg.get("db_user",name); password=cfg["db_password"]

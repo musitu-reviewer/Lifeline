@@ -13,6 +13,7 @@ on:
       - 'ci/Dockerfile.ubuntu-desk-runtime'
       - 'ci/ubuntu_node_bench.py'
       - 'ci/Dockerfile.ubuntu-node-bench'
+      - 'ci/qualify_combined_native.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -175,7 +176,9 @@ jobs:
           bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image" || scan_rc=$?
           coverage_rc=0
           python3 ci/verify_integrated_desk_coverage.py "$out/integrated-desk.json" "$out/runtime-image" > "$out/integrated-desk-coverage.json" || coverage_rc=$?
-          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0
+          native_rc=0
+          bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" || native_rc=$?
+          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0
       - name: Hash metadata evidence
         if: always()
         run: |

@@ -6,7 +6,7 @@ import sys
 
 REPOSITORY = 'musitu-reviewer/Lifeline'
 BRANCH = 'refs/heads/integration/hospitality-v4-github-20261216'
-JOBS = frozenset(('source_snapshot','unit_testing','ubuntu_p0_dual_scan','native_image_provenance','native_erpnext_baseline','financial_pdf_extraction_regression','client_pending_request_regression','scoped_candidate_evidence'))
+JOBS = frozenset(('source_snapshot','unit_testing','ubuntu_p0_dual_scan','native_image_provenance','native_erpnext_baseline','financial_pdf_extraction_regression','client_pending_request_regression','scoped_candidate_evidence','exact_python_install'))
 
 
 def validate(env, expected_job):
@@ -24,7 +24,23 @@ def validate(env, expected_job):
             'run_id':env['GITHUB_RUN_ID'],'run_attempt':env['GITHUB_RUN_ATTEMPT'],'job':expected_job}
 
 
+def native_runtime(env):
+    mode=env.get('LIFELINE_RUNTIME_MODE','publisher')
+    if mode=='publisher':
+        validate(env,'native_erpnext_baseline')
+        return '/home/frappe/frappe-bench'
+    if mode=='ubuntu-combined':
+        if env.get('GITHUB_REPOSITORY_ID')!='1498891738' or env.get('GITHUB_WORKFLOW')!='Hospitality V4 Ubuntu patched service image integration':
+            raise ValueError('Exact combined-image qualification workflow required')
+        validate(env,'exact_python_install')
+        return '/work/bench'
+    raise ValueError('Unknown native runtime mode')
+
+
 if __name__=='__main__':
     if len(sys.argv)!=2:
         raise SystemExit('Expected qualification job name')
-    print(json.dumps(validate(os.environ,sys.argv[1]),sort_keys=True))
+    if sys.argv[1]=='native-runtime':
+        print(native_runtime(os.environ))
+    else:
+        print(json.dumps(validate(os.environ,sys.argv[1]),sort_keys=True))

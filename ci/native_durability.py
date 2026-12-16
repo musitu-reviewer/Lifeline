@@ -141,8 +141,8 @@ def main():
     parser.add_argument("--phase",choices=("record","replay","record-unacknowledged","reconcile-unacknowledged","abort-before-commit","verify-precommit-abort"),required=True)
     a=parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS")=="true":
-        from github_qualification_context import validate
-        validate(os.environ,"native_erpnext_baseline")
+        from github_qualification_context import native_runtime
+        require(a.sites_path.resolve()==Path(native_runtime(os.environ))/"sites","Exact native runtime path required")
     else:
         require(os.environ.get("CI")=="true" and os.environ.get("CI_PROJECT_ID")=="90373863","Authorized CI fixture only")
     site=(a.sites_path/SITE).resolve()

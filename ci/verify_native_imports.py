@@ -4,9 +4,15 @@ import importlib
 import json
 import pathlib
 import sys
+import os
 
 source=pathlib.Path(sys.argv[1]).resolve()
-assert source == pathlib.Path("/home/frappe/frappe-bench/apps/lifeline_hospitality/lifeline_hospitality")
+expected=pathlib.Path("/home/frappe/frappe-bench")
+if os.environ.get("LIFELINE_RUNTIME_MODE")=="ubuntu-combined":
+    # Same guarded qualification context as the caller.
+    assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("GITHUB_JOB")=="exact_python_install" and os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 Ubuntu patched service image integration"
+    expected=pathlib.Path("/work/bench")
+assert source == expected/"apps/lifeline_hospitality/lifeline_hospitality"
 modules=("api","accounting","shifts","command_claim","finance_guard","qualification","tariff","tari","offline_intent")
 results={}
 for name in modules:

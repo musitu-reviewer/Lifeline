@@ -80,13 +80,14 @@ def count(frappe):
 
 def connect(sites):
     if os.environ.get('GITHUB_ACTIONS') == 'true':
-        from github_qualification_context import validate
-        validate(os.environ, 'native_erpnext_baseline')
+        from github_qualification_context import native_runtime
+        expected_sites=Path(native_runtime(os.environ))/'sites'
     else:
         require(os.environ.get('CI')=='true' and os.environ.get('CI_PROJECT_ID')=='90373863','Authorized disposable CI required')
+        expected_sites=Path('/home/frappe/frappe-bench/sites')
     require(os.getuid() != 0, 'Restricted application identity required')
     sites=Path(sites).resolve(); site=(sites/SITE).resolve()
-    require(sites==Path('/home/frappe/frappe-bench/sites') and site.parent==sites,'Exact disposable site required')
+    require(sites==expected_sites and site.parent==sites,'Exact disposable site required')
     config=site/'site_config.json'
     require(config.is_file() and not config.is_symlink(),'Missing synthetic site configuration')
     cfg=json.loads(config.read_text())

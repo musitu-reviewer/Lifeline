@@ -3,13 +3,21 @@
 set -euo pipefail
 umask 077
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-  python3 ci/github_qualification_context.py native_erpnext_baseline
+  bench_dir=$(python3 ci/github_qualification_context.py native-runtime)
 else
+  [ "${LIFELINE_RUNTIME_MODE:-publisher}" = publisher ]
   [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
   [ "${CI_COMMIT_SHA:-}" != "" ]
+  bench_dir=/home/frappe/frappe-bench
 fi
 [ "$(id -u)" = 0 ]
-bench_dir=/home/frappe/frappe-bench
+runtime_mode="${LIFELINE_RUNTIME_MODE:-publisher}"
+app_user=frappe
+if [ "$runtime_mode" = ubuntu-combined ]; then
+  app_user=lifeline
+  test "${LIFELINE_QUALIFICATION_MODE:-financial}" = financial
+  test "$(readlink -f "$bench_dir/env")" = /work/qualified-venv
+fi
 [ -d "$bench_dir/apps/frappe" ] && [ -d "$bench_dir/apps/erpnext" ]
 [ -x "$bench_dir/env/bin/python" ]
 [ ! -e "$bench_dir/sites/lifeline-v4.test" ]
@@ -17,11 +25,17 @@ bench_dir=/home/frappe/frappe-bench
 repo=$(pwd)
 out="$repo/native-evidence"; mkdir -p "$out"
 export DEBIAN_FRONTEND=noninteractive
+if [ "$runtime_mode" = publisher ]; then
 apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
 if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi
 apt-get -y --no-remove --no-install-recommends install mariadb-server redis-server ca-certificates util-linux procps
+else
+  # No package mutation: run only with the prebuilt candidate's dependencies.
+  for executable in mariadb-install-db mariadbd mariadb mariadb-admin mariadb-dump redis-server redis-cli setpriv pgrep; do command -v "$executable"; done
+  test -x /work/bench-venv/bin/bench
+fi
 if pgrep -x mariadbd || pgrep -x redis-server; then echo "Unexpected pre-existing database/cache service" >&2; exit 1; fi
-# This is an isolated historical native baseline, not the Ubuntu security candidate.
+# Isolated disposable financial fixture; runtime mode recorded independently.
 # All listeners bind to loopback; no shared database or production credentials.
 tmp=$(mktemp -d /tmp/lifeline-native.XXXXXXXX)
 cleanup() {
@@ -51,14 +65,15 @@ mariadb --version > "$out/mariadb-version.txt"
 redis-server --version > "$out/redis-version.txt"
 cp -a "$repo/lifeline_hospitality" "$bench_dir/apps/lifeline_hospitality"
 # Publisher images need not create a same-name Unix group. Preserve the actual app user identity.
-frappe_uid=$(id -u frappe)
-frappe_gid=$(id -g frappe)
+frappe_uid=$(id -u "$app_user")
+frappe_gid=$(id -g "$app_user")
 printf 'Publisher application identity: uid=%s gid=%s\n' "$frappe_uid" "$frappe_gid" | tee "$out/application-identity.txt"
 [ "$frappe_uid" -ne 0 ] || { echo 'Refusing root application UID' >&2; exit 1; }
 # Publisher images may have a nonroot UID with primary group 0.
 # Drop privileges explicitly for every app process, without a recursive
 # usermod of the large publisher home directory or retaining root groups.
 if [ "$frappe_gid" -eq 0 ]; then
+  [ "$runtime_mode" = publisher ]
   groupadd --system lifeline_fixture_app
   frappe_gid=$(getent group lifeline_fixture_app | cut -d: -f3)
 fi
@@ -67,7 +82,9 @@ fi
 # the system PATH. Discover the actual executable rather than downloading
 # another runtime or guessing a version. Fail if distinct candidates exist.
 publisher_node_dir=""
-for candidate in /home/frappe/.nvm/versions/node/*/bin /usr/local/bin /usr/bin; do
+node_candidates=(/home/frappe/.nvm/versions/node/*/bin /usr/local/bin /usr/bin)
+if [ "$runtime_mode" = ubuntu-combined ]; then node_candidates=(/opt/node/bin); fi
+for candidate in "${node_candidates[@]}"; do
   [ -x "$candidate/node" ] || continue
   if [ -n "$publisher_node_dir" ]; then
     [ "$(readlink -f "$publisher_node_dir/node")" = "$(readlink -f "$candidate/node")" ] || { echo 'Ambiguous publisher Node installations' >&2; exit 1; }
@@ -76,8 +93,16 @@ for candidate in /home/frappe/.nvm/versions/node/*/bin /usr/local/bin /usr/bin; 
   fi
 done
 [ -n "$publisher_node_dir" ] || { echo 'Publisher Node executable absent from approved locations' >&2; exit 1; }
+app_home=/home/frappe
+app_path="$publisher_node_dir:/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin"
+if [ "$runtime_mode" = ubuntu-combined ]; then
+  app_home=/home/lifeline
+  app_path="$publisher_node_dir:/work/bench-venv/bin:/work/qualified-venv/bin:/usr/local/bin:/usr/bin:/bin"
+  # Only disposable site and application tree ownership changes, not dependencies.
+  chown -R "$frappe_uid:$frappe_gid" "$bench_dir/sites"
+fi
 as_frappe() {
-  setpriv --reuid="$frappe_uid" --regid="$frappe_gid" --clear-groups --no-new-privs env HOME=/home/frappe USER=frappe LOGNAME=frappe PATH="$publisher_node_dir:/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"
+  setpriv --reuid="$frappe_uid" --regid="$frappe_gid" --clear-groups --no-new-privs env HOME="$app_home" USER="$app_user" LOGNAME="$app_user" PATH="$app_path" "$@"
 }
 [ "$(as_frappe id -u)" = "$frappe_uid" ]
 [ "$(as_frappe id -g)" = "$frappe_gid" ]
@@ -92,6 +117,7 @@ as_frappe id | tee -a "$out/application-identity.txt"
 echo 'Application ownership and readability verified'
 cp "$repo/ci/native_fixture.py" "$tmp/native_fixture.py"; chmod 644 "$tmp/native_fixture.py"
 cd "$bench_dir"
+if [ "$runtime_mode" = publisher ]; then
 as_frappe bench version | tee "$out/bench-version.txt"
 grep -E '^erpnext[[:space:]]+16\.63\.0([[:space:]]|$)' "$out/bench-version.txt"
 grep -E '^frappe[[:space:]]+16\.65\.0([[:space:]]|$)' "$out/bench-version.txt"
@@ -113,11 +139,23 @@ wheels=("$tmp/wheels"/lifeline_hospitality-0.1.0-*.whl)
 [ "${#wheels[@]}" -eq 1 ]
 sha256sum "${wheels[0]}" > "$out/application-wheel.sha256"
 as_frappe env/bin/python -m pip --isolated install --no-index --no-deps "${wheels[0]}"
+else
+  as_frappe bench --version | tee "$out/bench-version.txt"
+  grep -Fx '5.31.1' "$out/bench-version.txt"
+  as_frappe env/bin/python -c 'import importlib.metadata as m; assert m.version("frappe")=="16.65.0" and m.version("erpnext")=="16.63.0"; print("Exact native distribution versions verified")'
+  # Application wheel was installed during combined-image construction.
+  # Verify imported bytes against the checked-out source without reinstalling.
+  printf '%s\n' '{"classification":"PREINSTALLED_COMBINED_RUNTIME","packages_reinstalled":false,"release_authorized":false}' > "$out/runtime-admission.json"
+fi
 as_frappe env/bin/python -m pip check
 as_frappe env/bin/python -c 'import lifeline_hospitality; print("Lifeline package import verified")'
 cp "$repo/ci/verify_native_imports.py" "$tmp/verify_native_imports.py"; chmod 644 "$tmp/verify_native_imports.py"
 as_frappe env/bin/python "$tmp/verify_native_imports.py" "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality" | tee "$out/installed-source-identity.json"
 as_frappe python3 -c 'from pathlib import Path; p=Path("sites/apps.txt"); s=p.read_text(); assert "lifeline_hospitality" not in s.splitlines(); p.write_text(s.rstrip()+"\nlifeline_hospitality\n")'
+if [ "$runtime_mode" = ubuntu-combined ]; then
+  # App public assets are source-identical; add its normal local asset link.
+  test -d "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" && as_frappe ln -s "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" "$bench_dir/sites/assets/lifeline_hospitality"
+fi
 for key in redis_cache redis_queue redis_socketio; do as_frappe bench set-config -g "$key" redis://127.0.0.1:16379; done
 as_frappe bench new-site lifeline-v4.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext
 unset db_admin site_admin
