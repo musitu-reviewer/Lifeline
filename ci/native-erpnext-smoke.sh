@@ -228,6 +228,10 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase abort-before-commit || precommit_rc=$?
   [ "$precommit_rc" -eq 74 ]
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase verify-precommit-abort | tee "$out/precommit-exit-rollback.json"
+  split_abort_rc=0
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase abort-split-after-first-leg > "$out/split-first-leg-boundary.json" || split_abort_rc=$?
+  [ "$split_abort_rc" -eq 76 ]
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase verify-split-abort | tee "$out/split-first-leg-exit-rollback.json"
   lost_ack_rc=0
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record-unacknowledged || lost_ack_rc=$?
   [ "$lost_ack_rc" -eq 75 ]
