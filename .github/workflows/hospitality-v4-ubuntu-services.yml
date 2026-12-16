@@ -1,0 +1,65 @@
+name: Hospitality V4 Ubuntu service closure
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-ubuntu-services.yml'
+      - 'ci/ubuntu-toolchain-probe.sh'
+      - 'ci/ubuntu-service-probe.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-ubuntu-services-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ubuntu_p0_dual_scan:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+      options: --user 0
+    steps:
+      - name: Install signed checkout requirements
+        run: |
+          apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+          DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install git ca-certificates python3.14
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Ubuntu toolchain, services and independent package scans
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          test "$(pwd -P)" = "$workspace"
+          test "$(git -c safe.directory="$workspace" rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          mkdir -p foundation-evidence
+          python3.14 ci/github_qualification_context.py ubuntu_p0_dual_scan > foundation-evidence/github-context.json
+          bash -n ci/ubuntu-toolchain-probe.sh
+          bash ci/ubuntu-toolchain-probe.sh
+          bash -n ci/ubuntu-service-probe.sh
+          bash ci/ubuntu-service-probe.sh
+          sh ci/p0-runtime.sh
+          ldd "$(command -v ffmpeg)" > toolchain-evidence/ffmpeg-linkage.txt
+          bash ci/p0-dual-scan.sh
+      - name: Hash scoped evidence
+        if: always()
+        shell: bash
+        run: |
+          for d in foundation-evidence toolchain-evidence service-evidence; do
+            if [ -d "$d" ]; then
+              (cd "$d" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+            fi
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-service-closure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            foundation-evidence/
+            toolchain-evidence/
+            service-evidence/
+          if-no-files-found: error
+          retention-days: 14
