@@ -68,11 +68,13 @@ def verify(row):
     if row["status"]!="SELECTED":return row
     try:
         h=hashlib.sha256();size=0
-        with request(row["url"],"files.pythonhosted.org") as stream:
+        target=OUT/"wheels"/row["filename"]
+        if target.parent!=OUT/"wheels" or not target.name.endswith(".whl"):raise ValueError("Unsafe wheel path")
+        with request(row["url"],"files.pythonhosted.org") as stream, target.open("xb") as dest:
             while chunk:=stream.read(1024*1024):
                 size+=len(chunk)
                 if size>row["size"]:raise ValueError("Wheel exceeds declared size")
-                h.update(chunk)
+                h.update(chunk);dest.write(chunk)
         if size!=row["size"] or h.hexdigest()!=row["sha256"]:raise ValueError("Wheel digest mismatch")
         return {**row,"status":"WHEEL_BYTES_VERIFIED"}
     except Exception as e:
@@ -80,6 +82,7 @@ def verify(row):
 
 def main():
     OUT.mkdir(exist_ok=True)
+    (OUT/"wheels").mkdir(exist_ok=True)
     raw=Path("publisher-lock/lock.json").read_bytes()
     lock=json.loads(raw)
     if lock.get("classification")!="EXACT_PUBLISHER_INSTALLED_VERSION_LOCK_NOT_ARTIFACT_IDENTITY" or not 100<=len(lock["packages"])<=500:
@@ -99,6 +102,10 @@ def main():
     unresolved=[{k:x.get(k) for k in ("name","version","origin","status","sdist_available","error") if k in x} for x in results if x["status"]!="WHEEL_BYTES_VERIFIED"]
     print(json.dumps({"classification":report["classification"],"states":states,"verified_bytes":report["verified_bytes"],"unresolved":unresolved,"release_authorized":False},indent=2))
     # Local publisher apps are expected separate source inputs; all other gaps block this wheel stage.
-    raise SystemExit(0 if all(x["status"]=="WHEEL_BYTES_VERIFIED" or x["origin"]=="PUBLISHER_APPLICATION_SOURCE_REQUIRED" for x in results) else 1)
+    expected_source={"docopt","googlemaps","mysqlclient","plaid-python","pyqrcode","rauth"}
+    expected_direct={"frappe","erpnext","frappe-flow","gunicorn","pypika"}
+    actual_source={x["name"] for x in results if x["status"]=="NO_COMPATIBLE_NONYANKED_WHEEL"}
+    actual_direct={x["name"] for x in results if x["status"]=="SOURCE_PROVENANCE_REQUIRED"}
+    if actual_source!=expected_source or actual_direct!=expected_direct or any(x["status"] not in {"WHEEL_BYTES_VERIFIED","NO_COMPATIBLE_NONYANKED_WHEEL","SOURCE_PROVENANCE_REQUIRED"} for x in results):raise SystemExit("Unexpected dependency recovery gap")
 
 if __name__=="__main__":main()

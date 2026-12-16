@@ -1,11 +1,10 @@
-# Exact publisher dependency evidence and Ubuntu wheel portability only.
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
-stages: [publisher_lock, ubuntu_resolution]
-publisher_python_lock:
-  stage: publisher_lock
+stages: [recovery, build, install]
+publisher_source_recovery:
+  stage: recovery
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
     entrypoint: [""]
@@ -15,25 +14,49 @@ publisher_python_lock:
   timeout: 15m
   interruptible: true
   script:
-    - /home/frappe/frappe-bench/env/bin/python ci/publisher_lock.py
+    - /home/frappe/frappe-bench/env/bin/python ci/recover_publisher_inputs.py
   artifacts:
     when: always
     paths: [publisher-lock/]
     expire_in: 30 days
-ubuntu_python_wheel_resolution:
-  stage: ubuntu_resolution
+ubuntu_source_build:
+  stage: build
+  image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+  timeout: 20m
+  interruptible: true
+  needs: []
+  script:
+    - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+    - apt-get -y --no-remove upgrade
+    - apt-get -y --no-remove --no-install-recommends install python3.14 python3.14-dev python3.14-venv python3-packaging python3-setuptools python3-wheel python3-pip python3-requests build-essential pkg-config default-libmysqlclient-dev ca-certificates util-linux
+    - python3.14 ci/ubuntu_exact_source_build.py
+  artifacts:
+    when: always
+    paths: [source-build-evidence/]
+    expire_in: 30 days
+ubuntu_dependency_install:
+  stage: install
   image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
   timeout: 20m
   interruptible: true
   needs:
-    - job: publisher_python_lock
+    - job: publisher_source_recovery
+      artifacts: true
+    - job: ubuntu_source_build
       artifacts: true
   script:
     - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
     - apt-get -y --no-remove upgrade
-    - apt-get -y --no-remove --no-install-recommends install python3.14 python3.14-venv python3-packaging ca-certificates
+    - dpkg-query -W > /tmp/lifeline-base-packages.tsv
+    - apt-get -y --no-remove --no-install-recommends install python3.14 python3.14-venv python3-packaging python3-wheel python3-pip flit python3-hatchling nodejs npm util-linux default-libmysqlclient-dev ca-certificates
+    - python3.14 -c 'import flit_core, hatchling; from importlib.metadata import version; from packaging.version import Version; assert Version(flit_core.__version__) >= Version("3.12"); print(flit_core.__version__,version("hatchling"))'
     - python3.14 ci/ubuntu_wheel_resolution.py
+    - python3.14 ci/flow_offline_build.py
+    - python3.14 ci/install_recovered_dependencies.py
+    - python3.14 -m unittest discover -s tests -p test_secret_evidence.py -v
+    - bash ci/prepare_python_runtime.sh
+    - bash ci/scan_reconstructed_python.sh
   artifacts:
     when: always
-    paths: [wheel-evidence/]
+    paths: [runtime-preparation-evidence/, flow-build-evidence/, install-evidence/, wheel-evidence/report.json, wheel-evidence/verified-requirements.txt, python-security-evidence/]
     expire_in: 30 days
