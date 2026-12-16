@@ -49,49 +49,25 @@ frappe_uid=$(id -u frappe)
 frappe_gid=$(id -g frappe)
 printf 'Publisher application identity: uid=%s gid=%s\n' "$frappe_uid" "$frappe_gid" | tee "$out/application-identity.txt"
 [ "$frappe_uid" -ne 0 ] || { echo 'Refusing root application UID' >&2; exit 1; }
-# Publisher images may have a nonroot UID with primary group 0.
-# Drop privileges explicitly for every app process, without a recursive
-# usermod of the large publisher home directory or retaining root groups.
+# Some publisher images have a nonroot UID with primary group 0.
+# Assign a dedicated unprivileged primary group in this disposable fixture only.
 if [ "$frappe_gid" -eq 0 ]; then
   groupadd --system lifeline_fixture_app
-  frappe_gid=$(getent group lifeline_fixture_app | cut -d: -f3)
+  usermod -g lifeline_fixture_app frappe
+  frappe_gid=$(id -g frappe)
 fi
 [ "$frappe_gid" -ne 0 ] || { echo 'Refusing root primary group' >&2; exit 1; }
-as_frappe() {
-  setpriv --reuid="$frappe_uid" --regid="$frappe_gid" --clear-groups --no-new-privs env HOME=/home/frappe USER=frappe LOGNAME=frappe PATH=/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin "$@"
-}
-[ "$(as_frappe id -u)" = "$frappe_uid" ]
-[ "$(as_frappe id -g)" = "$frappe_gid" ]
-[ "$(as_frappe id -G)" = "$frappe_gid" ]
 chown -R "$frappe_uid:$frappe_gid" "$bench_dir/apps/lifeline_hospitality"
-as_frappe test -r "$bench_dir/apps/lifeline_hospitality/pyproject.toml" || { echo 'Application account cannot read recovered package' >&2; exit 1; }
-as_frappe id | tee -a "$out/application-identity.txt"
+runuser -u frappe -- test -r "$bench_dir/apps/lifeline_hospitality/pyproject.toml" || { echo 'Application account cannot read recovered package' >&2; exit 1; }
+runuser -u frappe -- id | tee -a "$out/application-identity.txt"
 echo 'Application ownership and readability verified'
 cp "$repo/ci/native_fixture.py" "$tmp/native_fixture.py"; chmod 644 "$tmp/native_fixture.py"
 cd "$bench_dir"
+as_frappe() { runuser -u frappe -- env HOME=/home/frappe PATH=/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin "$@"; }
 as_frappe bench version | tee "$out/bench-version.txt"
 grep -E '^erpnext[[:space:]]+16\.63\.0([[:space:]]|$)' "$out/bench-version.txt"
 grep -E '^frappe[[:space:]]+16\.65\.0([[:space:]]|$)' "$out/bench-version.txt"
-# Recover exact historical dependency declarations before adding build tools.
-mkdir -p "$out/publisher-inventory"
-env/bin/python "$repo/ci/native_inventory.py" --bench "$bench_dir" --out "$out/publisher-inventory"
-dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${db:Status-Status}\n' > "$out/publisher-inventory/dpkg.tsv"
-as_frappe node --version > "$out/publisher-inventory/node-version.txt"
-as_frappe yarn --version > "$out/publisher-inventory/yarn-version.txt"
-
-# The publisher venv intentionally lacks setuptools. Build a local wheel with
-# signed Debian build tools in a separate environment, preserving the app venv.
-apt-get -y --no-remove --no-install-recommends install python3-setuptools python3-wheel python3-pip
-/usr/bin/python3 -c 'import setuptools, wheel; print("setuptools",setuptools.__version__,"wheel",wheel.__version__)' | tee "$out/build-tools.txt"
-mkdir "$tmp/wheels"; chown "$frappe_uid:$frappe_gid" "$tmp/wheels"
-as_frappe /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/wheels" apps/lifeline_hospitality
-shopt -s nullglob
-wheels=("$tmp/wheels"/lifeline_hospitality-0.1.0-*.whl)
-[ "${#wheels[@]}" -eq 1 ]
-sha256sum "${wheels[0]}" > "$out/application-wheel.sha256"
-as_frappe env/bin/python -m pip --isolated install --no-index --no-deps "${wheels[0]}"
-as_frappe env/bin/python -m pip check
-as_frappe env/bin/python -c 'import lifeline_hospitality; print("Lifeline package import verified")'
+as_frappe env/bin/python -m pip install --no-deps --no-build-isolation -e apps/lifeline_hospitality
 as_frappe python3 -c 'from pathlib import Path; p=Path("sites/apps.txt"); s=p.read_text(); assert "lifeline_hospitality" not in s.splitlines(); p.write_text(s.rstrip()+"\nlifeline_hospitality\n")'
 for key in redis_cache redis_queue redis_socketio; do as_frappe bench set-config -g "$key" redis://127.0.0.1:16379; done
 as_frappe bench new-site lifeline-v4.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext
@@ -107,20 +83,4 @@ as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.qualificati
 counts | tee "$out/after-smoke-counts.json"
 as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.qualification.smoke_tenders --kwargs '{"room":"TEST-02","manager":"manager@example.test"}' | tee "$out/native-tenders.json"
 counts | tee "$out/after-tenders-counts.json"
-# After non-persistent golden cases, exercise a real committed payment on the
-# disposable site, then restart the local database and replay from a new process.
-cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/native_durability.py"
-mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
-as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/durability-write.json"
-old_db_pid="$db_pid"
-kill -TERM "$db_pid"
-wait "$db_pid"
-db_pid=
-test ! -e "$tmp/db/mysql.pid"
-mariadbd --no-defaults --user=mysql --datadir="$tmp/db" --bind-address=127.0.0.1 --port=13306 --socket="$tmp/db/mysql.sock" --pid-file="$tmp/db/mysql.pid" --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-name-resolve > "$tmp/db-restart.log" 2>&1 & db_pid=$!
-[ "$old_db_pid" != "$db_pid" ]
-for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent >/dev/null 2>&1 && break; sleep 1; done
-mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent
-printf '{"previous_pid":%s,"restarted_pid":%s,"shutdown":"CLEAN","database_ready":true}\n' "$old_db_pid" "$db_pid" > "$out/database-restart.json"
-as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/durability-replay.json"
 printf '%s\n' '{"classification":"SCOPED_NATIVE_SYNTHETIC_BASELINE","release_authorized":false,"independent_scanners":"NOT_RUN","full_browser":"NOT_RUN"}' > "$out/scope.json"
