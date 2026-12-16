@@ -64,9 +64,28 @@ def browser(args):
         options.add_argument(flag)
     options.add_argument("--user-data-dir="+str(args.work/"profile"))
     options.set_capability("goog:loggingPrefs",{"browser":"ALL"})
-    driver=webdriver.Chrome(service=Service("/usr/bin/chromedriver",log_output=str(args.work/"driver.log")),options=options)
-    wait=WebDriverWait(driver,45)
+    driver=None
     try:
+        try:
+            driver=webdriver.Chrome(service=Service("/usr/bin/chromedriver",log_output=str(args.work/"driver.log")),options=options)
+        except Exception as exc:
+            # Startup is pre-authentication. Publish only fixed classifications,
+            # not the ChromeDriver log, environment, profile paths or credentials.
+            log=args.work/"driver.log"
+            raw=log.read_bytes()[-65536:].lower() if log.is_file() else b""
+            classes={
+                "sandbox_unavailable":(b"no usable sandbox",b"failed to move to new namespace",b"namespace sandbox"),
+                "permission_denied":(b"operation not permitted",b"permission denied"),
+                "browser_binary_unavailable":(b"cannot find chrome binary",b"no chrome binary"),
+                "browser_process_exited":(b"chrome instance exited",b"chrome failed to start"),
+                "profile_unavailable":(b"user data directory is already in use",b"cannot create default profile"),
+            }
+            found=[label for label,markers in classes.items() if any(m in raw for m in markers)]
+            print(json.dumps({"classification":"NATIVE_BROWSER_STARTUP_FAILURE",
+                "exception_type":type(exc).__name__,"observed_categories":found,
+                "sandbox_bypass":False,"release_authorized":False}),flush=True)
+            raise
+        wait=WebDriverWait(driver,45)
         origin="https://lifeline-v4.test:18080"
         driver.get(origin+"/login")
         # Record only pre-authentication diagnostics, never cookies or form values.
@@ -139,8 +158,10 @@ def browser(args):
         wait.until(EC.visibility_of_element_located(binding))
         print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"full_financial_browser":"NOT_RUN","release_authorized":False}))
     finally:
-        driver.quit()
-        (args.work/"credential.json").unlink(missing_ok=True)
+        try:
+            if driver is not None:driver.quit()
+        finally:
+            (args.work/"credential.json").unlink(missing_ok=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("phase",choices=("prepare","serve","browser","readback"));p.add_argument("--bench",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);a=p.parse_args();configure(a)
