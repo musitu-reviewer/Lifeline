@@ -23,6 +23,21 @@ def _authorize(roles=RECEPTION):
         frappe.throw("LIFELINE role required", frappe.PermissionError)
     return actor
 
+def _fixture_guest(customer=None):
+    # Only the existing, explicitly admitted native synthetic Customer is available.
+    # Never create a Customer from browser input or accept production guest data.
+    _gate()
+    cfg=frappe.conf.get("lifeline_accounting_fixture")
+    approved="LIFELINE SYNTHETIC GUEST"
+    if (not isinstance(cfg,dict) or cfg.get("company")!="LIFELINE SYNTHETIC" or
+        cfg.get("customer")!=approved or (customer is not None and customer!=approved)):
+        frappe.throw("Approved synthetic guest required",frappe.PermissionError)
+    doc=frappe.get_doc("Customer",approved)
+    doc.check_permission("read")
+    if doc.name!=approved or int(doc.get("disabled") or 0)!=0:
+        frappe.throw("Approved native guest unavailable",frappe.PermissionError)
+    return doc.name
+
 def _now():
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds").replace("+00:00","Z")
 
@@ -79,23 +94,28 @@ def _locked_active(room):
 def _response(stay):
     r=_stay(stay)
     r["stay_id"]=stay.name
+    r["guest_customer"]=stay.guest_customer
     if stay.checked_out_at: r["checked_out_at"]=_api_time(stay.checked_out_at)
     return r
 
 @frappe.whitelist(methods=["POST"])
-def check_in(room, due_at, request_id):
+def check_in(room, due_at, request_id, customer=None):
     actor=_authorize(); code=_key(room); due=policy.stamp(due_at)
+    guest=_fixture_guest(customer)
+    payload={"room":code,"due_at":due}
+    # Preserve legacy implicit synthetic request fingerprints; explicit selection is bound to the key.
+    if customer is not None: payload["customer"]=guest
     def action():
         r=_locked_room(code)
         if r.readiness!="READY" or r.active_stay: frappe.throw("Room not ready")
         s=policy.check_in(code,due,_now())
         stay=frappe.get_doc(dict(doctype="Lifeline Stay",room=code,
               state=s["state"],revision=s["revision"],started_at=_db_time(s["started_at"]),
-              due_at=_db_time(s["due_at"]),actor=actor)).insert(ignore_permissions=True)
+              due_at=_db_time(s["due_at"]),actor=actor,guest_customer=guest)).insert(ignore_permissions=True)
         r.active_stay=stay.name; r.readiness="OCCUPIED"
         r.save(ignore_permissions=True)
         return _response(stay)
-    return _command("CHECK_IN",request_id,{"room":code,"due_at":due},actor,action)
+    return _command("CHECK_IN",request_id,payload,actor,action)
 
 @frappe.whitelist(methods=["POST"])
 def extend(room, stay_id, revision, due_at, request_id):
@@ -116,8 +136,9 @@ def checkout(room, stay_id, revision, request_id):
         if not stay.sales_invoice: policy.require_settled_checkout(False,0,"0")
         inv=frappe.get_doc("Sales Invoice",stay.sales_invoice,for_update=True)
         inv.check_permission("read")
-        from .accounting import _config, _verify_invoice, _billed_rate
+        from .accounting import _config, _verify_invoice, _billed_rate, _require_stay_customer
         cfg=_config()
+        _require_stay_customer(stay,cfg)
         _verify_invoice(inv,cfg,_billed_rate(stay))
         policy.require_settled_checkout(True,inv.docstatus,inv.outstanding_amount)
         s=policy.checkout(policy.require_current_stay({**_stay(stay),"stay_id":stay.name},expected,rev),rev,_now())
@@ -164,7 +185,7 @@ def scan_due():
 def room_board():
     _authorize()
     rows=frappe.db.sql("""SELECT r.name AS room,r.room_label,r.capacity,r.readiness,
-        s.name AS stay_id,s.state,s.revision,s.started_at,s.due_at,s.sales_invoice
+        s.name AS stay_id,s.state,s.revision,s.started_at,s.due_at,s.sales_invoice,s.guest_customer
         FROM `tabLifeline Room` r LEFT JOIN `tabLifeline Stay` s ON s.name=r.active_stay
         ORDER BY r.name LIMIT 101""",as_dict=True)
     if len(rows)>100: frappe.throw("Synthetic board capacity exceeded")
@@ -174,7 +195,7 @@ def room_board():
             row.started_at=_api_time(row.started_at); row.due_at=_api_time(row.due_at)
             row.overdue=bool(policy.alert(dict(row),now))
         else: row.overdue=False
-    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","financial_posting_enabled":False,"synthetic_cash_candidate":True}
+    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","guest_choices":[{"id":_fixture_guest(),"label":"Synthetic guest (test only)"}],"financial_posting_enabled":False,"synthetic_cash_candidate":True}
 
 @frappe.whitelist(methods=["GET"])
 def current_alerts():

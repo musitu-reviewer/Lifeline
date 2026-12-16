@@ -46,6 +46,10 @@ def _config():
         _fail("Only native receivable account admitted")
     return cfg
 
+def _require_stay_customer(stay,cfg):
+    if stay.guest_customer!=cfg["customer"]:
+        _fail("Stay has no matching native guest binding; reconcile before financial mutation")
+
 def _bank_fixture(cfg):
     """Separate opt-in native synthetic bank account; never a merchant adapter."""
     b=frappe.conf.get("lifeline_bank_fixture")
@@ -112,6 +116,7 @@ def create_invoice(room,stay_id,revision,request_id):
     def action():
         r=api._locked_room(code); stay=api._locked_active(r)
         policy.require_current_stay({**api._stay(stay),"stay_id":stay.name},expected,rev)
+        _require_stay_customer(stay,cfg)
         if stay.sales_invoice: _fail("Native invoice already linked")
         quote=_approved_rate(cfg)
         rate=policy.amount(quote["amount_minor"],"USD")
@@ -181,6 +186,7 @@ def _receive(room,stay_id,revision,legs,request_id,shift_id,operation):
         shift=shifts.locked_open(sid,actor,cfg)
         r=api._locked_room(code); stay=api._locked_active(r)
         policy.require_current_stay({**api._stay(stay),"stay_id":stay.name},expected,rev)
+        _require_stay_customer(stay,cfg)
         if not stay.sales_invoice: _fail("Native invoice required")
         inv=frappe.get_doc("Sales Invoice",stay.sales_invoice,for_update=True)
         inv.check_permission("read")

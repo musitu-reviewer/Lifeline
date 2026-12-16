@@ -12,7 +12,17 @@
     "git_tree_blob_count": 70,
     "initial_readme_blob": "ed250de43da3925663d1fe8dfba99872372b46a7",
     "original_source_bytes": "VERIFIED_AGAINST_TRANSFER_AND_GITLAB_TREE",
-    "github_original_object": "NOT_PRESENT"
+    "github_original_object": "NOT_PRESENT",
+    "bundle": {
+      "sha256": "81e4241e7fda0f56f80443e9a7e99f28e2bd96b9eb3fad3983a3b487d4066dbd",
+      "copies": 2,
+      "bytes": 103792,
+      "bundle_verify": "PASS",
+      "git_fsck": "PASS",
+      "reconstructed_commit": "e82b7e3df6c8ed3562cb3dd2d8b5694daa60ad2a",
+      "source_file_hashes_verified": 68,
+      "exact_gitlab_commit_in_bundle": false
+    }
   },
   "archive": {
     "name": "LIFELINE_PHASE1_ENGINEERING_EVIDENCE_20261214.zip",
@@ -49,7 +59,16 @@
     "status": "ORIGINAL_NOT_RECOVERED",
     "same_page_blob_on_six_refs": "5f97b5b69411a8d44e4637a2ee1d5dfc163f5fb1c71459ff87faa39666b05db5",
     "implementation_scope": "New explicit synthetic fixture guest association at check-in; no customer data or production guest onboarding",
-    "red_test": "Added browser boundary contract; run required"
+    "red_test": {
+      "run": 49770904696,
+      "job": 153329126381,
+      "status": "FAIL_EXPECTED",
+      "assertion": "Actual approved guest selection control required",
+      "passed": 3,
+      "failed": 1
+    },
+    "candidate": "Native Customer link on synthetic check-in, explicit browser selection, financial mismatch denial; no real guest onboarding or historical source equivalence",
+    "green": "NOT_RUN"
   },
   "release_authorized": false
 }

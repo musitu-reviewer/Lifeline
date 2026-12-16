@@ -12,6 +12,7 @@
     "due_at",
     "checked_out_at",
     "actor",
+    "guest_customer",
     "sales_invoice",
     "billed_minor",
     "tariff_ref"
@@ -62,6 +63,13 @@
       "fieldtype": "Link",
       "options": "User",
       "reqd": 1
+    },
+    {
+      "fieldname": "guest_customer",
+      "label": "Native guest (synthetic)",
+      "fieldtype": "Link",
+      "options": "Customer",
+      "read_only": 1
     },
     {
       "fieldname": "sales_invoice",

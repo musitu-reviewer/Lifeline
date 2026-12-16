@@ -174,11 +174,27 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                 box.style.padding="12px";box.style.marginBottom="8px";
                 el("h4",room.room+" — "+room.room_label,box);
                 el("p",room.readiness+(room.overdue?" · OVERDUE (still occupied)":""),box);
-                if(room.stay_id) el("p","Deadline: "+cat(room.due_at)+" · Revision "+room.revision,box);
+                if(room.stay_id) {
+                    el("p","Deadline: "+cat(room.due_at)+" · Revision "+room.revision,box);
+                    el("p",room.guest_customer?"Guest: "+room.guest_customer:"Guest binding absent — reconcile before billing.",box);
+                }
                 if(room.readiness==="READY"||room.readiness==="OCCUPIED"){
                     const value=dueInput(box);
                     if(room.readiness==="READY"){
-                        button("Start stay",()=>{const due_at=value();if(due_at)submit("check_in",{room:room.room,due_at});},box);
+                        const guestLabel=el("label","Select approved synthetic guest",box);
+                        const guest=el("select","",box);guest.id="guest-"+crypto.randomUUID();guestLabel.htmlFor=guest.id;
+                        const placeholder=el("option","Select a guest",guest);placeholder.value="";
+                        const admitted=new Set();
+                        for(const choice of data.guest_choices||[]){
+                            if(choice?.id!=="LIFELINE SYNTHETIC GUEST"||admitted.has(choice.id))continue;
+                            const opt=el("option",choice.label,guest);opt.value=choice.id;admitted.add(choice.id);
+                        }
+                        guest.value="";
+                        button("Start stay",()=>{
+                            const due_at=value(),customer=guest.value;
+                            if(!admitted.has(customer)){status.textContent="Select an approved synthetic guest before starting a stay.";return;}
+                            if(due_at)submit("check_in",{room:room.room,due_at,customer});
+                        },box);
                     } else{
                         const stayArgs={room:room.room,stay_id:room.stay_id,revision:room.revision};
                         if(!room.sales_invoice){

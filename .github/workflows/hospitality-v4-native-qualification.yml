@@ -11,6 +11,7 @@ on:
       - 'ci/p0-runtime.sh'
       - 'ci/p0-dual-scan.sh'
       - 'ci/github_qualification_context.py'
+      - 'lifeline_hospitality/**'
   workflow_dispatch:
 permissions:
   contents: read

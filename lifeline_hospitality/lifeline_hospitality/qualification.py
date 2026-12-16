@@ -19,13 +19,25 @@ def smoke(room, receptionist, manager):
         frappe.set_user(receptionist)
         due=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=3)).isoformat()
         k=key()
-        s=api.check_in(room,due,k)
-        assert s==api.check_in(room,due,k)
+        guest="LIFELINE SYNTHETIC GUEST"
+        try:
+            api.check_in(room,due,key(),customer="UNAPPROVED SYNTHETIC CUSTOMER")
+        except frappe.PermissionError:
+            pass
+        else: raise AssertionError("Unapproved customer admitted")
+        s=api.check_in(room,due,k,customer=guest)
+        assert s==api.check_in(room,due,k,customer=guest)
+        assert s["guest_customer"]==guest
+        assert frappe.db.get_value("Lifeline Stay",s["stay_id"],"guest_customer")==guest
+        board=api.room_board()
+        assert board["guest_choices"]==[{"id":guest,"label":"Synthetic guest (test only)"}]
+        assert [x["guest_customer"] for x in board["rooms"] if x["stay_id"]==s["stay_id"]]==[guest]
+        evidence["native_guest_binding"]="PASS"
         # Changed payload with same key must fail. A savepoint is not an
         # assertion that all underlying native hooks have no hidden commits.
         frappe.db.savepoint("lifeline_replay_probe")
         try:
-            api.check_in(room,(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=4)).isoformat(),k)
+            api.check_in(room,(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=4)).isoformat(),k,customer=guest)
         except frappe.ValidationError:
             frappe.db.rollback(save_point="lifeline_replay_probe")
         else: raise AssertionError("Changed-payload replay accepted")
@@ -36,6 +48,7 @@ def smoke(room, receptionist, manager):
         payment_key=key()
         # Independent synthetic fixture oracle: USD 15.00, not an amount derived from GL.
         assert inv["amount_minor"]=="1500" and inv["currency"]=="USD"
+        assert frappe.db.get_value("Sales Invoice",inv["invoice_id"],"customer")==guest
         cfg=accounting._config()
         before_payments=frappe.db.count("Payment Entry",{"company":cfg["company"]})
         before_receipts=frappe.db.count("Lifeline Receipt Intent")
