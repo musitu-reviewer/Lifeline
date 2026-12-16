@@ -1,0 +1,22 @@
+{
+  "classification": "SCOPED_OPENCV_REBUILD_NOT_RELEASE",
+  "commit": "27022da74dc26421bf1b915948e4621c2f717f24a8208188cf50faee28da4c7e",
+  "run": 49782919917,
+  "job": 153370514367,
+  "artifact": 16993404802,
+  "artifact_digest": "sha256:cee3f31714992c51c99677c8a20ee6f63fb906754beee12ad72acf44ae9b5060",
+  "wheel": "opencv_python_headless-5.1.0.95-cp314-cp314-linux_x86_64.whl",
+  "wheel_sha256": "b042faafc7e84c384dc561bfb2cf50a5fc1942345d79ff5fdcef0202d29cb318",
+  "module_parity": "PASS",
+  "system_ffmpeg_linkage": "PASS",
+  "video_frames": 10,
+  "image_formats": [
+    "png",
+    "jpg",
+    "webp",
+    "tiff"
+  ],
+  "original_wheel_transfer": "NOT_PRESERVED",
+  "candidate_scan": "NOT_RUN",
+  "release_authorized": false
+}

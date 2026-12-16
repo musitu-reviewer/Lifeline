@@ -1,5 +1,5 @@
 """Build the exact OpenCV headless version without re-bundling FFmpeg."""
-import hashlib,json,os,pathlib,subprocess,sys,zipfile
+import hashlib,json,os,pathlib,shutil,subprocess,sys,zipfile
 from packaging.utils import canonicalize_name,parse_wheel_filename,parse_sdist_filename
 from packaging.version import Version
 from packaging.tags import sys_tags
@@ -136,6 +136,16 @@ def build():
     (OUT/"native-linkage.txt").write_text(linkage)
     report={"classification":"SCOPED_OPENCV_SYSTEM_FFMPEG_WHEEL","name":NAME,"version":VERSION,"wheel":wheel.name,"wheel_sha256":sha(wheel),"module_parity":"PASS","system_ffmpeg_linkage":"PASS","video_frames":after["frames"],"image_formats":after["image_formats"],"full_candidate_scan":"NOT_RUN","release_authorized":False}
     (OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    # Only the successfully verified public OpenCV wheel and bounded metadata.
+    # The source/build environment is deliberately not transferred.
+    transfer=ROOT/"opencv-qualified-transfer";transfer.mkdir()
+    with zipfile.ZipFile(wheel) as archive:
+        licenses=[n for n in archive.namelist() if ".dist-info/" in n and "license" in n.lower()]
+        require(bool(licenses),"Wheel license material absent; transfer denied")
+    shutil.copyfile(wheel,transfer/wheel.name)
+    require(sha(transfer/wheel.name)==report["wheel_sha256"],"Transfer wheel hash mismatch")
+    shutil.copyfile(OUT/"report.json",transfer/"report.json")
+    (transfer/"SHA256SUMS").write_text("".join(sha(p)+"  "+p.name+"\n" for p in sorted(transfer.iterdir())))
     print(json.dumps(report))
 if __name__=="__main__":
     require(os.getuid()!=0,"Non-root build required")

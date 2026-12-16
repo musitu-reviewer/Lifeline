@@ -32,6 +32,12 @@ jobs:
           docker run "${common[@]}" lifeline-opencv-builder:qualification /probe/opencv_system_wheel.py acquire || rc=$?
           if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-opencv-builder:qualification /probe/opencv_system_wheel.py build || rc=$?; fi
           if [ -d "$work/opencv-evidence" ]; then cp -a "$work/opencv-evidence/." opencv-rebuild-evidence/; fi
+          if [ "$rc" = 0 ]; then
+            test -d "$work/opencv-qualified-transfer"
+            mkdir opencv-qualified-transfer
+            cp -a "$work/opencv-qualified-transfer/." opencv-qualified-transfer/
+            (cd opencv-qualified-transfer && sha256sum -c SHA256SUMS)
+          fi
           exit "$rc"
       - name: Hash scoped metadata
         if: always()
@@ -44,5 +50,12 @@ jobs:
         with:
           name: opencv-rebuild-${{ github.run_id }}-${{ github.run_attempt }}
           path: opencv-rebuild-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: success()
+        with:
+          name: opencv-qualified-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: opencv-qualified-transfer/
           if-no-files-found: error
           retention-days: 14
