@@ -1,0 +1,123 @@
+name: Hospitality V4 recovered native browser qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-actual-interface-capture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hospitality-interface-capture-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native_browser_acceptance:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require successful authenticated publisher admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            meta=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49906517996)
+            jq -e '.head_sha=="028fe5470204c050ce55331de510278911f8e0dba67f68ad926c16cadaa082e5" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$meta" >/dev/null
+            if [ "$(jq -r .status <<<"$meta")" = completed ]; then
+              jq -e '.conclusion=="success"' <<<"$meta" >/dev/null
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Authenticated publisher admission has not passed; stopping without another login attempt.' >&2
+          exit 1
+      - name: Authenticate Docker pulls with read-only repository credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo 'Required Docker Hub repository secrets are unavailable.' >&2
+            exit 1
+          fi
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/lifeline-docker.XXXXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          trap - EXIT
+      - name: Instrument only the synthetic browser evidence harness
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          p=pathlib.Path("ci/native_browser_acceptance.py")
+          s=p.read_text()
+          def insert(anchor,addition):
+              global s
+              assert s.count(anchor)==1, anchor
+              s=s.replace(anchor,anchor+"\n"+addition,1)
+          insert('        wait=WebDriverWait(driver,45)', '\n'.join(['        screens=args.work/"screens"','        screens.mkdir(mode=0o700)','        def capture(name):','            assert driver.current_url.startswith("https://lifeline-v4.test:18080/")','            assert name in {"01-reception","02-occupied-folio","03-unpaid-invoice","04-partial-payment","05-settled-folio","06-checkout-shift","07-overdue-alert"}','            assert driver.save_screenshot(str(screens/(name+".png")))']))
+          insert('        card=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,\'TEST-02\')]]")))', '        capture("01-reception")')
+          insert('        read_folio("Unbilled — no native invoice")','        capture("02-occupied-folio")')
+          insert('        read_folio("Billed: USD 15.00 · Outstanding: USD 15.00 · OUTSTANDING")','        capture("03-unpaid-invoice")')
+          insert('        receive("500","Billed: USD 15.00 · Outstanding: USD 10.00 · OUTSTANDING")','        capture("04-partial-payment")')
+          insert('        read_folio("Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")','        capture("05-settled-folio")')
+          insert('        # A separate unbilled room exercises the real worker-to-visible-alert path.','        capture("06-checkout-shift")')
+          insert('        require(driver.find_element(*occupied1).is_displayed(),"Overdue room must remain occupied")','        capture("07-overdue-alert")')
+          compile(s,str(p),"exec")
+          p.write_text(s)
+          h=pathlib.Path("ci/native-browser-host.sh")
+          s=h.read_text()
+          anchor='test -s "$out/browser-readback.json"'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,anchor+'\nmkdir "$out/screens"\nfor screen in "$work/screens/"*.png; do test -s "$screen"; cp "$screen" "$out/screens/"; done\ntest "$(find "$out/screens" -maxdepth 1 -type f -name "*.png" | wc -l)" = 7\n')
+          h.write_text(s)
+          PY
+          bash -n ci/native-browser-host.sh
+      - name: Validate exact context and execute actual TLS Chromium reception
+        run: |
+          set -euo pipefail
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          test "$(pwd -P)" = "$workspace"
+          test "$(git -c safe.directory="$workspace" rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          mkdir -p native-evidence
+          python3 ci/github_browser_context.py > native-evidence/github-browser-context.json
+          bash -n ci/native-browser-smoke.sh
+          bash -n ci/native-browser-host.sh
+          bash ci/native-browser-host.sh
+      - name: Remove temporary registry authentication
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/lifeline-docker.*)
+              docker logout docker.io >/dev/null 2>&1 || true
+              rm -rf "$DOCKER_CONFIG"
+              ;;
+            *) echo 'No job-local Docker credential directory to remove.' ;;
+          esac
+      - name: Hash scoped browser evidence
+        if: always()
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: actual-interface-capture-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
