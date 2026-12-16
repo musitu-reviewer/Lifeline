@@ -3,15 +3,15 @@
   "source_run": 49868286962,
   "source_artifact": 17035574277,
   "source_owner_review": 49879887358,
-  "scope": "Independent compatible dependency trial frontend; preserve previously qualified parent repairs. No forced ranges. Synchronized family incompatibilities remain explicit.",
+  "scope": "Independent compatible dependency trial frontend; preserve previously qualified parent repairs. No forced ranges. Synchronized family incompatibilities remain explicit. Shell-quote is aligned to exact 1.12.0 observed in the prior launch-editor graph; original semver and archive integrity gates remain mandatory.",
   "approved_registry": "https://registry.npmjs.org",
   "targets": {
     "cross-spawn": {
       "7.0.6": "7.1.1"
     },
     "shell-quote": {
-      "1.8.1": "1.11.0",
-      "1.9.0": "1.11.0"
+      "1.8.1": "1.12.0",
+      "1.9.0": "1.12.0"
     },
     "axios": {
       "1.18.1": "1.20.0"
