@@ -81,7 +81,19 @@ jobs:
           ubuntu=ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
           docker pull --platform linux/amd64 "$base"
           docker pull --platform linux/amd64 "$ubuntu"
-          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/publisher_lock.py:/probe.py:ro" -v "$work/publisher:/work:rw" -w /work --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py
+          # Preserve the image's own non-root application identity. The host
+          # runner's numeric UID cannot traverse the publisher's private home.
+          # Write only to disposable container scratch; copy named metadata
+          # out after exit instead of changing publisher permissions.
+          publisher_user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$publisher_user" in ''|root|0|root:*|0:*) echo "Non-root publisher identity required"; exit 1;; esac
+          publisher_container=$(docker create --network none --user "$publisher_user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/publisher_lock.py:/probe.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py)
+          trap 'docker rm -f "$publisher_container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          docker start -a "$publisher_container"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$publisher_container")" = 0
+          docker cp "$publisher_container:/tmp/publisher-lock" "$work/publisher/"
+          docker rm "$publisher_container" >/dev/null
+          trap 'rm -rf "$work"' EXIT
           cp "$work/publisher/publisher-lock/lock.json" dependency-recovery-evidence/publisher-lock.json
           cp -a "$work/publisher/publisher-lock" "$work/ubuntu/"
           # No runner credentials are mounted. Only public package input and
