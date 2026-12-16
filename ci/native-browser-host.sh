@@ -41,8 +41,10 @@ if [ "$runtime_mode" = ubuntu-combined ]; then
   printf '%s\n' "$image" > "$out/browser-image-id.txt"
 fi
 test "$(docker port "$name" 18080/tcp)" = "127.0.0.1:18080"
-docker exec "$name" mkdir /qualification
+docker exec "$name" mkdir -m 0755 /qualification
+# Only public tracked source is unpacked here; the private handoff remains in /tmp.
 git archive HEAD | docker exec -i "$name" tar -x -C /qualification
+docker exec "$name" chmod 0755 /qualification
 context=()
 for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_WORKFLOW GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
   context+=(-e "$key=${!key}")

@@ -82,7 +82,39 @@ async function main(){
         return name===change.name&&semver.validRange(range)&&semver.satisfies(change.to,range)&&
           entry.version===change.to&&entry.integrity===change.integrity;
       }).map(([key])=>key);
-      if(references.length||!replacements.length){
+      // An explicitly approved, independently archive-verified graph transition
+      // is allowed only for the exact retired selector. Every live incoming edge
+      // must resolve to one of those exact packages, including root peer edges.
+      const exception=(plan.retired_selector_replacements||[]).find(r=>r.directory===change.directory&&r.selector===change.selector&&r.approved_target===change.to);
+      let exactTransition=null;
+      if(!references.length&&!replacements.length&&exception){
+        const evidence=(report.retired_replacement_inputs||[]).find(r=>r.directory===change.directory&&r.selector===change.selector);
+        requireOk(evidence&&Array.isArray(evidence.replacements)&&evidence.replacements.length===exception.replacements.length,"Missing exact approved transition acquisition");
+        const edges=[];
+        for(const group of ["dependencies","devDependencies","optionalDependencies","peerDependencies"]){
+          if(Object.hasOwn(manifest[group]||{},change.name))edges.push({parent:"root",group,range:manifest[group][change.name]});
+        }
+        for(const [key,entry] of Object.entries(entries)){
+          for(const group of ["dependencies","optionalDependencies"]){
+            if(Object.hasOwn(entry[group]||{},change.name))edges.push({parent:key,group,range:entry[group][change.name]});
+          }
+        }
+        const approved=new Map();
+        for(const row of exception.replacements){
+          const [name,range]=selector(row.selector);
+          const actual=entries[row.selector];
+          const acquired=evidence.replacements.find(x=>x.selector===row.selector);
+          requireOk(name===change.name&&semver.validRange(range)&&semver.satisfies(row.version,range)&&semver.major(row.version)===semver.major(change.to)&&semver.gte(row.version,change.to),"Invalid approved replacement range");
+          requireOk(acquired&&acquired.version===row.version&&acquired.integrity===row.integrity&&actual&&actual.version===row.version&&actual.integrity===row.integrity&&actual.resolved===acquired.resolved,"Exact approved replacement archive differs");
+          requireOk(edges.some(e=>e.range===range),"Approved replacement has no incoming edge");
+          requireOk(!approved.has(row.selector),"Duplicate approved replacement");
+          approved.set(row.selector,row);
+        }
+        requireOk(edges.length>0&&edges.every(e=>approved.has(change.name+"@"+e.range)),"Unapproved incoming edge to replacement dependency");
+        requireOk(Object.keys(entries).filter(k=>selector(k)[0]===change.name).every(k=>approved.has(k)),"Unexpected additional replacement selector");
+        exactTransition={directory:change.directory,selector:change.selector,approved_target:change.to,replacements:[...approved.values()],incoming_edges:edges,remaining_references:0,source_failed_run:exception.source_failed_run};
+      }
+      if(references.length||(!replacements.length&&!exactTransition)){
         const related=Object.entries(entries).filter(([key])=>selector(key)[0]===change.name).map(([key,entry])=>({selector:key,version:entry.version,integrity:entry.integrity||null}));
         const incoming=[];
         for(const [key,entry] of Object.entries(entries))for(const group of ["dependencies","optionalDependencies"]){
@@ -92,8 +124,9 @@ async function main(){
         fs.writeFileSync("/work/node-bench-evidence/lock-readback-failure.json",JSON.stringify(diagnostic,null,2)+"\n");
         console.log(JSON.stringify(diagnostic));
       }
-      requireOk(!references.length&&replacements.length,"Missing approved selector without exact graph replacement: "+change.selector);
-      retired.push({directory:change.directory,selector:change.selector,replacements:replacements.sort(),
+      requireOk(!references.length&&(replacements.length||exactTransition),"Missing approved selector without exact graph replacement: "+change.selector);
+      if(exactTransition)retired.push(exactTransition);
+      else retired.push({directory:change.directory,selector:change.selector,replacements:replacements.sort(),
                     version:change.to,integrity:change.integrity,remaining_references:0});
     }
     report.retired_selectors=retired;
@@ -128,6 +161,22 @@ async function main(){
       const readback=loadLock(file);
       for(const row of evidence.changes.filter(x=>x.directory===directory))requireOk(readback[row.selector].version===row.to,"Derived lock readback mismatch");
     }
+  }
+  // Acquire and verify the archive bytes for the explicitly approved alternate
+  // targets during the online phase. Offline readback cannot add approvals.
+  evidence.retired_replacement_inputs=[];
+  for(const approval of plan.retired_selector_replacements||[]){
+    requireOk(evidence.changes.some(c=>c.directory===approval.directory&&c.selector===approval.selector&&c.to===approval.approved_target),"Transition has no matching planned change");
+    const [name]=selector(approval.selector);
+    const replacements=[];
+    for(const row of approval.replacements){
+      const [nextName,range]=selector(row.selector);
+      requireOk(nextName===name&&semver.validRange(range)&&semver.satisfies(row.version,range)&&semver.major(row.version)===semver.major(approval.approved_target)&&semver.gte(row.version,approval.approved_target),"Invalid alternate target");
+      const next=await metadata(name,row.version);
+      requireOk(next&&next.integrity===row.integrity,"Alternate target registry integrity differs");
+      replacements.push({selector:row.selector,version:row.version,integrity:row.integrity,resolved:next.resolved});
+    }
+    evidence.retired_replacement_inputs.push({directory:approval.directory,selector:approval.selector,replacements});
   }
   requireOk(evidence.changes.length>0,"No compatible fixed target available");
   fs.writeFileSync(out,JSON.stringify(evidence,null,2)+"\n");

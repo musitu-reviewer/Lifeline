@@ -136,6 +136,9 @@ as_frappe() {
 # Runtime discovery must use the readable actual bench directory, not a
 # root-only staging directory. The staged tracked source remains read-only.
 cd "$bench_dir"
+# Detect staging-permission errors before Yarn attempts ancestor config discovery.
+as_frappe test -x "$repo"
+if [ -e "$repo/.yarnrc" ]; then as_frappe test -r "$repo/.yarnrc"; fi
 # Runtime discovery must succeed as the same restricted account used by Bench.
 as_frappe sh -c 'command -v node && command -v yarn' | tee "$out/publisher-runtime-paths.txt"
 as_frappe node --version | tee "$out/publisher-node-version.txt"

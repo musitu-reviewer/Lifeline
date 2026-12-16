@@ -3,7 +3,7 @@
   "source_run": 49855987857,
   "source_artifact": 17029477335,
   "source_owner_review": 49864970767,
-  "scope": "Retain all earlier compatible repairs; qualify six independently verified same-range WebSocket parent upgrades. Banking parent remains unresolved; no forced ranges or ignored findings. Additional scanner-reported same-major candidates are subject to the existing declared-range, provenance, frozen lock, asset build and exact-image gates. Synchronized families and incompatible parent ranges remain open.",
+  "scope": "Retain all earlier compatible repairs; qualify six independently verified same-range WebSocket parent upgrades. Banking parent remains unresolved; no forced ranges or ignored findings. Additional scanner-reported same-major candidates are subject to the existing declared-range, provenance, frozen lock, asset build and exact-image gates. Synchronized families and incompatible parent ranges remain open. Explicit NanoID retired-selector alternatives are bound to exact observed selectors, versions, archive integrities and all incoming dependency ranges; no general version relaxation.",
   "approved_registry": "https://registry.npmjs.org",
   "targets": {
     "cross-spawn": {
@@ -98,5 +98,26 @@
   },
   "release_authorized": false,
   "parent_review_run": 49869723419,
-  "parent_review_artifact": 17033732004
+  "parent_review_artifact": 17033732004,
+  "retired_selector_replacements": [
+    {
+      "directory": "apps/frappe",
+      "selector": "nanoid@^3.3.6",
+      "approved_target": "3.3.18",
+      "replacements": [
+        {
+          "selector": "nanoid@^3.3.12",
+          "version": "3.3.20",
+          "integrity": "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ=="
+        },
+        {
+          "selector": "nanoid@^3.3.18",
+          "version": "3.3.19",
+          "integrity": "sha512-Y2tUNy4ouw6tq5oDSKeQYGOyhkUBhNOcGV/02KC+6kd9eDGqdZd++mjMiIDilrBYvjEnCYvVtsuHCuP+okSfug=="
+        }
+      ],
+      "source_failed_run": 49874737930,
+      "source_failed_artifact": 17035953801
+    }
+  ]
 }

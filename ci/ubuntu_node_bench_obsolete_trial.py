@@ -75,6 +75,11 @@ def acquire():
     for i,p in enumerate(original.DIRS):
         if str(p.relative_to(original.BENCH)) in changed:
             original.run(f"security-yarn-resolve-{i}",["yarn","install","--ignore-scripts","--non-interactive","--production=false"],p,original.env(),timeout=1200)
+    # Preserve the actual resolved lock graph even when strict readback fails.
+    for i,p in enumerate(original.DIRS):
+        original.lock_check(p)
+        (OUT/f"resolved-before-readback-{i}.lock").write_bytes((p/"yarn.lock").read_bytes())
+        (OUT/f"resolved-before-readback-{i}.json").write_bytes((p/"package.json").read_bytes())
     original.run("security-lock-readback",["/opt/node/bin/node","/probe/yarn_security_overlay.cjs","verify"],env=original.env(True))
     saved=[original.lock_check(p) for p in original.DIRS]
     write("yarn-locks.json",saved)
