@@ -1,0 +1,102 @@
+{
+  "version": "4.0",
+  "status": "selected_for_qualification_not_installed",
+  "components": [
+    {
+      "domain": "Accounting",
+      "selection": "ERPNext",
+      "contract": "sole GL; standard Sales Invoice/Payment Entry; no internal ledger",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Application/identity",
+      "selection": "Frappe Framework",
+      "contract": "native site, roles, workflows, DocTypes; custom hospitality app",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Database",
+      "selection": "MariaDB",
+      "contract": "supported ERPNext release; one authoritative site database",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Workers",
+      "selection": "Redis/RQ and Frappe scheduler/background jobs",
+      "contract": "DB-backed due scan and domain idempotency; Redis not authority",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Deployment",
+      "selection": "frappe_docker production custom image",
+      "contract": "approved local Linux/VM; no demo defaults",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Print bridge",
+      "selection": "QZ Tray",
+      "contract": "qualified trusted local client; interactive OS print fallback",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Printer driver",
+      "selection": "Epson Advanced Printer Driver 6",
+      "contract": "Windows candidate; OS-specific vendor path if needed",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Printer",
+      "selection": "Epson TM-T20III (011), M267D",
+      "contract": "USB/RS-232; mandatory physical test",
+      "pin_status": "model_identified_physical_test_open"
+    },
+    {
+      "domain": "Speech recognition",
+      "selection": "whisper.cpp + licensed Whisper weights",
+      "contract": "local; actual hardware/accents",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "LLM",
+      "selection": "llama.cpp + quantized Qwen3.5-4B candidate",
+      "contract": "local; smaller approved fallback; exact GGUF hash and license",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Speech synthesis",
+      "selection": "Piper + commercially permitted voice",
+      "contract": "engine and voice licenses separately verified; local chime independent",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Backup",
+      "selection": "Bench/MariaDB + restic",
+      "contract": "consistent backup, encrypted off-host, tested restore",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Competitive layer",
+      "selection": "LIFELINE/MUSITU hospitality-specific code",
+      "contract": "room clock, policies, Tari, reconciliation exceptions; no custom commodity infrastructure",
+      "pin_status": "OPEN"
+    },
+    {
+      "domain": "Verification",
+      "selection": "Engineering Forge if available",
+      "contract": "development aid only; no runtime dependency",
+      "pin_status": "OPEN"
+    }
+  ],
+  "deferred_internal": [
+    "Financial Fabric",
+    "AXIOM DurableTaskStore",
+    "Foundry Trust Ledger",
+    "Genesis identity/storage",
+    "Store V2 payment observer",
+    "MFT Institution ledger",
+    "NEXUS runtime",
+    "D11 model",
+    "FMI/Studio orchestration"
+  ],
+  "no_new_generic_infrastructure": true
+}

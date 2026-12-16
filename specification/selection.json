@@ -1,0 +1,29 @@
+{
+  "version": "4.0",
+  "status": "FINAL_MATURE_FIRST_BUILD_BASELINE",
+  "accounting": "ERPNext only",
+  "application": "Frappe custom app",
+  "db": "supported MariaDB",
+  "workers": "Frappe Redis/RQ plus durable database due scan",
+  "identity": "Frappe",
+  "printing": {
+    "model": "Epson TM-T20III (011)",
+    "regulatory_model": "M267D",
+    "interfaces": [
+      "USB",
+      "RS-232"
+    ],
+    "bridge": "QZ Tray + Epson APD6 where Windows supported",
+    "fallback": "qualified OS printing",
+    "fiscal_status": "UNKNOWN",
+    "physical_test": "NOT_RUN"
+  },
+  "voice": {
+    "llm": "Qwen3.5-4B quantized + llama.cpp candidate",
+    "asr": "whisper.cpp",
+    "tts": "Piper approved voice",
+    "cloud_fallback": false
+  },
+  "internal_runtime_required": false,
+  "release_authorized": false
+}
