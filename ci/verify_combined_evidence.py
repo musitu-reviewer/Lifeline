@@ -1,0 +1,77 @@
+"""Independent, read-only review of one combined-runtime artifact; never a release decision."""
+import json,pathlib,re,sys
+from collect_release_dossier import inventory,read,one,require
+
+def bind_image(root):
+    values=[(root/name).read_text().strip() for name in
+            ("combined-image-id.txt","runtime-image/image-id.txt","native-browser/browser-image-id.txt")]
+    native=read(root,"native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION")
+    values.append(native["image_id"])
+    require(re.fullmatch(r"sha256:[a-f0-9]{64}",values[0]) is not None and len(set(values))==1,
+            "Scan, finance and browser image identities differ")
+    require(type(native["native_exit"]) is int and native["native_exit"]==0 and
+            native["network"]=="none" and native["runtime_packages_reinstalled"] is False,
+            "Native financial runtime not qualified")
+    return values[0]
+
+def review(root):
+    files=inventory(root)
+    image=bind_image(root)
+    scan=read(root,"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
+    require(scan["image_security_gate"] is True and scan["secret_count"]==0 and
+            scan["ignored_records"]==0 and not any(scan["missing_coverage"].values()) and scan["runtime_exit"]==0,
+            "Security or package coverage failed")
+    counts=scan["severe_counts"]
+    require(set(counts)=={"trivy","grype"} and all(
+        type(r["critical"]) is int and r["critical"]==0 and
+        type(r["high"]) is int and 0<=r["high"]<=47 for r in counts.values()),
+        "Severity threshold not met")
+    desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
+    require(desk["bundles"]==86 and desk["asset_byte_match"]==desk["bench_pip_check"]=="PASS",
+            "Desk or Bench incomplete")
+    coverage=read(root,"integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE")
+    require(coverage["coverage_pass"] is True and not any(coverage["missing"].values()) and
+            coverage["expected_bench_python"]>0 and coverage["expected_node"]>0,"Desk scanner coverage failed")
+    media=read(root,"integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA")
+    require(media["exact_extension"]==media["system_ffmpeg_linkage"]=="PASS" and
+            media["image_formats"]==4 and media["video_frames"]==10,"Media incomplete")
+    f=root/"native-financial"
+    concurrency=one([json.loads(line) for line in (f/"native-concurrency.json").read_text().splitlines() if line.strip()],
+                    "SCOPED_NATIVE_CONCURRENT_PAYMENT")
+    require(all(concurrency[k]==100 for k in ("first_attempts","first_distinct_connections","first_acknowledged",
+            "parallel_replay_requests","replay_distinct_connections")) and
+            concurrency["first_errors"]==[] and concurrency["duplicate_records"]==0,"Concurrent payments incomplete")
+    require(concurrency["committed_delta"]=={"Payment Entry":1,"GL Entry":2,"Payment Ledger Entry":1,
+            "Lifeline Command":1,"Lifeline Receipt Intent":1,"Lifeline Shift Payment":1},"Unexpected native posting delta")
+    lost=read(f,"lost-ack-reconciliation.json","SYNTHETIC_NATIVE_LOST_ACK_RECONCILIATION")
+    require(lost["commit_independently_observed"] is True and lost["exact_key_replay"] is True and
+            lost["duplicate_records"]==0,"Lost response reconciliation incomplete")
+    backup=read(f,"encrypted-backup.json","SYNTHETIC_ENCRYPTED_DB_BACKUP")
+    restore=read(f,"encrypted-restore.json","SYNTHETIC_ENCRYPTED_DB_RESTORE")
+    replay=read(f,"encrypted-restore-readback.json","SYNTHETIC_NATIVE_RESTART_REPLAY")
+    require(backup["cipher"]=="AES-256-GCM" and backup["tamper_rejected"] is True and
+            backup["key_published"] is False and backup["archive_published"] is False and
+            restore["ciphertext_sha256"]==backup["ciphertext_sha256"] and restore["fresh_schema"] is True and
+            restore["source_preserved_offline"] is True and replay["identical_replays"]==100 and
+            replay["duplicate_records"]==0,"Backup and restore incomplete")
+    b=root/"native-browser"
+    browser=one(read(b,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
+    require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection",
+            "unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload",
+            "explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment",
+            "visual_alert_reload")),"Browser acceptance incomplete")
+    br=read(b,"browser-readback.json","NATIVE_BROWSER_DB_READBACK")
+    require(br["stay_count"]==br["invoice_count"]==1 and br["payment_count"]==br["receipt_intents"]==2 and
+            br["guest_binding"]==br["payment_gl"]==br["allocations"]==br["explicit_checkout"]=="PASS" and
+            br["billed_minor"]=="1500" and br["outstanding_minor"]=="0" and br["room_readiness"]=="DIRTY",
+            "Independent cashier readback failed")
+    require(browser["physical_audio"]==browser["physical_print"]==br["physical_audio"]==br["physical_print"]=="NOT_RUN",
+            "Unexpected physical acceptance claim")
+    return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
+            "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
+            "finance":"PASS","browser":"PASS","same_host_restore":"PASS","separate_host":"NOT_ESTABLISHED",
+            "offline_tari":"NOT_ESTABLISHED_BY_THIS_ARTIFACT","physical_hardware":"NOT_RUN",
+            "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
+
+if __name__=="__main__":
+    print(json.dumps(review(pathlib.Path(sys.argv[1])),indent=2))
