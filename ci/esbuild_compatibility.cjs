@@ -6,5 +6,5 @@ const esbuild=require(process.argv[2]);
   const bundled=await esbuild.build({stdin:{contents:"const amount=15; console.log(amount*100)",sourcefile:"fixture.js"},bundle:true,write:false,minify:true,metafile:true,platform:"browser"});
   assert.equal(bundled.outputFiles.length,1);
   console.log(JSON.stringify({transform:{code:result.code,map:result.map},build:bundled.outputFiles[0].text}));
-  esbuild.stop();
+  if(typeof esbuild.stop==="function")esbuild.stop();
 })().catch(e=>{console.error(e);process.exitCode=1});
