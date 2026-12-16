@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "classification": "SCOPED_QUALIFICATION_CHECKPOINT_NOT_RELEASE",
+  "date": "2026-12-16",
+  "branch": "integration/hospitality-v4-github-20261216",
+  "base_commit": "cc10e67d9cc7af0faaa70a85cc9c6b65bc6e641d0047f8ec13c23e795fbd7732",
+  "requirements": {
+    "financial": {
+      "status": "PASS_SYNTHETIC_NATIVE_BASELINE",
+      "run": 49781043925,
+      "artifact": 16992485240,
+      "first_use_requests": 100,
+      "acknowledged": 100,
+      "deadlocks": 0,
+      "concurrent_replays": 100,
+      "duplicate_financial_records": 0,
+      "requires_rebuilt_runtime_requalification": true
+    },
+    "browser": {
+      "status": "PASS_SYNTHETIC_NATIVE_BASELINE",
+      "run": 49779426672,
+      "artifact": 16988962326,
+      "requires_rebuilt_runtime_requalification": true
+    },
+    "mount": {
+      "status": "PASS_ISOLATED_UBUNTU_GUEST",
+      "run": 49781329170,
+      "artifact": 16993145061,
+      "package_comparison_run": 49782434366,
+      "package_version": "2.41.3-3ubuntu2.4",
+      "exact_final_image_binary_hash_match": "NOT_RUN"
+    },
+    "security": {
+      "status": "FAIL_LAST_COMBINED_IMAGE",
+      "run": 49778491111,
+      "artifact": 16992670177,
+      "trivy": {
+        "critical": 0,
+        "high": 7
+      },
+      "grype": {
+        "critical": 5,
+        "high": 93
+      },
+      "secrets": 0,
+      "os_packages": 570,
+      "python_distributions": 227,
+      "missing_coverage": 0,
+      "ignored_findings": 0,
+      "owner_review_runs": [
+        49781970950,
+        49782168006,
+        49782434366
+      ],
+      "restic": {
+        "status": "PASS_SCOPED_REBUILD_COMPATIBILITY",
+        "run": 49783538050,
+        "artifact": 16991208477,
+        "go": "1.27.5",
+        "restic": "0.20.0",
+        "integrated_scan": "NOT_RUN"
+      },
+      "opencv": {
+        "status": "IN_PROGRESS_LAST_OBSERVED",
+        "run": 49782919917,
+        "version": "5.1.0.95",
+        "integrated_scan": "NOT_RUN"
+      }
+    },
+    "ubuntu_bench": {
+      "status": "IN_PROGRESS_LAST_OBSERVED",
+      "run": 49783894354,
+      "previous_failed_run": 49783218220,
+      "correction": "Acquire frozen ERPNext banking and islands dependencies and force nested offline Yarn installs",
+      "native_site": "NOT_RUN"
+    },
+    "tari": {
+      "status": "SYNTHETIC_MODEL_WORKFLOW_IN_PROGRESS_LAST_OBSERVED",
+      "run": 49784232498,
+      "physical_audio": "NOT_RUN",
+      "representative_intents": "NOT_RUN",
+      "application_gateway": "NOT_RUN"
+    },
+    "production": {
+      "status": "HOLD",
+      "live_payment": "NOT_RUN",
+      "physical_hardware": "NOT_RUN",
+      "fiscal_acceptance": "NOT_RUN",
+      "customer_acceptance": "NOT_RUN",
+      "release_authorized": false
+    }
+  },
+  "next_actions": [
+    "Require successful OpenCV system-library linkage and module parity; do not drop media features.",
+    "Integrate hash-verified Restic and OpenCV replacements into the reconstructed runtime, then run both scanners with no ignored findings and zero secrets.",
+    "Require complete Desk bundle coverage and native Bench/site qualification on the same final image.",
+    "Repeat native financial/browser tests on final image and reconcile mount binary hashes.",
+    "Complete isolated Tari smoke, representative intent and gateway tests; physical consented speech/device and combined workload tests remain mandatory.",
+    "Obtain actual merchant, fiscal, hardware, independent review and customer acceptance evidence before release."
+  ],
+  "release_authorized": false
+}
