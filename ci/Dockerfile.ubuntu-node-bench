@@ -22,3 +22,13 @@ RUN set -eu; cd /opt/node-provenance; \
     ln -s /opt/yarn/package/bin/yarn.js /opt/node/bin/yarn; rm yarn.tgz yarn-meta.json
 ENV PATH=/opt/node/bin:/usr/bin:/bin
 RUN yarn --version | grep -Fx 1.22.22
+
+# Build identity matches the host-owned scratch mount. Never run Bench as root
+# or synthesize a username via environment variables.
+ARG BUILD_UID=1001
+ARG BUILD_GID=1001
+RUN set -eu; \
+    test "$BUILD_UID" -ge 1000; test "$BUILD_GID" -ge 1000; \
+    if ! getent group "$BUILD_GID" >/dev/null; then groupadd --gid "$BUILD_GID" lifeline-build; fi; \
+    if ! getent passwd "$BUILD_UID" >/dev/null; then useradd --uid "$BUILD_UID" --gid "$BUILD_GID" --no-create-home --home-dir /work --shell /usr/sbin/nologin lifeline-build; fi; \
+    getent passwd "$BUILD_UID" >/dev/null; getent group "$BUILD_GID" >/dev/null

@@ -1,5 +1,5 @@
 """Build recovered native Desk assets and Bench CLI in a credential-free Ubuntu scratch environment."""
-import base64,hashlib,json,os,pathlib,re,shutil,subprocess,sys,urllib.parse
+import base64,hashlib,json,os,pathlib,pwd,grp,re,shutil,subprocess,sys,urllib.parse
 from packaging.tags import sys_tags
 from packaging.utils import parse_wheel_filename,canonicalize_name
 from packaging.version import Version
@@ -176,7 +176,8 @@ def build():
     (OUT/"report.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report))
 if __name__=="__main__":
-    require(os.getuid()!=0,"Non-root acquisition/build required")
+    require(os.getuid()!=0 and os.getgid()!=0,"Non-root acquisition/build required")
+    require(pwd.getpwuid(os.getuid()).pw_uid==os.getuid() and grp.getgrgid(os.getgid()).gr_gid==os.getgid(),"Builder identity must resolve natively")
     OUT.mkdir(exist_ok=True)
     if sys.argv[1:]==["acquire"]:acquire()
     elif sys.argv[1:]==["build"]:build()
