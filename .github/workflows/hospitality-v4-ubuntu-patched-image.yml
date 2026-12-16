@@ -333,8 +333,26 @@ jobs:
               after=dict(json.loads(subprocess.check_output([py,"-c",code],text=True)))
               assert after==dict(before,pip="26.3.1+lifeline.1"),"Unapproved distribution drift"
               rows[target]={"before":old,"after":after["pip"],"other_distributions_unchanged":True,"pip_check":"PASS","legacy_vendor_present":False}
-          subprocess.run([str(root/"bench-venv/bin/bench"),"--version"],check=True)
           (root/"pip-remediation-integration.json").write_text(json.dumps({"classification":"SCOPED_COMBINED_VENV_PIP_REPLACEMENT","wheel_sha256":digest,"venvs":rows,"full_runtime_scan":"NOT_RUN","release_authorized":False},indent=2)+"\n")
+          '
+          # Bench imports getpass.getuser(); use the existing Node/Bench builder
+          # with the actual mapped nonroot UID/GID, not the anonymous Python
+          # builder UID. The final runtime still verifies native CLI discovery.
+          docker run --network none "${desk[@]}" lifeline-node-bench:qualification -c '
+          import getpass,os,pwd,grp,subprocess,json
+          from pathlib import Path
+          assert os.getuid()!=0 and os.getgid()!=0
+          user=pwd.getpwuid(os.getuid())
+          assert user.pw_uid==os.getuid() and grp.getgrgid(os.getgid()).gr_gid==os.getgid()
+          assert getpass.getuser()==user.pw_name
+          version=subprocess.check_output(["/work/bench-venv/bin/bench","--version"],text=True).strip()
+          assert version=="5.31.1",version
+          p=Path("/work/pip-remediation-integration.json")
+          report=json.loads(p.read_text())
+          report["bench_cli_after_pip_replacement"]="PASS"
+          report["bench_cli_version"]=version
+          report["bench_builder_account"]="MAPPED_NONROOT"
+          p.write_text(json.dumps(report,indent=2)+"\n")
           '
           cp "$work/pip-remediation-integration.json" "$out/"
           mkdir "$work/runtime-context"
