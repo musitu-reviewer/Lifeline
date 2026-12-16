@@ -1,0 +1,55 @@
+name: Hospitality V4 Ubuntu source dependency builds
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-ubuntu-source.yml'
+      - 'ci/ubuntu_offline_source_build.py'
+      - 'ci/Dockerfile.ubuntu-source-builder'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-ubuntu-source-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  offline_source_build:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire exact source and build in network-disabled container
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p source-recovery-evidence
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-source-builder -t lifeline-ubuntu-source:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-ubuntu-source:qualification > source-recovery-evidence/builder-image-id.txt
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e PYTHONNOUSERSITE=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_offline_source_build.py:/probe/ubuntu_offline_source_build.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          docker run "${common[@]}" lifeline-ubuntu-source:qualification /probe/ubuntu_offline_source_build.py acquire
+          cp "$work/source-manifest.json" source-recovery-evidence/
+          # Network isolation is a Docker runtime property, not an assumed
+          # unshare capability within a restricted job container.
+          rc=0
+          docker run --network none "${common[@]}" lifeline-ubuntu-source:qualification /probe/ubuntu_offline_source_build.py build || rc=$?
+          if [ -f "$work/source-build-report.json" ]; then cp "$work/source-build-report.json" source-recovery-evidence/; fi
+          exit "$rc"
+      - name: Hash metadata evidence
+        if: always()
+        run: |
+          if [ -d source-recovery-evidence ]; then
+            (cd source-recovery-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-source-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: source-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 14
