@@ -1,0 +1,16 @@
+# Alternative runtime architecture: use verified build-stage Node executable and
+# Yarn distribution. Keep npm in build environment only. Do not alter scan policy.
+FROM lifeline-node-bench:qualification AS tools
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+COPY --from=tools /opt/node/bin/node /opt/node/bin/node
+COPY --from=tools /opt/node/LICENSE /usr/share/doc/node/LICENSE
+COPY --from=tools /opt/yarn/ /opt/yarn/
+COPY --from=tools /opt/node-provenance/node-archive.sha256 /usr/share/doc/node/archive.sha256
+COPY --from=tools /opt/node-provenance/yarn-archive.sha256 /usr/share/doc/node/yarn-archive.sha256
+RUN ln -s /opt/yarn/package/bin/yarn.js /opt/node/bin/yarn; \
+    test ! -e /opt/node/lib/node_modules/npm; \
+    /opt/node/bin/node --version | grep -Fx v24.24.0; \
+    /opt/node/bin/yarn --version | grep -Fx 1.22.22
+ENV PATH=/opt/node/bin:/usr/bin:/bin
+USER 65534:65534
+WORKDIR /tmp

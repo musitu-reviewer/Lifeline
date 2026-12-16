@@ -1,0 +1,81 @@
+name: Hospitality V4 Tar compatible toolchain and runtime separation trials
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-tar-architecture-review.yml'
+      - 'ci/parallel-security/npm_major_review.cjs'
+      - 'ci/parallel-security/runtime_node_smoke.cjs'
+      - 'ci/Dockerfile.node-runtime-only'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  major:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Inspect published higher-level npm compatibility
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/evidence:/evidence:rw" -v "$PWD/ci/parallel-security/npm_major_review.cjs:/probe.cjs:ro" --entrypoint /opt/node/bin/node lifeline-node-bench:qualification /probe.cjs /evidence/report.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: npm-major-review-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+  runtime:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build separate deployment toolchain from verified builder
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
+          docker build --platform linux/amd64 --network none -f ci/Dockerfile.node-runtime-only -t lifeline-node-runtime-only:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-node-runtime-only:qualification > evidence/image-id.txt
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/parallel-security/runtime_node_smoke.cjs:/probe.cjs:ro" --entrypoint /opt/node/bin/node lifeline-node-runtime-only:qualification /probe.cjs | tee evidence/runtime-smoke.json
+      - name: Scan complete alternative image without exclusions
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/tmp" "$work/trivy" "$work/grype"
+          docker save -o "$work/runtime.tar" lifeline-node-runtime-only:qualification
+          trivy=docker.io/aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c
+          syft=docker.io/anchore/syft@sha256:9c2563b5fb56e9f5e9cb5b6cf10b9ab0dc6a6d1c1b1e24165bcdf9c8c85a9584
+          grype=docker.io/anchore/grype@sha256:f51a9094a94d5842328a89f11175dfbec7ca7cf148c7fdd0030d1747cff7df7f
+          scan=(docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/tmp:/tmp:rw" -e HOME=/tmp -e TMPDIR=/tmp)
+          "${scan[@]}" -v "$work/runtime.tar:/input.tar:ro" -v "$work/trivy:/cache" "$trivy" --cache-dir /cache image --input /input.tar --scanners vuln --list-all-pkgs --ignorefile /dev/null --format json > evidence/trivy.json
+          "${scan[@]}" -v "$work/runtime.tar:/input.tar:ro" "$syft" scan docker-archive:/input.tar -o syft-json > evidence/syft.json
+          "${scan[@]}" -v "$PWD/evidence:/reports:ro" -v "$work/grype:/cache" -e GRYPE_DB_CACHE_DIR=/cache "$grype" sbom:/reports/syft.json -o json > evidence/grype.json
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path("evidence")
+          t,s,g=[json.loads((p/n).read_text()) for n in ("trivy.json","syft.json","grype.json")]
+          assert t["Results"] and s["artifacts"] and isinstance(g["matches"],list)
+          assert not g.get("ignoredMatches") and not any(x.get("ModifiedFindings") for x in t["Results"])
+          assert not any(a["name"] in {"npm","tar"} and a["type"]=="npm" for a in s["artifacts"])
+          assert not any(v.get("PkgName") in {"npm","tar"} for x in t["Results"] if x.get("Type")=="node-pkg" for v in x.get("Vulnerabilities") or [])
+          assert not any(v["artifact"]["name"] in {"npm","tar"} and v["artifact"]["type"]=="npm" for v in g["matches"])
+          r={"classification":"SCOPED_RUNTIME_TOOLCHAIN_SEPARATION_SCAN","image_id":(p/"image-id.txt").read_text().strip(),"npm_tar_present":False,"runtime_only":True,"full_application_qualification":"NOT_RUN","release_authorized":False}
+          (p/"report.json").write_text(json.dumps(r,indent=2)+"\n");print(json.dumps(r))
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: runtime-node-separation-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
