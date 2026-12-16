@@ -1,5 +1,5 @@
 # GitLab branch-head preservation snapshot
 
-Source: `qualification/hospitality-v4-ubuntu-python-lock-recovery-20261216` at `f9d42335e3ff66560bb3bcfd923b0f1aa570580e`.
+Source: `qualification/hospitality-v4-publisher-source-provenance-20261216` at `9952c8655553fff81a1f6e515e90b4fb0e20cc48`.
 
 Public snapshot, not original Git history or fresh qualification. No CI or release authorization.
