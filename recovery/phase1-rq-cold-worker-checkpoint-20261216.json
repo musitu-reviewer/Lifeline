@@ -1,0 +1,21 @@
+{
+  "classification": "SCOPED_NATIVE_COLD_WORKER_CATCHUP_NOT_RELEASE",
+  "commit": "c736493333456d93155644ccf9070a474f885e7660547c988b715fa0bd38932c",
+  "run": 49787284238,
+  "job": 153385503114,
+  "artifact": 16995020997,
+  "digest": "sha256:82e6c0017f78834ddd3f89ad28587a35ef401a916b0cac934dd5b536f3dc1d54",
+  "overdue_stays_before_worker": 20,
+  "alerts_before_worker": 0,
+  "samples": 20,
+  "max_observed_from_trigger_start_us": 733128,
+  "five_second_slo": true,
+  "duplicate_occurrences": 0,
+  "financial_mutations": 0,
+  "occupancy_preserved": true,
+  "redis_restart": "NOT_RUN",
+  "worker_crash": "NOT_RUN",
+  "ui_delivery": "NOT_MEASURED",
+  "physical_audio": "NOT_MEASURED",
+  "release_authorized": false
+}
