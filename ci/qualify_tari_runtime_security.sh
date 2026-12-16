@@ -6,11 +6,25 @@ umask 077
 test "$GITHUB_ACTIONS" = true && test "$GITHUB_REPOSITORY" = musitu-reviewer/Lifeline
 test "$GITHUB_REPOSITORY_ID" = 1498891738
 test "$GITHUB_REF" = refs/heads/integration/hospitality-v4-github-20261216
-test "$GITHUB_WORKFLOW" = 'Hospitality V4 complete Tari model runtime security qualification'
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+case "$GITHUB_WORKFLOW" in
+  'Hospitality V4 complete Tari model runtime security qualification')
+    test "$GITHUB_JOB" = model && test "$#" = 0
+    out="$PWD/tari-runtime-evidence"
+    pebble_input="$PWD/qualified-tari-pebble"
+    ;;
+  'Hospitality V4 Ubuntu patched service image integration')
+    test "$GITHUB_JOB" = exact_python_install && test "$#" = 2 && test "$1" = --combined
+    test "$2" = "$PWD/python-integration-evidence/native-tari/model-runtime"
+    out="$2"
+    pebble_input="$PWD/qualified-pebble-transfer"
+    ;;
+  *) exit 1;;
+esac
+test ! -e "$out"
+(cd "$pebble_input"; sha256sum -c SHA256SUMS; sha256sum -c binary.sha256)
 work=$(mktemp -d)
-out="$PWD/tari-runtime-evidence"
 mkdir -p "$out" "$work/model-work" "$work/context" "$work/scan"
 mkdir -m 700 "$work/bridge"
 cid=
@@ -49,10 +63,10 @@ if [ "$state" = present ]; then
   grep -E 'mod[[:space:]]+github[.]com/canonical/pebble[[:space:]]+' "$out/pebble-original-build-info.txt"
   grep -F 'go1.27.3' "$out/pebble-original-build-info.txt"
   mkdir "$work/pebble-context"
-  cp qualified-tari-pebble/pebble "$work/pebble-context/pebble"
-  expected_pebble=$(cut -d ' ' -f 1 qualified-tari-pebble/binary.sha256)
+  cp "$pebble_input/pebble" "$work/pebble-context/pebble"
+  expected_pebble=$(cut -d ' ' -f 1 "$pebble_input/binary.sha256")
   printf '%s  %s\n' "$expected_pebble" "$work/pebble-context/pebble" | sha256sum -c -
-  cp qualified-tari-pebble/report.json "$out/pebble-source-report.json"
+  cp "$pebble_input/report.json" "$out/pebble-source-report.json"
   docker tag lifeline-tari-runtime:qualification lifeline-tari-pre-pebble:qualification
   printf '%s\n' 'FROM lifeline-tari-pre-pebble:qualification' 'USER root' 'COPY --chmod=0755 pebble /usr/bin/pebble' 'USER 65534:65534' > "$work/pebble-context/Dockerfile"
   docker build --network none --platform linux/amd64 -t lifeline-tari-runtime:qualification "$work/pebble-context"

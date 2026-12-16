@@ -18,18 +18,18 @@ modelcid=
 trap 'if [ -n "$modelcid" ]; then docker rm -f "$modelcid" >/dev/null 2>&1 || true; fi; chmod -R u+w "$work"; rm -rf "$work"' EXIT
 mkdir "$out/native-tari"
 evidence="$out/native-tari"
-mkdir -p "$work/model-work" "$work/source"
+mkdir -p "$work/source"
 mkdir -m 700 "$work/bridge"
-docker build --platform linux/amd64 -f ci/Dockerfile.tari-models -t lifeline-tari-models:qualification ci
-docker build --platform linux/amd64 -f ci/Dockerfile.tari-gateway-model -t lifeline-tari-gateway-model:qualification ci
-docker image inspect --format '{{.Id}}' lifeline-tari-gateway-model:qualification > "$evidence/model-sidecar-image-id.txt"
-common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work/model-work:/work:rw" -v "$PWD/ci/tari_models.py:/probe/tari_models.py:ro" -v "$PWD/ci/tari_gateway_model.py:/probe/model.py:ro" -w /work --entrypoint /usr/bin/python3.14)
-rc=0
-docker run "${common[@]}" lifeline-tari-gateway-model:qualification /probe/model.py acquire || rc=$?
-if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-tari-gateway-model:qualification /probe/model.py build || rc=$?; fi
-if [ -d "$work/model-work/evidence" ]; then cp -a "$work/model-work/evidence/." "$evidence/"; fi
-test "$rc" = 0
-modelcid=$(docker run -d --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec --memory 6g --cpus 2 --pids-limit 256 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/model-work/llama.cpp/build/bin/llama-server:/opt/llama-server:ro" -v "$work/model-work/models/Qwen3.5-4B-Q4_K_M.gguf:/model.gguf:ro" -v "$work/bridge:/bridge:rw" -v "$PWD/ci/tari-gateway-sidecar.sh:/sidecar.sh:ro" --entrypoint /bin/bash lifeline-tari-gateway-model:qualification /sidecar.sh)
+# Rebuild and scan the actual model-containing image in this runner. Do not
+# reuse a previous image's security claim or mount an unscanned executable.
+bash ci/qualify_tari_runtime_security.sh --combined "$evidence/model-runtime"
+modelimage=$(cat "$evidence/model-runtime/image-id.txt")
+test "$modelimage" = "$(docker image inspect --format '{{.Id}}' lifeline-tari-runtime:qualification)"
+cp "$evidence/model-runtime/gateway-model-build.json" "$evidence/gateway-model-build.json"
+printf '%s\n' "$modelimage" > "$evidence/model-sidecar-image-id.txt"
+modelcid=$(docker run -d --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec --memory 6g --cpus 2 --pids-limit 256 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/bridge:/bridge:rw" "$modelimage")
+test "$(docker inspect --format '{{.Image}}' "$modelcid")" = "$modelimage"
+docker inspect "$modelcid" | jq -e '.[0].Mounts | map(select(.Type=="bind")) | length==1 and .[0].Destination=="/bridge"' >/dev/null
 test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$modelcid")" = none
 test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$modelcid")" = true
 test "$(docker inspect --format '{{.HostConfig.Privileged}}' "$modelcid")" = false
@@ -62,7 +62,7 @@ root=pathlib.Path(sys.argv[1]);image=sys.argv[2]
 admission=read(root,"native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME")
 require(admission["packages_reinstalled"] is False,"Runtime mutated")
 native=check_records([json.loads(line) for line in (root/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
-report={"classification":"EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY","app_image_id":image,"model_sidecar_image_id":(root/"model-sidecar-image-id.txt").read_text().strip(),"app_network":"none","model_network":"none","runtime_packages_reinstalled":False,"native_authority":"PASS","model_sidecar_security":"NOT_RUN","physical_audio":"NOT_RUN","release_authorized":False}
+report={"classification":"EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY","app_image_id":image,"model_sidecar_image_id":(root/"model-sidecar-image-id.txt").read_text().strip(),"app_network":"none","model_network":"none","runtime_packages_reinstalled":False,"native_authority":"PASS","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_audio":"NOT_RUN","release_authorized":False}
 (root/"image-identity.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY

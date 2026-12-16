@@ -2,6 +2,7 @@
 import json,pathlib,re,sys
 from collect_release_dossier import inventory,read,one,require
 from verify_native_tari_gateway import check_records
+from verify_tari_runtime_image import review as review_model
 
 def bind_image(root):
     values=[(root/name).read_text().strip() for name in
@@ -82,16 +83,21 @@ def review(root):
             "Unexpected physical acceptance claim")
     t=root/"native-tari"
     identity=read(t,"image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY")
-    require(identity["app_image_id"]==image and re.fullmatch(r"sha256:[a-f0-9]{64}",identity["model_sidecar_image_id"]) and identity["app_network"]==identity["model_network"]=="none" and identity["runtime_packages_reinstalled"] is False and identity["native_authority"]=="PASS" and identity["model_sidecar_security"]==identity["physical_audio"]=="NOT_RUN","Tari image identity or qualification scope differs")
+    require(identity["app_image_id"]==image and re.fullmatch(r"sha256:[a-f0-9]{64}",identity["model_sidecar_image_id"]) and identity["app_network"]==identity["model_network"]=="none" and identity["runtime_packages_reinstalled"] is False and identity["native_authority"]=="PASS" and identity["model_sidecar_security"]=="PASS_SCOPED_EXACT_MODEL_IMAGE" and identity["physical_audio"]=="NOT_RUN","Tari image identity or qualification scope differs")
     admission=read(t,"native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME")
     require(admission["packages_reinstalled"] is False,"Tari runtime reinstalled")
     model=read(t,"gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD")
     require(model["offline_build"]=="PASS" and all(re.fullmatch(r"[a-f0-9]{64}",model[k]) for k in ("model_sha256","server_sha256")),"Tari model artifact identity missing")
+    require((t/"model-runtime/report.json").is_file(),"Exact model security evidence missing")
+    model_scan=review_model(t/"model-runtime")
+    require(model_scan==read(t/"model-runtime","report.json","SCOPED_EXACT_TARI_MODEL_IMAGE_QUALIFICATION") and
+            model_scan["image_id"]==identity["model_sidecar_image_id"] and model_scan["model_image_security_gate"] is True and
+            all(model_scan[k]==model[k] for k in ("model_sha256","server_sha256")),"Exact gateway model security evidence differs")
     check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
             "finance":"PASS","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
-            "offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"NOT_RUN","physical_hardware":"NOT_RUN",
+            "offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 
 if __name__=="__main__":

@@ -36,9 +36,23 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         keys=("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload","explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment","visual_alert_reload")
         self.raw("native-browser/browser-result.json",json.dumps([{"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","release_authorized":False,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN",**{k:"PASS" for k in keys}}]))
         self.report("native-browser/browser-readback.json","NATIVE_BROWSER_DB_READBACK",stay_count=1,invoice_count=1,payment_count=2,receipt_intents=2,guest_binding="PASS",payment_gl="PASS",allocations="PASS",explicit_checkout="PASS",billed_minor="1500",outstanding_minor="0",room_readiness="DIRTY",physical_audio="NOT_RUN",physical_print="NOT_RUN")
-        self.report("native-tari/image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY",app_image_id=self.image,model_sidecar_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False,native_authority="PASS",model_sidecar_security="NOT_RUN",physical_audio="NOT_RUN")
+        self.report("native-tari/image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY",app_image_id=self.image,model_sidecar_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False,native_authority="PASS",model_sidecar_security="PASS_SCOPED_EXACT_MODEL_IMAGE",physical_audio="NOT_RUN")
         self.report("native-tari/native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME",packages_reinstalled=False)
         self.report("native-tari/gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD",offline_build="PASS",model_sha256="d"*64,server_sha256="e"*64)
+        m="native-tari/model-runtime/"
+        for name in ("image-id.txt","inference-image-id.txt","scan-image-id.txt"):
+            self.raw(m+name,"sha256:"+"c"*64+"\n")
+        self.report(m+"gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD",offline_build="PASS",model_sha256="d"*64,server_sha256="e"*64)
+        self.raw(m+"image-payload-sha256.txt","e"*64+"  /opt/llama-server\n"+"d"*64+"  /model.gguf\n")
+        self.raw(m+"dpkg.tsv","libc6\t2.43-2ubuntu2.7\tinstalled\n")
+        self.raw(m+"trivy.json",json.dumps({"Metadata":{"OS":{"Family":"ubuntu","Name":"26.04"}},"Results":[{"Class":"os-pkgs","Packages":[{"Name":"libc6","Version":"2.43","Release":"2ubuntu2.7"}]}]}))
+        self.raw(m+"syft.json",json.dumps({"distro":{"id":"ubuntu","versionID":"26.04"},"artifacts":[{"name":"libc6","version":"2.43-2ubuntu2.7","type":"deb"}]}))
+        self.raw(m+"grype.json",json.dumps({"matches":[]}))
+        self.raw(m+"grype-db.json",json.dumps({"valid":True}))
+        self.raw(m+"secret-count.json",json.dumps({"detected":0}))
+        self.report(m+"inference.json","SCOPED_EXACT_MODEL_IMAGE_INFERENCE",startup="PASS",labels=["A","D","N"],request_latency_ms=[1300,1400,1500])
+        from verify_tari_runtime_image import review as review_model
+        self.raw(m+"report.json",json.dumps(review_model(self.root/m)))
         self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in records("UBUNTU_COMBINED_FIXTURE")))
         self.manifest()
     def test_database_only_evidence_is_not_complete_recovery(self):
@@ -70,3 +84,15 @@ class CombinedAttachmentAdmission(unittest.TestCase):
             self.raw(path,json.dumps(data))
         self.manifest()
         with self.assertRaisesRegex(ValueError,"attachment recovery"):review(self.root)
+    def test_gateway_cannot_use_a_different_model_image(self):
+        self.attachment_reports()
+        name="native-tari/image-identity.json"
+        data=json.loads((self.root/name).read_text());data["model_sidecar_image_id"]="sha256:"+"f"*64
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"gateway model security"):review(self.root)
+    def test_model_high_finding_blocks_combined_admission(self):
+        self.attachment_reports()
+        name="native-tari/model-runtime/trivy.json"
+        data=json.loads((self.root/name).read_text());data["Results"].append({"Vulnerabilities":[{"Severity":"HIGH"}]})
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"gateway model security"):review(self.root)

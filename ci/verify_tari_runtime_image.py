@@ -21,7 +21,7 @@ def coverage(inventory,t,s,g,secret_count):
     counts={k:{"critical":rows.count("CRITICAL"),"high":rows.count("HIGH")} for k,rows in (("trivy",a),("grype",b))}
     require(type(secret_count) is int and secret_count>=0,"Invalid secret count")
     return {"installed_packages":len(expected),"missing_coverage":missing,"severe_counts":counts,"ignored_records":ignored,"secret_count":secret_count,"model_image_security_gate":not any(missing.values()) and ignored==0 and secret_count==0 and all(x=={"critical":0,"high":0} for x in counts.values())}
-def main(root):
+def review(root):
     def load(name):return json.loads((root/name).read_text())
     image=(root/"image-id.txt").read_text().strip()
     require(re.fullmatch(r"sha256:[a-f0-9]{64}",image) and image==(root/"inference-image-id.txt").read_text().strip()==(root/"scan-image-id.txt").read_text().strip(),"Model scan/inference image identity differs")
@@ -34,6 +34,9 @@ def main(root):
     p=load("inference.json")
     require(p["classification"]=="SCOPED_EXACT_MODEL_IMAGE_INFERENCE" and p["release_authorized"] is False and p["startup"]=="PASS" and p["labels"]==["A","D","N"] and len(p["request_latency_ms"])==3 and all(type(x) in (int,float) and math.isfinite(x) and 0<=x<=5000 for x in p["request_latency_ms"]),"Actual offline model probe failed")
     report={"classification":"SCOPED_EXACT_TARI_MODEL_IMAGE_QUALIFICATION","image_id":image,**result,"model_sha256":model["model_sha256"],"server_sha256":model["server_sha256"],"inference":"PASS","application_gateway":"NOT_RUN","static_cpp_dependency_audit":"NOT_ESTABLISHED","physical_audio":"NOT_RUN","release_authorized":False}
+    return report
+def main(root):
+    report=review(root)
     (root/"report.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report))
-    return 0 if result["model_image_security_gate"] else 1
+    return 0 if report["model_image_security_gate"] else 1
 if __name__=="__main__":raise SystemExit(main(pathlib.Path(sys.argv[1])))

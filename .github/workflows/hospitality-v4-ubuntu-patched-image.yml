@@ -38,6 +38,8 @@ on:
       - 'ci/native-erpnext-smoke.sh'
       - 'ci/cross_runner_site_files.py'
       - 'ci/qualify_combined_tari.sh'
+      - 'ci/qualify_tari_runtime_security.sh'
+      - 'ci/verify_tari_runtime_image.py'
       - 'ci/native_tari_gateway.py'
       - 'ci/native-tari-gateway.sh'
       - 'ci/verify_native_tari_gateway.py'
