@@ -212,3 +212,71 @@ def smoke_duration_tariffs(room, manager):
         frappe.set_user(prior)
         if old is sentinel: frappe.conf.pop("lifeline_duration_tariffs",None)
         else: frappe.conf["lifeline_duration_tariffs"]=old
+
+
+def smoke_alert_lifecycle(room, receptionist):
+    """Direct native due scan and read-only Tari fallback; not RQ or physical audio SLO."""
+    import time
+    api._gate()
+    prior=frappe.session.user
+    if prior!="Administrator" or not isinstance(receptionist,str) or not receptionist.endswith("@example.test"):
+        frappe.throw("Qualification operator and synthetic receptionist required",frappe.PermissionError)
+    def key(): return uuid.uuid4().hex
+    def deadline(): return (dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=3)).isoformat()
+    def wait_due(due):
+        limit=time.monotonic()+8
+        while policy._time(api._now())<policy._time(due):
+            if time.monotonic()>=limit: raise AssertionError("Deadline did not arrive")
+            time.sleep(0.05)
+    def current():
+        return [a for a in api.current_alerts() if a["room"]==room]
+    def snapshot_counts():
+        return {kind:frappe.db.count(kind) for kind in ("Lifeline Command","Lifeline Alert","Sales Invoice","Payment Entry")}
+    try:
+        frappe.set_user(receptionist)
+        stay=api.check_in(room,deadline(),key(),customer="LIFELINE SYNTHETIC GUEST")
+        api.scan_due()
+        assert not current(), "Premature occurrence"
+        wait_due(stay["due_at"])
+        api.scan_due()
+        api.scan_due()
+        active=current()
+        assert len(active)==1 and active[0]["revision"]==stay["revision"]
+        first=active[0]["occurrence_id"]
+        before=snapshot_counts()
+        read=tari.offline_text("Show due rooms")
+        assert read["mode"]=="OFFLINE_TEXT_ONLY" and read["mutation"] is False and room in read["rooms"]
+        assert tari.offline_text("Checkout room")["status"]=="ABSTAIN"
+        assert snapshot_counts()==before, "Tari performed a mutation"
+        board=api.room_board()
+        row=next(r for r in board["rooms"] if r["room"]==room)
+        assert row["readiness"]=="OCCUPIED" and row["overdue"] is True
+        stay=api.extend(room,stay["stay_id"],stay["revision"],deadline(),key())
+        assert not current(), "Old occurrence remains actionable after extension"
+        frappe.db.savepoint("stale_alert_probe")
+        try:
+            api.acknowledge(room,first,key())
+        except frappe.ValidationError:
+            frappe.db.rollback(save_point="stale_alert_probe")
+        else: raise AssertionError("Stale alert was acknowledged")
+        wait_due(stay["due_at"])
+        api.scan_due()
+        api.scan_due()
+        active=current()
+        assert len(active)==1 and active[0]["revision"]==stay["revision"]
+        second=active[0]["occurrence_id"]
+        assert second!=first
+        ack=key()
+        assert api.acknowledge(room,second,ack)==api.acknowledge(room,second,ack)
+        assert not current()
+        assert frappe.db.count("Lifeline Alert",{"stay":stay["stay_id"]})==2
+        assert frappe.db.get_value("Lifeline Room",room,"readiness")=="OCCUPIED"
+        assert not frappe.db.count("Sales Invoice") and not frappe.db.count("Payment Entry")
+        return {"classification":"SCOPED_NATIVE_DIRECT_ALERT_AND_OFFLINE_TEXT",
+                "premature_alert":"DENIED","distinct_revision_occurrences":2,"duplicate_occurrences":0,
+                "stale_acknowledgment":"DENIED","ack_replay":"PASS","overdue_remains_occupied":True,
+                "offline_read":"PASS","offline_mutation":"DENIED","worker_delivery":"NOT_MEASURED",
+                "ui_delivery":"NOT_MEASURED","physical_audio":"NOT_MEASURED","release_authorized":False}
+    finally:
+        frappe.db.rollback()
+        frappe.set_user(prior)

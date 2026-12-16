@@ -1,0 +1,44 @@
+{
+  "classification": "SCOPED_RECOVERED_NATIVE_EVIDENCE_NOT_RELEASE",
+  "source_commit": "7aaab7dcc5c1961bf05b7a749805a2890f77aa5aecf8519bfac6ba0379f156a8",
+  "source_run": 49776030535,
+  "source_job": 153347323583,
+  "workflow_conclusion": "failure",
+  "observed_from": "GitHub job logs",
+  "native_duration_tariff": {
+    "hourly_minor": "1500",
+    "overnight_minor": "2400",
+    "currency": "USD",
+    "synthetic_only": true,
+    "snapshot_match": true
+  },
+  "rollback_counts_all_zero": true,
+  "restart_replay": {
+    "identical_replays": 100,
+    "duplicate_records": 0
+  },
+  "encrypted_backup": {
+    "cipher": "AES-256-GCM",
+    "ciphertext_sha256": "41daf5e82f4cfac875623454ef7b7c1e192f9bee8c965ce94f104483cd36caa4",
+    "tamper_rejected": true,
+    "fresh_schema_restore": true,
+    "separate_host": "NOT_RUN"
+  },
+  "concurrency": {
+    "workers": 100,
+    "acknowledged": 1,
+    "deadlocks": 99,
+    "duplicate_committed_records": 0,
+    "acceptance": "FAIL"
+  },
+  "browser": {
+    "source_review_run": 49776690784,
+    "source_artifact": 16987951224,
+    "tls": "PASS",
+    "authenticated_actor": "PASS",
+    "room_board_http_status": 200,
+    "native_reception": "FAIL",
+    "page_registered": false
+  },
+  "release_authorized": false
+}

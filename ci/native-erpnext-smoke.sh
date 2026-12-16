@@ -136,6 +136,11 @@ run_rollback_case() {
 run_rollback_case native-smoke lifeline_hospitality.qualification.smoke '{"room":"TEST-01","receptionist":"reception@example.test","manager":"manager@example.test"}'
 run_rollback_case native-tenders lifeline_hospitality.qualification.smoke_tenders '{"room":"TEST-02","manager":"manager@example.test"}'
 run_rollback_case native-duration-tariffs lifeline_hospitality.qualification.smoke_duration_tariffs '{"room":"TEST-02","manager":"manager@example.test"}'
+run_rollback_case native-alert-offline-text lifeline_hospitality.qualification.smoke_alert_lifecycle '{"room":"TEST-02","receptionist":"reception@example.test"}'
+# Every rollback golden case must leave the exact independently read baseline.
+for path in "$out"/after-native-*-counts.json; do
+  cmp "$out/before-counts.json" "$path"
+done
 # After non-persistent golden cases, exercise a real committed payment on the
 # disposable site, then restart the local database and replay from a new process.
 cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/native_durability.py"
