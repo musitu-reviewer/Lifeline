@@ -37,8 +37,22 @@ jobs:
           mkdir "$work/trivy" "$work/grype" "$work/tmp"
           for scanner in "$trivy" "$syft" "$grype"; do docker pull --platform linux/amd64 "$scanner"; done
           scan=(docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/tmp:/tmp:rw" -e HOME=/tmp -e TMPDIR=/tmp)
-          "${scan[@]}" -v "$work/node:/input:ro" -v "$work/trivy:/cache" "$trivy" --cache-dir /cache fs --scanners vuln --list-all-pkgs --ignorefile /dev/null --format json /input > npm-tar-evidence/trivy.json
-          "${scan[@]}" -v "$work/node:/input:ro" "$syft" scan dir:/input -o syft-json > npm-tar-evidence/syft.json
+          # Scan a real image containing the complete replacement toolchain.
+          # Filesystem project mode did not enumerate installed npm packages.
+          # Do not alter scanner exclusions or fabricate a package inventory.
+          mkdir "$work/component-image" "$work/input"
+          cp -a "$work/node" "$work/component-image/node"
+          cat > "$work/component-image/Dockerfile" <<'EOF'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          COPY node/ /opt/node/
+          USER 10001:10001
+          EOF
+          docker build --network none --platform linux/amd64 -t lifeline-node-tar-component:qualification "$work/component-image"
+          docker image inspect --format '{{.Id}}' lifeline-node-tar-component:qualification > npm-tar-evidence/component-image-id.txt
+          docker save -o "$work/input/image.tar" lifeline-node-tar-component:qualification
+          sha256sum "$work/input/image.tar" | cut -d ' ' -f 1 > npm-tar-evidence/component-image-archive-sha256.txt
+          "${scan[@]}" -v "$work/input:/input:ro" -v "$work/trivy:/cache" "$trivy" --cache-dir /cache image --input /input/image.tar --scanners vuln --list-all-pkgs --ignorefile /dev/null --format json > npm-tar-evidence/trivy.json
+          "${scan[@]}" -v "$work/input:/input:ro" "$syft" scan docker-archive:/input/image.tar -o syft-json > npm-tar-evidence/syft.json
           "${scan[@]}" -v "$PWD/npm-tar-evidence:/reports:ro" -v "$work/grype:/cache" -e GRYPE_DB_CACHE_DIR=/cache "$grype" sbom:/reports/syft.json -o json > npm-tar-evidence/grype.json
           python3 ci/verify_npm_tar_component.py npm-tar-evidence
           cp -a "$work/npm-tar-transfer" npm-tar-transfer
