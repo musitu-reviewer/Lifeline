@@ -78,7 +78,13 @@ def frappe_action(args,mode):
             require(frappe.db.count("Lifeline Receipt Intent")==2 and frappe.db.count("Lifeline Shift Payment")==2,"Unexpected receipt or shift linkage count")
             room=frappe.get_doc("Lifeline Room","TEST-02")
             require(room.readiness=="DIRTY" and not room.active_stay and stay.checked_out_at,"Checkout did not preserve housekeeping boundary")
-            require(frappe.db.count("Lifeline Room",{"readiness":"OCCUPIED"})==0,"Unexpected occupied room")
+            require(frappe.db.count("Lifeline Room",{"readiness":"OCCUPIED"})==1,"Expected only the alert fixture room occupied")
+            other=frappe.get_doc("Lifeline Room","TEST-01")
+            require(other.readiness=="OCCUPIED" and other.active_stay,"Alert changed occupancy")
+            other_stay=frappe.get_doc("Lifeline Stay",other.active_stay)
+            require(other_stay.state=="ACTIVE" and other_stay.revision==1 and not other_stay.sales_invoice,"Unexpected alert fixture mutation")
+            alerts=frappe.get_all("Lifeline Alert",fields=["room","stay","revision","kind","acknowledged","acknowledged_by"])
+            require(len(alerts)==1 and alerts[0].room=="TEST-01" and alerts[0].stay==other_stay.name and alerts[0].revision==1 and alerts[0].kind=="OVERDUE" and alerts[0].acknowledged==1 and alerts[0].acknowledged_by==ACTOR,"Native alert acknowledgement mismatch")
             require(frappe.db.count("Lifeline Shift")==1,"Unexpected shift count")
             shifts=frappe.get_all("Lifeline Shift",fields=["name","state","cashier","opening_minor","result_json"])
             shift=shifts[0]
@@ -86,7 +92,7 @@ def frappe_action(args,mode):
             result=json.loads(shift.result_json)
             require(result=={"expected_minor":"2500","counted_minor":"2500","difference_minor":"0","ledger_difference_minor":"0","state":"CLOSED"},"Cashier reconciliation mismatch")
             require(frappe.db.count("Lifeline Shift Payment",{"shift":shift.name})==2,"Cashier allocations missing")
-            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","explicit_checkout":"PASS","room_readiness":"DIRTY","shift_reconciliation":result,"physical_print":"NOT_RUN","release_authorized":False}))
+            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","explicit_checkout":"PASS","room_readiness":"DIRTY","shift_reconciliation":result,"alert_occurrences":1,"alert_acknowledgment":"PASS","alert_occupancy_preserved":True,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN","release_authorized":False}))
     finally:frappe.db.rollback();frappe.destroy()
 
 def serve(args):
@@ -281,7 +287,40 @@ def browser(args):
         driver.refresh()
         wait.until(EC.visibility_of_element_located(dirty))
         wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Open shift']")))
-        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","scope":"SYNTHETIC_USD_CASHIER","physical_print":"NOT_RUN","release_authorized":False}))
+        # A separate unbilled room exercises the real worker-to-visible-alert path.
+        # The deadline input admits minute precision; choose a future minute at
+        # least 30 seconds away. Browser and database share the runner clock.
+        import time
+        local_now=dt.datetime.now(dt.timezone(dt.timedelta(hours=2)))
+        due_local=(local_now+dt.timedelta(seconds=90)).replace(second=0,microsecond=0)
+        room1=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-01')]]")))
+        deadline=room1.find_element(By.CSS_SELECTOR,"input[type=datetime-local]")
+        driver.execute_script("arguments[0].value=arguments[1]; arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",deadline,due_local.strftime("%Y-%m-%dT%H:%M"))
+        Select(room1.find_element(By.CSS_SELECTOR,"select")).select_by_value(GUEST_CUSTOMER)
+        room1.find_element(By.XPATH,".//button[normalize-space()='Start stay']").click();confirm()
+        occupied1=(By.XPATH,"//article[h4[contains(.,'TEST-01')]]//p[contains(.,'OCCUPIED')]")
+        wait.until(EC.visibility_of_element_located(occupied1))
+        alert_locator=(By.XPATH,"//div[starts-with(normalize-space(text()[1]),'Room TEST-01 — OVERDUE')]/button[normalize-space()='Acknowledge']")
+        require(not driver.find_elements(*alert_locator),"Premature visual alert")
+        due_utc=due_local.astimezone(dt.timezone.utc)
+        # Measure actual visible DOM, not a mocked timer or a direct API call.
+        stop=time.monotonic()+110
+        seen=None
+        while time.monotonic()<stop:
+            nodes=driver.find_elements(*alert_locator)
+            if any(node.is_displayed() for node in nodes):
+                seen=dt.datetime.now(dt.timezone.utc);break
+            time.sleep(.10)
+        require(seen is not None,"Native worker alert never became visible")
+        visual_lag_us=int((seen-due_utc).total_seconds()*1_000_000)
+        require(0<=visual_lag_us<=5_000_000,"Five-second native visual alert SLO failed")
+        require(driver.find_element(*occupied1).is_displayed(),"Overdue room must remain occupied")
+        wait.until(EC.element_to_be_clickable(alert_locator)).click();confirm()
+        wait.until(EC.invisibility_of_element_located(alert_locator))
+        driver.refresh()
+        wait.until(EC.visibility_of_element_located(occupied1))
+        require(not driver.find_elements(*alert_locator),"Acknowledged occurrence reappeared after reload")
+        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","native_visual_alert":"PASS","visual_alert_lag_us":visual_lag_us,"visual_alert_acknowledgment":"PASS","visual_alert_reload":"PASS","physical_audio":"NOT_RUN","scope":"SYNTHETIC_USD_CASHIER_AND_ONE_ROOM_VISUAL_ALERT","physical_print":"NOT_RUN","release_authorized":False}))
     finally:
         try:
             if driver is not None:driver.quit()

@@ -20,6 +20,8 @@ if pgrep -x mariadbd || pgrep -x redis-server; then echo "Unexpected pre-existin
 # All listeners bind to loopback; no shared database or production credentials.
 tmp=$(mktemp -d /tmp/lifeline-native.XXXXXXXX)
 cleanup() {
+  if [ -n "${due_trigger_pid:-}" ]; then kill "$due_trigger_pid" 2>/dev/null || true; wait "$due_trigger_pid" 2>/dev/null || true; fi
+  if [ -n "${rq_worker_pid:-}" ]; then kill "$rq_worker_pid" 2>/dev/null || true; wait "$rq_worker_pid" 2>/dev/null || true; fi
   if [ -n "${web_pid:-}" ]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
   if [ -n "${redis_pid:-}" ]; then kill "$redis_pid" 2>/dev/null || true; fi
   if [ -n "${db_pid:-}" ]; then kill "$db_pid" 2>/dev/null || true; wait "$db_pid" 2>/dev/null || true; fi
@@ -175,6 +177,12 @@ PY
   exit 1
 fi
 cat "$tmp/browser/readiness.log"
+# Native short queue and bounded due trigger; no direct scan or UI-injected alert.
+as_frappe bench worker --queue short > "$tmp/rq-worker.log" 2>&1 & rq_worker_pid=$!
+sleep 2
+kill -0 "$rq_worker_pid"
+as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.due_trigger.run --kwargs '{"seconds":600}' > "$tmp/rq-trigger.log" 2>&1 & due_trigger_pid=$!
+kill -0 "$due_trigger_pid"
 if [ "${LIFELINE_BROWSER_MODE:-container}" = host ]; then
   # Synthetic credential and public CA only; no database config, private key or logs.
   handoff=/tmp/lifeline-browser-handoff
