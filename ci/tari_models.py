@@ -158,6 +158,17 @@ def test():
                 time.sleep(1)
             report["server_ready"]=ready
             if ready:
+                # Require actual startup inference, not just a health response.
+                # Report startup separately; preserve all original corpus cases.
+                startup=subprocess.run([sys.executable,"-c","import json;from lifeline_hospitality.local_model import warm_up;print(json.dumps(warm_up()))"],cwd=ROOT,env=env,capture_output=True,text=True,timeout=35)
+                try:
+                    startup_report=json.loads(startup.stdout)
+                    require(startup.returncode==0 and startup_report["startup_inference"]=="PASS","Startup inference incomplete")
+                except (KeyError,ValueError,RuntimeError,TypeError):
+                    report["startup_inference"]="FAIL"
+                    raise RuntimeError("Startup inference incomplete") from None
+                report["startup_inference"]="PASS";report["startup_latency_ms"]=startup_report["latency_ms"]
+                (OUT/"startup-inference.json").write_text(json.dumps(startup_report,indent=2))
                 benchmark=subprocess.run([sys.executable,"/probe/evaluate.py","--corpus","/probe/intent-corpus.json"],
                                          cwd=ROOT,env=env,capture_output=True,text=True,timeout=1200)
                 try:

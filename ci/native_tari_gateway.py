@@ -29,7 +29,9 @@ def main():
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Synthetic local database required")
     wait_model()
     import frappe
-    from lifeline_hospitality import api,policy,tari
+    from lifeline_hospitality import api,policy,tari,local_model
+    startup=local_model.warm_up()
+    print(json.dumps({"classification":"SCOPED_NATIVE_TARI_STARTUP_INFERENCE",**startup,"release_authorized":False}),flush=True)
     frappe.init(site=SITE,sites_path=str(sites));frappe.connect();frappe.set_user("Administrator")
     try:
         api._gate()
@@ -77,7 +79,7 @@ def main():
         frappe.set_user("Administrator")
         after=persisted()
         require(after==before,"Tari modified persisted native room, stay or financial state")
-        report={"classification":"SCOPED_NATIVE_TARI_AUTHORITATIVE_GATEWAY","native_runtime":"PUBLISHER_FIXTURE","actual_model":"LOOPBACK_VIA_ISOLATED_UNIX_SOCKET","authorized_readback":"PASS","unsupported_requests_denied":3,"unauthorized_actors_denied":denied,"persisted_state_unchanged":True,"financial_mutations":0,"probes":probes,"physical_audio":"NOT_RUN","exact_scanned_combined_image":"NOT_RUN","release_authorized":False}
+        report={"classification":"SCOPED_NATIVE_TARI_AUTHORITATIVE_GATEWAY","native_runtime":"PUBLISHER_FIXTURE","actual_model":"LOOPBACK_VIA_ISOLATED_UNIX_SOCKET","authorized_readback":"PASS","unsupported_requests_denied":3,"unauthorized_actors_denied":denied,"persisted_state_unchanged":True,"financial_mutations":0,"startup":startup,"probes":probes,"physical_audio":"NOT_RUN","exact_scanned_combined_image":"NOT_RUN","release_authorized":False}
         print(json.dumps(report,sort_keys=True),flush=True)
     finally:frappe.db.rollback();frappe.destroy()
 if __name__=="__main__":main()

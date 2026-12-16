@@ -10,6 +10,7 @@ on:
       - 'ci/tari-gateway-sidecar.sh'
       - 'ci/native-tari-gateway.sh'
       - 'ci/native_tari_gateway.py'
+      - 'lifeline_hospitality/lifeline_hospitality/local_model.py'
   workflow_dispatch:
 permissions:
   contents: read

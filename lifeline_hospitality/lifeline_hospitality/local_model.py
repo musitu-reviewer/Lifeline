@@ -2,9 +2,10 @@
 import http.client
 import json
 import re
+import time
 from . import policy
 
-def _classify(text):
+def _classify(text, *, timeout=5):
     if not isinstance(text,str) or not 1<=len(text.strip())<=256 or any(ord(c)<32 for c in text):
         raise policy.Invalid("Bounded single utterance required")
     # Short constrained classification avoids spending scarce offline CPU
@@ -25,7 +26,7 @@ def _classify(text):
           "chat_template_kwargs":{"enable_thinking":False},
           "response_format":{"type":"json_object","schema":schema}},ensure_ascii=True).encode("ascii")
     # No proxies, redirects, credentials or remote service selection.
-    conn=http.client.HTTPConnection("127.0.0.1",8088,timeout=5)
+    conn=http.client.HTTPConnection("127.0.0.1",8088,timeout=timeout)
     try:
         conn.request("POST","/v1/chat/completions",body=body,headers={"Content-Type":"application/json"})
         r=conn.getresponse()
@@ -45,6 +46,15 @@ def _classify(text):
         raise policy.Invalid("Local model output unavailable") from None
     finally:
         conn.close()
+
+def warm_up():
+    """Startup-only synthetic inference; not a user request or a DB operation."""
+    start=time.monotonic()
+    selected=_classify("Display the rooms currently free for guests.",timeout=30)
+    if selected!="rooms.list_available":
+        raise policy.Invalid("Local model failed startup inference")
+    return {"startup_inference":"PASS","latency_ms":round((time.monotonic()-start)*1000,3),
+            "startup_timeout_seconds":30,"request_timeout_seconds":5}
 
 # Defense in depth for explicit out-of-scope requests. This is not a natural
 # language authorization mechanism: only the typed, role-checked read gateway
