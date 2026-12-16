@@ -1,7 +1,7 @@
 {
   "classification": "COMBINED_SCAN_DEPENDENCY_UPDATE_TRIAL",
-  "source_run": 49792819758,
-  "source_artifact": 16996479327,
+  "source_run": 49799494476,
+  "source_artifact": 17002018615,
   "approved_registry": "https://registry.npmjs.org",
   "targets": {
     "cross-spawn": {

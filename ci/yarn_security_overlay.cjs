@@ -53,10 +53,40 @@ async function main(){
   const out="/work/node-bench-evidence/security-overlay.json";
   if(mode==="verify"){
     const report=JSON.parse(fs.readFileSync(out,"utf8"));
+    const retired=[];
     for(const change of report.changes){
-      const observed=loadLock(path.join(root,change.directory,"yarn.lock"))[change.selector];
-      requireOk(observed&&observed.version===change.to&&observed.integrity===change.integrity,"Resolver changed approved target: "+change.selector);
+      const directory=path.join(root,change.directory);
+      const entries=loadLock(path.join(directory,"yarn.lock"));
+      const observed=entries[change.selector];
+      if(observed){
+        requireOk(observed.version===change.to&&observed.integrity===change.integrity,"Resolver changed approved target: "+change.selector+" observed "+observed.version);
+        continue;
+      }
+      // A patched parent can legitimately stop referencing an old selector
+      // (for example PostCSS moving its Nano ID range). Never treat a missing
+      // key as fixed by itself. Verify the actual new dependency graph, exact
+      // replacement registry integrity and that no old selector is required.
+      const [,oldRange]=selector(change.selector);
+      const manifest=JSON.parse(fs.readFileSync(path.join(directory,"package.json"),"utf8"));
+      const references=[];
+      for(const group of ["dependencies","devDependencies","optionalDependencies","peerDependencies"]){
+        if(manifest[group]?.[change.name]===oldRange)references.push("root:"+group);
+      }
+      for(const [key,entry] of Object.entries(entries)){
+        for(const group of ["dependencies","optionalDependencies"]){
+          if(entry[group]?.[change.name]===oldRange)references.push(key);
+        }
+      }
+      const replacements=Object.entries(entries).filter(([key,entry])=>{
+        const [name,range]=selector(key);
+        return name===change.name&&semver.validRange(range)&&semver.satisfies(change.to,range)&&
+          entry.version===change.to&&entry.integrity===change.integrity;
+      }).map(([key])=>key);
+      requireOk(!references.length&&replacements.length,"Missing approved selector without exact graph replacement: "+change.selector);
+      retired.push({directory:change.directory,selector:change.selector,replacements:replacements.sort(),
+                    version:change.to,integrity:change.integrity,remaining_references:0});
     }
+    report.retired_selectors=retired;
     report.resolved_locks=dirs.map(directory=>({directory,sha256:sha(fs.readFileSync(path.join(root,directory,"yarn.lock")))}));
     report.lock_resolution="PASS";
     fs.writeFileSync(out,JSON.stringify(report,null,2)+"\n");
