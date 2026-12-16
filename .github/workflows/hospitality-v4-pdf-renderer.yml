@@ -1,0 +1,81 @@
+name: Hospitality V4 independent financial PDF renderer qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-pdf-renderer.yml'
+      - 'ci/parallel-security/financial_pdf_candidate.py'
+      - 'ci/parallel-security/qualify_financial_pdf_candidate.py'
+      - 'ci/verify_financial_pdf.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  renderer:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Acquire public verified wheel closure and run actual PDF generation offline
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$PWD/financial-renderer-evidence"
+          work=$(mktemp -d)
+          mkdir "$out" "$work/wheels" "$work/home"
+          trap 'rm -rf "$work"' EXIT
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' /etc/apt/sources.list.d/ubuntu.sources
+          apt_scope=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
+          sudo apt-get "${apt_scope[@]}" update
+          sudo apt-get "${apt_scope[@]}" -y --no-remove --no-install-recommends install poppler-utils fonts-dejavu-core libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
+          dpkg-query -W poppler-utils fonts-dejavu-core libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 > "$out/native-renderer-packages.txt"
+          python -m pip --isolated download --index-url https://pypi.org/simple --only-binary=:all: --dest "$work/wheels" 'weasyprint==70.0' 'pypdf[crypto]==6.21.4'
+          python - "$work/wheels" "$out" <<'PY'
+          import hashlib,json,pathlib,sys,urllib.request
+          from pip._vendor.packaging.utils import parse_wheel_filename
+          wheels,out=map(pathlib.Path,sys.argv[1:])
+          rows=[]
+          for p in sorted(wheels.glob("*.whl")):
+              name,version,_,_=parse_wheel_filename(p.name)
+              with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json",timeout=60) as res:
+                  release=json.load(res)
+              row=next(x for x in release["urls"] if x["filename"]==p.name and not x["yanked"])
+              digest=hashlib.sha256(p.read_bytes()).hexdigest()
+              assert row["url"].startswith("https://files.pythonhosted.org/") and row["size"]==p.stat().st_size and row["digests"]["sha256"]==digest
+              rows.append({"name":str(name),"version":str(version),"file":p.name,"sha256":digest,"size":row["size"],"url":row["url"]})
+          assert len(rows)>5 and any(x["name"]=="weasyprint" and x["version"]=="70.0" for x in rows) and any(x["name"]=="pypdf" and x["version"]=="6.21.4" for x in rows)
+          assert not any(x["name"]=="pdfkit" for x in rows)
+          (out/"wheel-lock.json").write_text(json.dumps(rows,indent=2)+"\n")
+          (wheels/"requirements.txt").write_text("".join((wheels/x["file"]).as_uri()+" --hash=sha256:"+x["sha256"]+"\n" for x in rows))
+          PY
+          python -m venv "$work/venv"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$work/home" WORK="$work" OUT="$out" SOURCE="$PWD" /bin/bash -ec '
+            set -o pipefail
+            export PYTHONNOUSERSITE=1 PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+            py="$WORK/venv/bin/python"
+            "$py" -m pip --isolated install --no-index --no-deps --require-hashes -r "$WORK/wheels/requirements.txt"
+            "$py" -m pip check | tee "$OUT/pip-check.txt"
+            "$py" -c "import importlib.util; assert importlib.util.find_spec(\"pdfkit\") is None"
+            "$py" "$SOURCE/ci/parallel-security/qualify_financial_pdf_candidate.py" "$OUT" | tee "$OUT/render-test.log"
+          '
+      - name: Preserve scoped qualification evidence
+        if: always()
+        run: |
+          if [ -d financial-renderer-evidence ]; then
+            (cd financial-renderer-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: financial-renderer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: financial-renderer-evidence/
+          if-no-files-found: error
+          retention-days: 14
