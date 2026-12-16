@@ -1,0 +1,60 @@
+name: Hospitality V4 Restic zero severity dependency rebuild
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-restic-xnet.yml'
+      - 'ci/Dockerfile.restic-rebuild'
+      - 'ci/rebuild_restic_xnet.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restic_rebuild:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build public Restic from verified source with patched Go
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          mkdir -p restic-rebuild-evidence
+          docker build --platform linux/amd64 -f ci/Dockerfile.restic-rebuild -t lifeline-restic-builder:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-restic-builder:qualification > restic-rebuild-evidence/builder-image-id.txt
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/rebuild_restic_xnet.sh:/probe.sh:ro" -w /work --entrypoint /bin/bash)
+          docker run "${common[@]}" lifeline-restic-builder:qualification /probe.sh acquire
+          rc=0
+          docker run --network none "${common[@]}" lifeline-restic-builder:qualification /probe.sh build || rc=$?
+          if [ -d "$work/restic-evidence" ]; then cp -a "$work/restic-evidence/." restic-rebuild-evidence/; fi
+          if [ "$rc" = 0 ]; then
+            cp -a "$work/restic-transfer" restic-transfer
+            cp "$work/restic-evidence/report.json" restic-transfer/report.json
+            (cd restic-transfer && sha256sum --check SHA256SUMS)
+          fi
+          exit "$rc"
+      - name: Hash scoped evidence
+        if: always()
+        run: |
+          if [ -d restic-rebuild-evidence ]; then
+            (cd restic-rebuild-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: restic-xnet-rebuild-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restic-rebuild-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: success()
+        with:
+          name: restic-xnet-qualified-package-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restic-transfer/
+          if-no-files-found: error
+          retention-days: 14
