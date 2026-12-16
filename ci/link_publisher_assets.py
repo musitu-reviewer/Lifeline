@@ -1,9 +1,14 @@
 """Restore the publisher's built-asset link in an isolated CI bench."""
 import argparse,hashlib,json,os,pathlib,shutil,urllib.parse
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--bench",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);a=p.parse_args()
-    from github_browser_context import validate
-    validate(os.environ)
+    p=argparse.ArgumentParser();p.add_argument("--bench",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);p.add_argument("--financial-pdf-reference",action="store_true");a=p.parse_args()
+    if a.financial_pdf_reference:
+        from github_qualification_context import validate
+        validate(os.environ,"native_erpnext_baseline")
+        if os.environ.get("GITHUB_REPOSITORY_ID")!="1498891738" or os.environ.get("GITHUB_WORKFLOW")!="Hospitality V4 native financial PDF reference":raise ValueError("Dedicated synthetic PDF context required")
+    else:
+        from github_browser_context import validate
+        validate(os.environ)
     bench=a.bench.resolve()
     if bench!=pathlib.Path("/home/frappe/frappe-bench") or not a.work.name.startswith("lifeline-native."):raise ValueError("Exact disposable bench required")
     cfg=json.loads((bench/"sites/lifeline-v4.test/site_config.json").read_text())

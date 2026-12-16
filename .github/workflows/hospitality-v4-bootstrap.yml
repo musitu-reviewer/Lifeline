@@ -85,18 +85,20 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p qualification-bootstrap
           printf 'repository=%s\ncommit=%s\nrun_id=%s\nattempt=%s\nsuite=%s\nrelease_authorized=false\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SUITE" > qualification-bootstrap/identity.txt
+          if [ "$SUITE" = python ] || [ "$SUITE" = pdf-extraction ]; then
+            # Use the signed Ubuntu archive for this Ubuntu package, not unrelated
+            # third-party runner repositories. Do not alter the runner's source files.
+            test -r /etc/apt/sources.list.d/ubuntu.sources
+            grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' /etc/apt/sources.list.d/ubuntu.sources
+            apt_scope=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
+            sudo apt-get "${apt_scope[@]}" update
+            sudo apt-get "${apt_scope[@]}" -y --no-remove --no-install-recommends install poppler-utils
+            dpkg-query -W poppler-utils | tee qualification-bootstrap/poppler-version.txt
+          fi
           case "$SUITE" in
             python) python -m unittest discover -s tests -v 2>&1 | tee qualification-bootstrap/unit.log ;;
             browser-request) node --version; node --test --test-reporter=tap tests/browser_pending_request.test.cjs 2>&1 | tee qualification-bootstrap/browser-request.log ;;
             pdf-extraction)
-              # Use the signed Ubuntu archive for this Ubuntu package, not unrelated
-              # third-party runner repositories. Do not alter the runner's source files.
-              test -r /etc/apt/sources.list.d/ubuntu.sources
-              grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' /etc/apt/sources.list.d/ubuntu.sources
-              apt_scope=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
-              sudo apt-get "${apt_scope[@]}" update
-              sudo apt-get "${apt_scope[@]}" -y --no-remove --no-install-recommends install poppler-utils
-              dpkg-query -W poppler-utils | tee qualification-bootstrap/poppler-version.txt
               python ci/pdf_extraction_probe.py 2>&1 | tee qualification-bootstrap/pdf-extraction.log
               ;;
             *) exit 2 ;;
