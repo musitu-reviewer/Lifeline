@@ -75,6 +75,13 @@ jobs:
           run-id: 49785297811
           name: restic-rebuild-49785297811-1
           path: preserved-dossier-inputs/restic
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49785533005
+          name: native-browser-49785533005-1
+          path: preserved-dossier-inputs/cashier
       - name: Verify source manifests and build evidence-only dossier
         run: |
           set -euo pipefail

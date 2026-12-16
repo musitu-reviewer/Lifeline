@@ -58,6 +58,17 @@
       "digest": "sha256:b071029fbff790f2ab1c448e2a67c2ddc93b742c38afbebdd9958df6419a22ed",
       "job_conclusion": "success",
       "run_conclusion": "success"
+    },
+    {
+      "scope": "cashier",
+      "run": 49785533005,
+      "job": 153379463877,
+      "artifact": 16993308877,
+      "name": "native-browser-49785533005-1",
+      "commit": "7dc7f7c9473ee3df7ac0ef1e73a42a9a9b1ed0a9979660cbb83d2513afa3a4c1",
+      "digest": "sha256:828991a3a747c18538db5675266b8e774d38e936ce54d70c40f8797895d67cf0",
+      "job_conclusion": "success",
+      "run_conclusion": "success"
     }
   ]
 }

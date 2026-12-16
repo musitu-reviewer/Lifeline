@@ -46,7 +46,7 @@ def one(rows,classification):
     return hits[0]
 
 def summarize(root):
-    scopes={s:root/s for s in ("finance","browser","mount","security","restic")}
+    scopes={s:root/s for s in ("finance","browser","mount","security","restic","cashier")}
     hashes={s:inventory(p) for s,p in scopes.items()}
     f=scopes["finance"]
     c=one([json.loads(line) for line in (f/"native-concurrency.json").read_text().splitlines() if line.strip()],"SCOPED_NATIVE_CONCURRENT_PAYMENT")
@@ -64,6 +64,15 @@ def summarize(root):
     require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback")) and browser["full_financial_browser"]=="NOT_RUN","Reception qualification incomplete")
     br=read(b,"browser-readback.json","NATIVE_BROWSER_DB_READBACK")
     require(br["stay_count"]==1 and br["guest_binding"]=="PASS" and br["state"]=="ACTIVE","Native guest readback mismatch")
+    cb=scopes["cashier"]
+    cashier=one(read(cb,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
+    require(all(cashier[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback","countdown_progress","unbilled_folio","shift_open","invoice","partial_cash","settlement","folio_reload")),"Cashier browser incomplete")
+    require(cashier["scope"]=="SYNTHETIC_USD_CASHIER" and cashier["physical_print"]=="NOT_RUN","Unexpected cashier scope")
+    cr=read(cb,"browser-readback.json","NATIVE_BROWSER_DB_READBACK")
+    require(cr["stay_count"]==cr["invoice_count"]==1 and cr["payment_count"]==cr["receipt_intents"]==2 and cr["state"]=="ACTIVE" and cr["guest_binding"]=="PASS","Cashier native counts mismatch")
+    require(cr["billed_minor"]=="1500" and cr["outstanding_minor"]=="0" and cr["payment_gl"]==cr["allocations"]=="PASS" and cr["physical_print"]=="NOT_RUN","Cashier settlement mismatch")
+    invoice=cr["native_invoice_gl"]
+    require(invoice["classification"]=="SCOPED_SYNTHETIC_NATIVE_READBACK" and invoice["release_authorized"] is False and invoice["doctype"]=="Sales Invoice" and invoice["result"]["base_debit_minor"]==invoice["result"]["base_credit_minor"]=="1500" and invoice["result"]["outstanding_minor"]=="0","Cashier native invoice GL mismatch")
     m=read(scopes["mount"],"report.json","SCOPED_UBUNTU_GUEST_NATIVE_MOUNT")
     require(m["actual_mount"]==m["actual_unmount"]=="PASS" and m["host_policy_changed"] is False and m["full_image_same_candidate"]=="NOT_ESTABLISHED","Unexpected mount evidence")
     s=read(scopes["security"],"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
@@ -75,6 +84,7 @@ def summarize(root):
             "finance":{"first_acknowledged":100,"deadlocks":0,"parallel_replay":100,"duplicates":0,"lost_ack":"PASS"},
             "recovery":{"encrypted_backup":"PASS","tamper_rejected":True,"fresh_database_restore":"PASS","separate_host":"NOT_RUN"},
             "browser":{"tls":"PASS","guest_binding":"PASS","native_reception":"PASS","full_financial_browser":"NOT_RUN"},
+            "cashier_browser":{"native_synthetic_settlement":"PASS","invoice_minor":"1500","outstanding_minor":"0","native_payments":2,"original_receipt_intents":2,"physical_print":"NOT_RUN","final_runtime_requalification":"REQUIRED"},
             "mount":{"isolated_guest":"PASS","final_image_binary_match":"NOT_ESTABLISHED"},
             "security":{"historical_combined_scope":"FAIL","severe_counts":s["severe_counts"],"secret_count":0,"final_runtime":"NOT_ESTABLISHED"},
             "restic":{"compatibility":"PASS_SCOPED","integrated_scan":"NOT_RUN"},
