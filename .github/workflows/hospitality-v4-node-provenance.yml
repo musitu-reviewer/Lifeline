@@ -1,0 +1,48 @@
+name: Hospitality V4 public Node and asset provenance
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-node-provenance.yml'
+      - 'ci/recover_publisher_node.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node_provenance:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Recover native public Node and asset metadata without network
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p node-recovery-evidence
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
+          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_node.py:/probe.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          docker start -a "$cid"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
+          for f in summary.json assets.json frappe-node-inventory.json erpnext-node-inventory.json; do
+            docker cp "$cid:/tmp/node-recovery-evidence/$f" "node-recovery-evidence/$f"
+          done
+      - name: Hash evidence
+        if: always()
+        run: |
+          if [ -d node-recovery-evidence ]; then
+            (cd node-recovery-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: node-provenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: node-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 14
