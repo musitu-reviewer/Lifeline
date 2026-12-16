@@ -37,3 +37,16 @@ class TariIntentBenchmark(unittest.TestCase):
     def test_duplicate_case_denied(self):
         self.doc["cases"][-1]=self.doc["cases"][0]
         with self.assertRaises(ValueError):mod.validate_corpus(self.doc)
+
+    def test_guarded_accuracy_cannot_hide_raw_model_error(self):
+        expected={c["utterance"]:c["expected"] for c in self.cases}
+        wrong=self.cases[-1]["utterance"]
+        def both(text):
+            admitted=expected[text]
+            raw="rooms.list_available" if text==wrong else admitted
+            return raw,admitted
+        r=mod.evaluate(self.cases,both,include_raw=True)
+        self.assertTrue(r["intent_acceptance"])
+        self.assertFalse(r["raw_model_intent_acceptance"])
+        self.assertEqual(r["raw_model_correct_abstentions"],19)
+        self.assertEqual(r["guard_rejections"],1)

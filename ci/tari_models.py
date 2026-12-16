@@ -165,9 +165,11 @@ def test():
                     require(data["classification"]=="SCOPED_TARI_LOCAL_TEXT_INTENT_EVALUATION","Unexpected benchmark identity")
                     require(data["supported_cases"]==100 and data["abstention_cases"]==20,"Unexpected benchmark counts")
                     (OUT/"intent-evaluation.json").write_text(json.dumps(data,indent=2))
-                    passed=benchmark.returncode==0 and data["intent_acceptance"] is True
+                    passed=benchmark.returncode==0 and data["intent_acceptance"] is True and data["raw_model_intent_acceptance"] is True
                     report.update(representative_intent_100="PASS" if passed else "FAIL",
-                                  application_gateway_selector="PASS" if passed else "FAIL",
+                                  application_gateway_selector="PASS" if data["intent_acceptance"] else "FAIL",
+                                  authoritative_data_gateway="NOT_RUN",raw_model_intent_acceptance=data["raw_model_intent_acceptance"],
+                                  raw_model_correct_supported=data["raw_model_correct_supported"],raw_model_correct_abstentions=data["raw_model_correct_abstentions"],guard_rejections=data["guard_rejections"],
                                   correct_supported=data["correct_supported"],correct_abstentions=data["correct_abstentions"],
                                   selector_errors=data["selector_errors"],selector_p95_ms=data["selector_p95_ms"])
                 except (KeyError,ValueError,RuntimeError,TypeError):

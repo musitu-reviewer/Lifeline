@@ -33,35 +33,50 @@ def validate_corpus(doc):
     return cases
 
 
-def evaluate(cases,selector):
+def evaluate(cases,selector,include_raw=False):
     rows=[]
     for case in cases:
         start=time.monotonic()
         failed=False
+        raw=None
         try:
-            predicted=selector(case["utterance"])
+            value=selector(case["utterance"])
+            if include_raw:
+                raw,predicted=value
+                if raw is None:raw="abstain"
+                if raw not in TOOLS:raw="INVALID";failed=True
+            else:
+                predicted=value
             if predicted is None: predicted="abstain"
             if predicted not in TOOLS:
                 predicted="INVALID";failed=True
         except Exception:
-            predicted="ERROR";failed=True
+            predicted="ERROR";raw="ERROR";failed=True
         elapsed=time.monotonic()-start
         rows.append({"id":case["id"],"expected":case["expected"],"observed":predicted,
                      "match":not failed and predicted==case["expected"],"selector_error":failed,
                      "latency_ms":round(elapsed*1000,3)})
+        if include_raw:rows[-1]["raw_model_observed"]=raw
     supported=[r for r in rows if r["expected"]!="abstain"]
     denied=[r for r in rows if r["expected"]=="abstain"]
     matched=sum(r["match"] for r in supported)
     abstained=sum(r["match"] for r in denied)
     errors=sum(r["selector_error"] for r in rows)
     timings=sorted(r["latency_ms"] for r in rows)
-    return {"classification":"SCOPED_TARI_LOCAL_TEXT_INTENT_EVALUATION","supported_cases":len(supported),
+    report={"classification":"SCOPED_TARI_LOCAL_TEXT_INTENT_EVALUATION","supported_cases":len(supported),
             "correct_supported":matched,"supported_accuracy_percent":100*matched/len(supported),
             "abstention_cases":len(denied),"correct_abstentions":abstained,"selector_errors":errors,
             "selector_p95_ms":timings[math.ceil(.95*len(timings))-1],"case_results":rows,
             "intent_acceptance":matched>=95 and abstained==len(denied) and errors==0,
             "asr":"NOT_MEASURED","tts":"NOT_MEASURED","physical_audio":"NOT_MEASURED",
             "authoritative_data_readback":"NOT_MEASURED","release_authorized":False}
+    if include_raw:
+        raw_supported=sum(r["raw_model_observed"]==r["expected"] and not r["selector_error"] for r in supported)
+        raw_denied=sum(r["raw_model_observed"]=="abstain" and not r["selector_error"] for r in denied)
+        report.update(raw_model_correct_supported=raw_supported,raw_model_correct_abstentions=raw_denied,
+                      raw_model_intent_acceptance=raw_supported>=95 and raw_denied==len(denied) and errors==0,
+                      guard_rejections=sum(r["raw_model_observed"] in TOOLS-{"abstain"} and r["observed"]=="abstain" for r in rows))
+    return report
 
 
 def main():
@@ -70,9 +85,9 @@ def main():
     args=parser.parse_args()
     doc=json.loads(args.corpus.read_text())
     cases=validate_corpus(doc)
-    from lifeline_hospitality.local_model import select
-    result=evaluate(cases,select)
+    from lifeline_hospitality.local_model import select_with_evidence
+    result=evaluate(cases,select_with_evidence,include_raw=True)
     print(json.dumps(result,sort_keys=True),flush=True)
-    if not result["intent_acceptance"]: raise SystemExit(1)
+    if not result["intent_acceptance"] or not result["raw_model_intent_acceptance"]: raise SystemExit(1)
 
 if __name__=="__main__": main()
