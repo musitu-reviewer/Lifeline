@@ -80,11 +80,18 @@ def main():
     env={"PATH":str(node.parent)+":/usr/local/bin:/usr/bin:/bin","HOME":"/tmp"}
     node_version=subprocess.check_output([str(node),"--version"],env=env,text=True,timeout=15).strip()
     yarn_version=subprocess.check_output([str(yarn),"--version"],env=env,text=True,timeout=15).strip()
-    bench=pathlib.Path("/home/frappe/.local/bin/bench")
-    if not bench.is_file():bench=ROOT/"env/bin/bench"
-    require(bench.is_file(),"Publisher Bench CLI not located")
+    # Match the explicit trusted publisher PATH used by native qualification.
+    # Do not execute Bench, install another CLI, or search arbitrary PATH entries.
+    candidates=[pathlib.Path("/home/frappe/.local/bin/bench"),ROOT/"env/bin/bench",
+                pathlib.Path("/usr/local/bin/bench"),pathlib.Path("/usr/bin/bench")]
+    benches=[p for p in candidates if p.is_file() and os.access(p,os.X_OK)]
+    require(benches,"Publisher Bench CLI not located")
+    bench=benches[0]
+    trusted=(ROOT,pathlib.Path("/home/frappe/.local"),pathlib.Path("/usr/local"),pathlib.Path("/usr"))
+    require(any(bench.resolve().is_relative_to(p) for p in trusted),"Publisher Bench target outside approved installation roots")
+    require(all(p.resolve()==bench.resolve() for p in benches),"Ambiguous publisher Bench executable")
     # Do not initialize a site or execute Bench against customer data.
-    result={"classification":"PUBLIC_PUBLISHER_NODE_AND_ASSET_PROVENANCE","apps":apps,"node_version":node_version,"node_binary_sha256":digest(node),"yarn_version":yarn_version,"bench_entrypoint_sha256":digest(bench),"bundle_manifest_sha256":digest(manifest),"bundle_count":len(assets),"ubuntu_asset_rebuild":"NOT_RUN","release_authorized":False}
+    result={"classification":"PUBLIC_PUBLISHER_NODE_AND_ASSET_PROVENANCE","apps":apps,"node_version":node_version,"node_binary_sha256":digest(node),"yarn_version":yarn_version,"bench_entrypoint_sha256":digest(bench),"bench_entrypoint_location":str(bench),"bundle_manifest_sha256":digest(manifest),"bundle_count":len(assets),"ubuntu_asset_rebuild":"NOT_RUN","release_authorized":False}
     (OUT/"assets.json").write_text(json.dumps(assets,indent=2)+"\n")
     (OUT/"summary.json").write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,indent=2))
