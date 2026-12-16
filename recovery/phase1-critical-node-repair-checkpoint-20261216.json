@@ -1,0 +1,15 @@
+{
+  "classification": "SCOPED_CRITICAL_NODE_REPAIR_BUILD_PASS_NOT_RELEASE",
+  "source_commit": "cdc7b60085d296d72e991e394b013416fc5b4b541b8f393725770b2e6909e188",
+  "run": 49852728954,
+  "job": 153616156555,
+  "artifact": 17026451793,
+  "artifact_digest": "sha256:80045f622ea40f63b17e0b43fe7874652127986f6143e866030f399f1a079803",
+  "bundles": 86,
+  "bench_version": "5.31.1",
+  "changed_selectors": 7,
+  "unresolved_selectors": 1,
+  "asset_manifest_sha256": "d18124e612d768604777d1890bd995c2ee66addf14d47e27e5063cb7be5ccaf6",
+  "full_candidate_scan": "NOT_RUN",
+  "release_authorized": false
+}
