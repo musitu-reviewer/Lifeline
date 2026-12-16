@@ -132,28 +132,3 @@ scoped_candidate_evidence:
     when: always
     paths: [candidate-evidence/]
     expire_in: 30 days
-
-# Opt-in scoped native interruption/rollback qualification. No automatic extra job.
-native_atomic_tender:
-  stage: dependency_compatibility
-  dependencies: []
-  rules:
-    - if: '$LIFELINE_QUALIFY_ATOMIC_TENDER == "1"'
-    - when: never
-  image:
-    name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
-    entrypoint: [""]
-    docker:
-      platform: linux/amd64
-      user: root
-  before_script: []
-  timeout: 15m
-  interruptible: true
-  script:
-    - bash -n ci/native-atomic-tender.sh
-    - bash ci/native-atomic-tender.sh
-    - python3 ci/qualification_manifest.py create native-evidence
-  artifacts:
-    when: always
-    paths: [native-evidence/, qualification-manifests/]
-    expire_in: 30 days

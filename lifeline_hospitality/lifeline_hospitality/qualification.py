@@ -59,6 +59,11 @@ def smoke(room, receptionist, manager):
         evidence["payment_native_readback"]=verify_voucher("Payment Entry",pay["payment_id"],vector(cfg["cash_account"],cfg["receivable_account"]))
         from .native_financial_evidence import verify_receivable
         evidence["payment_ledger_readback"]=verify_receivable(inv["invoice_id"],"1500",[{"payment_id":pay["payment_id"],"amount_minor":"1500"}],"0")
+        from .reconciliation import native_receipt_report
+        receipt_report=native_receipt_report()
+        assert receipt_report["payment_ids"]==[pay["payment_id"]]
+        assert not receipt_report["findings"], receipt_report["findings"]
+        evidence["native_receipt_readback"]=receipt_report
         frappe.set_user(receptionist)
         evidence["concurrent_replay"]="NOT_RUN"
         evidence["durable_restart"]="NOT_RUN"
@@ -129,10 +134,14 @@ def smoke_tenders(room,manager):
         invoice_gl=verify_voucher("Sales Invoice",invoice["invoice_id"],vector(cfg["receivable_account"],cfg["income_account"],1500),"0")
         payment_gl=[verify_voucher("Payment Entry",p["payment_id"],vector(account,cfg["receivable_account"],500)) for p,account in zip(payments,[cfg["cash_account"],cfg["cash_account"],bank["account"]],strict=True)]
         allocations=verify_receivable(invoice["invoice_id"],"1500",[{"payment_id":p["payment_id"],"amount_minor":"500"} for p in payments],"0")
+        from .reconciliation import native_receipt_report
+        receipt_report=native_receipt_report()
+        assert receipt_report["payment_ids"]==sorted(p["payment_id"] for p in payments)
+        assert not receipt_report["findings"], receipt_report["findings"]
         frappe.set_user(manager)
         close=shifts.close_shift(shift["shift_id"],str(1000+a+b),key())
         assert close["state"]=="CLOSED"
-        return {"classification":"SYNTHETIC","partial":first,"split":second,"shift":close,"independent_invoice_gl":invoice_gl,"independent_payment_gl":payment_gl,"independent_allocations":allocations,"rollback_requested":True}
+        return {"classification":"SYNTHETIC","partial":first,"split":second,"shift":close,"independent_invoice_gl":invoice_gl,"independent_payment_gl":payment_gl,"independent_allocations":allocations,"independent_receipt_reconciliation":receipt_report,"rollback_requested":True}
     finally:
         frappe.db.rollback()
         frappe.set_user(prior)

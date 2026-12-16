@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-reconciled-p2-receipts-20261216",
-  "source_commit": "79da26021ef79507f438d80ca247b690e8f860e8",
-  "source_files": 106,
+  "source_branch": "qualification/hospitality-v4-receipt-reconciliation-20261216",
+  "source_commit": "70279cab54835dbcba47c8537cc7c5813a1d4272",
+  "source_files": 105,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
