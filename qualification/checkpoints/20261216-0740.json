@@ -1,0 +1,221 @@
+{
+  "classification": "P0_P2_CONTINUOUS_QUALIFICATION_CHECKPOINT",
+  "integration_head": "34557db6777f63428fc7c99366ecd937e59a44dd",
+  "release_authorized": false,
+  "decision": "NO_GO",
+  "verified": {
+    "restic": {
+      "job": 19025700849,
+      "trivy_critical": 0,
+      "trivy_high": 0,
+      "grype_critical": 0,
+      "grype_high": 6,
+      "os_packages": 142,
+      "go_packages": 89,
+      "restore": "PASS_SCOPED"
+    },
+    "native_baseline": {
+      "job": 19025858577,
+      "cash_replay": 100,
+      "duplicates": 0,
+      "split_tender": "PASS_SYNTHETIC",
+      "shift_difference_minor": 0,
+      "rollback": "PASS",
+      "restart_replay": 100,
+      "restart_duplicates": 0,
+      "bank_settlement": "NOT_VERIFIED",
+      "power_loss": "NOT_RUN"
+    },
+    "app_builds": {
+      "frappe_erpnext_job": 19025677717,
+      "flow_job": 19025802025,
+      "classification": "SCOPED_INDEPENDENT_BUILDS"
+    }
+  },
+  "jobs": [
+    {
+      "pipeline": 3206136129,
+      "jobs": [
+        {
+          "id": 19025783293,
+          "name": "ubuntu_toolchain_closure",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206146860,
+      "jobs": [
+        {
+          "id": 19025858579,
+          "name": "client_pending_request_regression",
+          "status": "success"
+        },
+        {
+          "id": 19025858578,
+          "name": "financial_pdf_extraction_regression",
+          "status": "success"
+        },
+        {
+          "id": 19025858577,
+          "name": "native_erpnext_baseline",
+          "status": "success"
+        },
+        {
+          "id": 19025858576,
+          "name": "native_image_provenance",
+          "status": "success"
+        },
+        {
+          "id": 19025858575,
+          "name": "ubuntu_p0_dual_scan",
+          "status": "success"
+        },
+        {
+          "id": 19025858574,
+          "name": "unit_testing",
+          "status": "success"
+        },
+        {
+          "id": 19025858573,
+          "name": "source_integrity",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206159386,
+      "jobs": [
+        {
+          "id": 19025940516,
+          "name": "ubuntu_dependency_install",
+          "status": "running"
+        },
+        {
+          "id": 19025940515,
+          "name": "ubuntu_source_build",
+          "status": "success"
+        },
+        {
+          "id": 19025940514,
+          "name": "publisher_source_recovery",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206160120,
+      "jobs": [
+        {
+          "id": 19025945564,
+          "name": "client_pending_request_regression",
+          "status": "running"
+        },
+        {
+          "id": 19025945563,
+          "name": "financial_pdf_extraction_regression",
+          "status": "success"
+        },
+        {
+          "id": 19025945562,
+          "name": "native_erpnext_baseline",
+          "status": "running"
+        },
+        {
+          "id": 19025945561,
+          "name": "native_image_provenance",
+          "status": "success"
+        },
+        {
+          "id": 19025945560,
+          "name": "ubuntu_p0_dual_scan",
+          "status": "running"
+        },
+        {
+          "id": 19025945559,
+          "name": "unit_testing",
+          "status": "success"
+        },
+        {
+          "id": 19025945558,
+          "name": "source_integrity",
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206162553,
+      "jobs": [
+        {
+          "id": 19025962267,
+          "name": "native_concurrent_payment",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206164068,
+      "jobs": [
+        {
+          "id": 19025972633,
+          "name": "native_pdf_parity",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206166830,
+      "jobs": [
+        {
+          "id": 19025992155,
+          "name": "node_dependency_candidate",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "pipeline": 3206168565,
+      "jobs": [
+        {
+          "id": 19026005317,
+          "name": "native_browser_acceptance",
+          "status": "running"
+        }
+      ]
+    }
+  ],
+  "prior_failures": [
+    {
+      "job": 19025865324,
+      "cause": "Native concurrent command gap-lock deadlock; synthetic Company row acquired before command key on isolated branch",
+      "rerun": 3206162553
+    },
+    {
+      "job": 19025867849,
+      "cause": "Debian binary package named weasyprint, not python3-weasyprint; signed distribution install and isolated network renderer",
+      "rerun": 3206164068
+    },
+    {
+      "job": 19025888471,
+      "cause": "Verified HTTPS 200; hidden or ambiguous login button candidate timed out; scope selector to actual visible form",
+      "rerun": 3206168565
+    }
+  ],
+  "open": [
+    "combined exact Ubuntu installed package and full scans",
+    "full runtime secret and dual scanner qualification",
+    "concurrent first write",
+    "native PDF parity and visual review",
+    "browser authentication and workflow",
+    "independent receivable ledger oracle",
+    "legacy Node dependency compatibility and full rebuild",
+    "hardware and customer approval"
+  ],
+  "constraints": [
+    "no release gates waived",
+    "no production deployment",
+    "no new paid services purchased",
+    "runner billing unverified",
+    "synthetic-only coarse command serialization not throughput qualification"
+  ]
+}

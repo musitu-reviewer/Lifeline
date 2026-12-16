@@ -1,7 +1,7 @@
-# LIFELINE Hospitality V4.0 — public recovery snapshot
+# GitLab branch-head preservation snapshot
 
-Source integration checkpoint: `44ee02d0dbececffef90baa7a4e6844ef4b5d090` in GitLab project 90373863.
+Original GitLab branch: `checkpoint/hospitality-v4-20261216-0740`
 
-All 99 integration source paths are included: 89 unchanged copies and ten customer-name-redacted documents. The original files, Git object history, and CI artifacts remain authoritative in GitLab. Public copies are not an exact mirror or fresh qualification evidence.
+Original source commit: `975451bcc0b5d8e2ea5ae2d85ae9009b26daeb1c`
 
-No CI activation, deployment or release approval. Further branch preservation is tracked in `MIGRATION_MANIFEST.json`.
+This is a reconstructed public branch snapshot, not the original Git history or newly verified CI evidence. Customer-name redactions are recorded in `MIGRATION_MANIFEST.json`. No CI or release authorization.
