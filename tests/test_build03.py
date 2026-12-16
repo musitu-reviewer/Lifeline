@@ -19,7 +19,7 @@ class Printer(unittest.TestCase):
     self.assertIn(b"COPY 2",s)
     self.assertIn(b"USD 10.50",s)
     self.assertIn(b"NOT A FISCAL RECEIPT",s)
-    self.assertTrue(s.endswith(b"\\x1dV\\x00"))
+    self.assertEqual(s, bytes([27,64])+b"LIFELINE SYNTHETIC\nCOPY 2\nNOT A FISCAL RECEIPT\nPayment:\nPAY-01\nUSD 10.50\nCASH\n\n\n"+bytes([29,86,0]))
  def test_no_injection(self):
     from lifeline_hospitality.receipt_format import raw_receipt
     for v in ["PAY\\x1b@","PAY\\nFAKE","PAY\\x1bp","a"*129]:

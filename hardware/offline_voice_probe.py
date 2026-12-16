@@ -37,7 +37,9 @@ def main():
         text=(stem.with_suffix(".txt")).read_text().strip()
         if len(text)>256: raise ValueError("Unexpected transcription length")
         # Preserve synthetic probe facts only; no raw audio or transcript files remain.
+        exact_expected = text.lower().rstrip(".")=="room seven is due"
         print(json.dumps({"classification":"SYNTHETIC","tts_seconds":tts,"conversion_seconds":convert,
-            "asr_seconds":asr,"transcript":text,"exact_expected":text.lower().rstrip(".")=="room seven is due",
+            "asr_seconds":asr,"transcript":text,"exact_expected":exact_expected,
             "host_isolation":"OPERATOR_ATTESTED_NOT_MEASURED","mic_speaker":"NOT_RUN"}))
-if __name__=="__main__": main()
+        return 0 if exact_expected else 1
+if __name__=="__main__": raise SystemExit(main())
