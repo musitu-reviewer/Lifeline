@@ -2,7 +2,11 @@
 # Actual isolated OS functionality, not full release or independent scan.
 set -euo pipefail
 umask 077
-[ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  python3.14 ci/github_qualification_context.py ubuntu_p0_dual_scan
+else
+  [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
+fi
 [ "$(id -u)" = 0 ]
 . /etc/os-release
 [ "$ID" = ubuntu ] && [ "$VERSION_ID" = 26.04 ]
