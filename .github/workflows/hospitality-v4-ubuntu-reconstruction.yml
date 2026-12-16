@@ -1,0 +1,115 @@
+name: Hospitality V4 Ubuntu dependency reconstruction
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-ubuntu-reconstruction.yml'
+      - 'ci/ubuntu-toolchain-probe.sh'
+      - 'ci/publisher_lock.py'
+      - 'ci/ubuntu_wheel_resolution.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-ubuntu-reconstruction-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ubuntu_p0_dual_scan:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+      options: --user 0
+    steps:
+      - name: Install signed checkout requirements
+        run: |
+          apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+          DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install git ca-certificates python3.14
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify native toolchain and scan expanded OS package closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          test "$(pwd -P)" = "$workspace"
+          test "$(git -c safe.directory="$workspace" rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          mkdir -p foundation-evidence
+          python3.14 ci/github_qualification_context.py ubuntu_p0_dual_scan > foundation-evidence/github-context.json
+          bash -n ci/ubuntu-toolchain-probe.sh
+          bash ci/ubuntu-toolchain-probe.sh
+          sh ci/p0-runtime.sh
+          ldd "$(command -v ffmpeg)" > toolchain-evidence/ffmpeg-linkage.txt
+          bash ci/p0-dual-scan.sh
+      - name: Hash scoped evidence
+        if: always()
+        shell: bash
+        run: |
+          for d in foundation-evidence toolchain-evidence; do
+            if [ -d "$d" ]; then
+              (cd "$d" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+            fi
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-expanded-os-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            foundation-evidence/
+            toolchain-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  publisher_wheel_recovery:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Reconcile exact installed public publisher lock and compatible wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/publisher" "$work/ubuntu" dependency-recovery-evidence
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          ubuntu=ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          docker pull --platform linux/amd64 "$base"
+          docker pull --platform linux/amd64 "$ubuntu"
+          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/publisher_lock.py:/probe.py:ro" -v "$work/publisher:/work:rw" -w /work --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py
+          cp "$work/publisher/publisher-lock/lock.json" dependency-recovery-evidence/publisher-lock.json
+          cp -a "$work/publisher/publisher-lock" "$work/ubuntu/"
+          # No runner credentials are mounted. Only public package input and
+          # scratch output are available inside the disposable container.
+          rc=0
+          docker run --rm --user 0 -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe.py:ro" -v "$work/ubuntu:/work:rw" -w /work --entrypoint /bin/bash "$ubuntu" -ec '
+            apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+            DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install python3.14 python3-packaging ca-certificates
+            python3.14 /probe.py
+          ' || rc=$?
+          # Root-owned container output is readable without exposing the wheel
+          # payloads publicly. Preserve hashes and gap classification only.
+          for name in report.json verified-requirements.txt; do
+            if [ -f "$work/ubuntu/wheel-evidence/$name" ]; then
+              cp "$work/ubuntu/wheel-evidence/$name" "dependency-recovery-evidence/$name"
+            fi
+          done
+          exit "$rc"
+      - name: Hash metadata evidence
+        if: always()
+        run: |
+          if [ -d dependency-recovery-evidence ]; then
+            (cd dependency-recovery-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-wheel-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dependency-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 14
