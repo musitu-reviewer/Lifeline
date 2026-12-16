@@ -1,0 +1,45 @@
+name: Hospitality V4 preserved Tari runtime residual owner review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-tari-residual-review.yml'
+      - 'ci/review_tari_runtime_residuals.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify immutable source run and artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49906718621 | jq -e '.head_sha=="07a0af2ebc0c7bd90145748c97a8fd2f8b27b3cc42c5e6337754991999bbee3c" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17049123700 | jq -e '.workflow_run.id==49906718621 and .name=="tari-runtime-security-49906718621-1" and .digest=="sha256:54905bffa7990d4c45961e75c61ea9e2a004c8d1fe66731d4aad986f3e12a838" and .expired==false' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49906718621
+          name: tari-runtime-security-49906718621-1
+          path: preserved
+      - name: Reconcile exact package owner and fixed-version metadata
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          python3 ci/review_tari_runtime_residuals.py preserved evidence/report.json
+          (cd evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tari-residual-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
