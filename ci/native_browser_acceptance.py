@@ -3,6 +3,7 @@ import argparse,datetime as dt,json,os,pathlib,secrets,sys
 SITE="lifeline-v4.test"
 ACTOR="reception@example.test"
 COMPANY="LIFELINE SYNTHETIC"
+GUEST_CUSTOMER="LIFELINE SYNTHETIC GUEST"
 
 def require(v,msg):
     if not v:raise ValueError(msg)
@@ -32,10 +33,12 @@ def frappe_action(args,mode):
             with (args.work/"credential.json").open("x") as f:json.dump({"actor":ACTOR,"password":password},f)
             os.chmod(args.work/"credential.json",0o600)
         else:
-            rows=frappe.get_all("Lifeline Stay",filters={"room":"TEST-02"},fields=["name","room","state","revision"])
+            rows=frappe.get_all("Lifeline Stay",filters={"room":"TEST-02"},fields=["name","room","state","revision","guest_customer"])
             require(len(rows)==1 and rows[0]["state"]=="ACTIVE","Expected one committed native stay")
+            require(rows[0]["guest_customer"]==GUEST_CUSTOMER,"Native committed stay must reference selected Customer")
+            require(frappe.db.exists("Customer",GUEST_CUSTOMER),"Bound native Customer absent")
             require(frappe.db.count("Sales Invoice")==0 and frappe.db.count("Payment Entry")==0,"Unexpected financial mutation")
-            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"release_authorized":False}))
+            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","release_authorized":False}))
     finally:frappe.db.rollback();frappe.destroy()
 
 def serve(args):
@@ -51,7 +54,7 @@ def serve(args):
 def browser(args):
     from selenium import webdriver
     from selenium.webdriver.common.by import By
-    from selenium.webdriver.support.ui import WebDriverWait
+    from selenium.webdriver.support.ui import WebDriverWait, Select
     from selenium.webdriver.support import expected_conditions as EC
     from selenium.webdriver.chrome.service import Service
     credential=json.loads((args.work/"credential.json").read_text())
@@ -119,12 +122,22 @@ def browser(args):
         field=card.find_element(By.CSS_SELECTOR,"input[type=datetime-local]")
         # Browser-native input value plus events; no direct mutation RPC.
         driver.execute_script("arguments[0].value=arguments[1]; arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",field,due)
+        # Real interactive selector, negative admission, then a normal user click.
+        guest_select=Select(card.find_element(By.CSS_SELECTOR,"select"))
+        require(guest_select.first_selected_option.get_attribute("value")=="","Guest must not be implicitly selected by browser")
+        card.find_element(By.XPATH,".//button[normalize-space()='Start stay']").click()
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//*[contains(text(),'Select an approved synthetic guest before starting a stay.')]")))
+        guest_select.select_by_value(GUEST_CUSTOMER)
         card.find_element(By.XPATH,".//button[normalize-space()='Start stay']").click()
         wait.until(EC.alert_is_present()).accept()
-        wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'OCCUPIED')]")))
+        occupied=(By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'OCCUPIED')]")
+        binding=(By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[normalize-space()='Guest: LIFELINE SYNTHETIC GUEST']")
+        wait.until(EC.visibility_of_element_located(occupied))
+        wait.until(EC.visibility_of_element_located(binding))
         driver.refresh()
-        wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'OCCUPIED')]")))
-        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"full_financial_browser":"NOT_RUN","release_authorized":False}))
+        wait.until(EC.visibility_of_element_located(occupied))
+        wait.until(EC.visibility_of_element_located(binding))
+        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"full_financial_browser":"NOT_RUN","release_authorized":False}))
     finally:
         driver.quit()
         (args.work/"credential.json").unlink(missing_ok=True)
