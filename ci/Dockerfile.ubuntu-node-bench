@@ -1,0 +1,24 @@
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install python3.14 python3.14-venv python3.14-dev python3-packaging python3-pip ca-certificates curl git gpgv xz-utils build-essential pkg-config; \
+    rm -rf /var/lib/apt/lists/*
+# Node official release signature, using a keyring pinned to an upstream
+# Git commit and blob verified through the official repository metadata.
+RUN set -eu; mkdir /opt/node-provenance; cd /opt/node-provenance; \
+    curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/nodejs/release-keys/55afc97b126f104b8d265b4501f0b945230a33f0/gpg/pubring.kbx -o pubring.kbx; \
+    test "$(git hash-object pubring.kbx)" = 01c1082e26187dd3985d123fc5cdbff8318e9394; \
+    curl --proto '=https' --tlsv1.2 -fsSL https://nodejs.org/dist/v24.24.0/SHASUMS256.txt.asc -o SHASUMS256.txt.asc; \
+    gpgv --keyring /opt/node-provenance/pubring.kbx --output SHASUMS256.txt SHASUMS256.txt.asc; \
+    grep -E '^[a-f0-9]{64}  node-v24\.24\.0-linux-x64\.tar\.xz$' SHASUMS256.txt > node-archive.sha256; \
+    test "$(wc -l < node-archive.sha256)" = 1; \
+    curl --proto '=https' --tlsv1.2 -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz -o node-v24.24.0-linux-x64.tar.xz; \
+    sha256sum -c node-archive.sha256; mkdir /opt/node; tar -xJf node-v24.24.0-linux-x64.tar.xz --strip-components=1 -C /opt/node; \
+    rm node-v24.24.0-linux-x64.tar.xz; /opt/node/bin/node --version | grep -Fx v24.24.0
+RUN set -eu; cd /opt/node-provenance; \
+    curl --proto '=https' --tlsv1.2 -fsSL https://registry.npmjs.org/yarn/1.22.22 -o yarn-meta.json; \
+    curl --proto '=https' --tlsv1.2 -fsSL https://registry.npmjs.org/yarn/-/yarn-1.22.22.tgz -o yarn.tgz; \
+    python3.14 -c 'import base64,hashlib,json,pathlib,tarfile; m=json.load(open("yarn-meta.json")); assert m["name"]=="yarn" and m["version"]=="1.22.22" and m["dist"]["tarball"]=="https://registry.npmjs.org/yarn/-/yarn-1.22.22.tgz"; b=pathlib.Path("yarn.tgz").read_bytes(); assert m["dist"]["integrity"]=="sha512-"+base64.b64encode(hashlib.sha512(b).digest()).decode(); pathlib.Path("yarn-archive.sha256").write_text(hashlib.sha256(b).hexdigest()+"  yarn.tgz\n"); p=pathlib.Path("/opt/yarn");p.mkdir(); tarfile.open("yarn.tgz").extractall(p,filter="data")'; \
+    ln -s /opt/yarn/package/bin/yarn.js /opt/node/bin/yarn; rm yarn.tgz yarn-meta.json
+ENV PATH=/opt/node/bin:/usr/bin:/bin
+RUN yarn --version | grep -Fx 1.22.22
