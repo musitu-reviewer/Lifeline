@@ -1,0 +1,67 @@
+name: Hospitality V4 publisher source provenance
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-publisher-provenance.yml'
+      - 'ci/recover_publisher_inputs.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-publisher-source-provenance-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publisher_source_provenance:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify immutable public application and fork identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$PWD/publisher-source-evidence"
+          mkdir -p "$out"
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) echo "Non-root publisher identity required"; exit 1;; esac
+          name=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_inputs.py:/probe/recover_publisher_inputs.py:ro" -v "$PWD/ci/publisher_lock.py:/probe/publisher_lock.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe/recover_publisher_inputs.py)
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          docker start -a "$name"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = 0
+          # Preserve only manifest evidence; source bytes remain inside
+          # disposable container scratch and are never uploaded publicly.
+          for f in lock.json apps-manifest.json gunicorn-fork-manifest.json pypika-fork-manifest.json; do
+            docker cp "$name:/tmp/publisher-lock/$f" "$out/$f"
+          done
+          python3 - "$out" <<'PY'
+          import hashlib,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          def load(name): return json.loads((root/name).read_text())
+          apps=load("apps-manifest.json")
+          assert set(apps)=={"frappe","erpnext","frappe-flow"}
+          forks={name:load(name+"-fork-manifest.json") for name in ("gunicorn","pypika")}
+          assert all(x["files"] for x in forks.values()) and all(apps.values())
+          report={"classification":"SCOPED_PUBLIC_PUBLISHER_SOURCE_PROVENANCE","applications":{k:len(v) for k,v in apps.items()},"forks":{k:{"commit":v["commit"],"files":len(v["files"])} for k,v in forks.items()},"source_bytes_exported":False,"ubuntu_build":"NOT_RUN","release_authorized":False}
+          (root/"summary.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          PY
+      - name: Hash provenance metadata
+        if: always()
+        run: |
+          if [ -d publisher-source-evidence ]; then
+            (cd publisher-source-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: publisher-source-provenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: publisher-source-evidence/
+          if-no-files-found: error
+          retention-days: 14
