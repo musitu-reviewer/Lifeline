@@ -1,0 +1,92 @@
+name: Hospitality V4 preserved engineering dossier
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-engineering-dossier.yml'
+      - 'ci/collect_release_dossier.py'
+      - 'recovery/dossier-inputs-20261216.json'
+      - 'tests/test_release_dossier.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dossier:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate source run job and artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import json,subprocess
+          spec=json.load(open("recovery/dossier-inputs-20261216.json"))
+          assert spec["repository"]=="musitu-reviewer/Lifeline" and spec["release_authorized"] is False
+          for row in spec["inputs"]:
+              def get(path):return json.loads(subprocess.check_output(["gh","api","repos/"+spec["repository"]+path]))
+              run=get("/actions/runs/"+str(row["run"]))
+              assert run["head_sha"]==row["commit"] and run["head_branch"]==spec["branch"] and run["run_attempt"]==1 and run["status"]=="completed" and run["conclusion"]==row["run_conclusion"]
+              job=get("/actions/jobs/"+str(row["job"]))
+              assert job["run_id"]==row["run"] and job["head_sha"]==row["commit"] and job["conclusion"]==row["job_conclusion"]
+              art=get("/actions/artifacts/"+str(row["artifact"]))
+              assert art["name"]==row["name"] and art["digest"]==row["digest"] and art["expired"] is False and art["workflow_run"]["id"]==row["run"]
+              print("Verified source metadata:",row["scope"],row["run"],row["artifact"])
+          PY
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49781043925
+          name: native-financial-49781043925-1
+          path: preserved-dossier-inputs/finance
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49779426672
+          name: native-browser-49779426672-1
+          path: preserved-dossier-inputs/browser
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49781329170
+          name: ubuntu-guest-mount-49781329170-1
+          path: preserved-dossier-inputs/mount
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49778491111
+          name: ubuntu-python-integration-49778491111-1
+          path: preserved-dossier-inputs/security
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49785297811
+          name: restic-rebuild-49785297811-1
+          path: preserved-dossier-inputs/restic
+      - name: Verify source manifests and build evidence-only dossier
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_release_dossier.py -v
+          mkdir engineering-dossier
+          python3 ci/collect_release_dossier.py preserved-dossier-inputs recovery/dossier-inputs-20261216.json "$GITHUB_SHA" engineering-dossier/report.json
+          cp specification/CUSTOMER_INSTALLATION_PREPARATION.md engineering-dossier/
+          cp specification/RECOVERY_AND_RELEASE_GATES.md engineering-dossier/
+          (cd engineering-dossier && sha256sum *.json *.md > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: engineering-dossier-not-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: engineering-dossier/
+          if-no-files-found: error
+          retention-days: 14

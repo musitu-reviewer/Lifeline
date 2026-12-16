@@ -1,0 +1,63 @@
+{
+  "classification": "PRESERVED_SCOPED_EVIDENCE_INPUTS",
+  "repository": "musitu-reviewer/Lifeline",
+  "branch": "integration/hospitality-v4-github-20261216",
+  "release_authorized": false,
+  "inputs": [
+    {
+      "scope": "finance",
+      "run": 49781043925,
+      "job": 153364081511,
+      "artifact": 16992485240,
+      "name": "native-financial-49781043925-1",
+      "commit": "6148afb7218409a7fe48d61c12ee9c1897e91c57cc64bf78b1e1023ebb71513a",
+      "digest": "sha256:04852014e3eb22ba3092cb3e91bd6411b0642a964dd226c1696ab521a399439f",
+      "job_conclusion": "success",
+      "run_conclusion": "failure"
+    },
+    {
+      "scope": "browser",
+      "run": 49779426672,
+      "job": 153358485800,
+      "artifact": 16988962326,
+      "name": "native-browser-49779426672-1",
+      "commit": "0ff00c22dacb898e5bb8177880a35027e2c9b3b0cee8634414d35b79371aa560",
+      "digest": "sha256:143aef330f508b51f0e119ab940be2b0226607316b4f34a63f59e181f9fd4aa9",
+      "job_conclusion": "success",
+      "run_conclusion": "success"
+    },
+    {
+      "scope": "mount",
+      "run": 49781329170,
+      "job": 153365050253,
+      "artifact": 16993145061,
+      "name": "ubuntu-guest-mount-49781329170-1",
+      "commit": "66214156bece2f9e87153f153f360ef628751a9f1d6dc2c6e2228bd71957ab95",
+      "digest": "sha256:64ee6072df6f0171aef6ffa470fd5514f11dcd7b6037082e9534df7f31e59820",
+      "job_conclusion": "success",
+      "run_conclusion": "success"
+    },
+    {
+      "scope": "security",
+      "run": 49778491111,
+      "job": 153356647774,
+      "artifact": 16992670177,
+      "name": "ubuntu-python-integration-49778491111-1",
+      "commit": "2d04bbc1af3b9712b25f3f2cdb8afbe911d35c15149dd07f15855679b4cd6a12",
+      "digest": "sha256:85728b29fb36ec809b2ee67e91f745fe21196607a17b9995a1c3145a23989502",
+      "job_conclusion": "failure",
+      "run_conclusion": "failure"
+    },
+    {
+      "scope": "restic",
+      "run": 49785297811,
+      "job": 153378649584,
+      "artifact": 16993616201,
+      "name": "restic-rebuild-49785297811-1",
+      "commit": "d674ad2ca640a6eb6cdd5efb423a7cc08e0f7d02a8cbca2890de484a6577f68f",
+      "digest": "sha256:b071029fbff790f2ab1c448e2a67c2ddc93b742c38afbebdd9958df6419a22ed",
+      "job_conclusion": "success",
+      "run_conclusion": "success"
+    }
+  ]
+}
