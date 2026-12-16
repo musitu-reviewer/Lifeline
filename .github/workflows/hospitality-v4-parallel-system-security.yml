@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   pebble:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738'
@@ -19,17 +20,76 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Rebuild exact Pebble module with patched Go in isolation
+      - name: Bind actual combined-runtime owner report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49893596643 | jq -e '.status=="completed" and .conclusion=="success" and .head_sha=="94dd96a6fe8246e13a3a45839f8af21f65726974bcd1c0b42a5f296d59a1f77f"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17042657973 | jq -e '.workflow_run.id==49893596643 and .expired==false and .digest=="sha256:ffb32079e8f4b1d6c914fa1c8eadc2042ccbf0e044c6d4b7308423c0da58ce78"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49893596643
+          name: exact-runtime-owners-49893596643
+          path: exact-owner
+      - name: Rebuild the actual Canonical Pebble module from verified source
         run: |
           set -euo pipefail
           mkdir evidence
           work=$(mktemp -d)
           trap 'cp -a "$work/evidence/." evidence/ 2>/dev/null || true; rm -rf "$work"' EXIT
-          printf '%s\n' '{"classification":"PEBBLE_REBUILD_ATTEMPT","release_authorized":false}' > evidence/attempt.json
+          mkdir "$work/evidence"
+          (cd exact-owner && sha256sum -c SHA256SUMS)
+          cp exact-owner/report.json "$work/evidence/exact-owner.json"
+          python3 - "$work/evidence/exact-owner.json" "$work/evidence/input.json" <<'PY'
+          import json,sys,pathlib
+          r=json.load(open(sys.argv[1])); assert r['classification']=='EXACT_COMBINED_RUNTIME_RESIDUAL_OWNER_REVIEW'
+          assert r['source_image']=='sha256:0ae8beb6d950511026f136034e12359c817fe1ae2018a334fb5ca08fee859db6'
+          rows=[a for a in r['pebble_artifacts'] if a['name']=='github.com/canonical/pebble' and '/usr/bin/pebble' in a['paths']]
+          assert len(rows)==1 and not r['dpkg_pebble']
+          row=rows[0]; m=row['metadata']; settings={x['key']:x['value'] for x in m['goBuildSettings']}
+          assert row['version']=='v1.33.3-0.20261021134118-f036f355de35' and m['goCompiledVersion']=='go1.27.3'
+          assert settings['vcs.revision']=='f036f355de3580c85ce04b30d4cf284e928b8afb' and settings['vcs.modified']=='false'
+          pathlib.Path(sys.argv[2]).write_text(json.dumps({'source_image':r['source_image'],'module':row['name'],'version':row['version'],'revision':settings['vcs.revision'],'old_go':m['goCompiledVersion'],'release_authorized':False})+'\n')
+          PY
           docker build --platform linux/amd64 -f ci/Dockerfile.pebble-rebuild -t lifeline-pebble:qualification ci
-          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/parallel-security/pebble.sh:/probe.sh:ro" --entrypoint /bin/bash lifeline-pebble:qualification /probe.sh)
-          docker run "${common[@]}" acquire
-          docker run --network none "${common[@]}" build
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e GOTOOLCHAIN=local -e GOSUMDB=sum.golang.org -e GOPROXY=https://proxy.golang.org -e GOMODCACHE=/work/modules -e CGO_ENABLED=0 -v "$work:/work:rw" -w /work --entrypoint /bin/bash lifeline-pebble:qualification)
+          docker run "${common[@]}" -ec '
+            set -o pipefail
+            module=$(python3.14 -c "import json; d=json.load(open(\"evidence/input.json\")); print(d[\"module\"]+\"@\"+d[\"version\"])")
+            go mod download -json "$module" > evidence/module.json
+            python3.14 -c "import json,shutil; m=json.load(open(\"evidence/module.json\")); d=json.load(open(\"evidence/input.json\")); assert m[\"Path\"]==d[\"module\"] and m[\"Version\"]==d[\"version\"] and m[\"Sum\"].startswith(\"h1:\") and m[\"GoModSum\"].startswith(\"h1:\"); origin=m.get(\"Origin\",{}); assert not origin.get(\"Hash\") or origin[\"Hash\"]==d[\"revision\"]; shutil.copytree(m[\"Dir\"],\"source\")"
+            git init -q /work/source-revision
+            git -C /work/source-revision fetch --depth=1 https://github.com/canonical/pebble.git f036f355de3580c85ce04b30d4cf284e928b8afb
+            test "$(git -C /work/source-revision rev-parse FETCH_HEAD)" = f036f355de3580c85ce04b30d4cf284e928b8afb
+            git -C /work/source-revision show FETCH_HEAD:go.mod | cmp - source/go.mod
+            git -C /work/source-revision show FETCH_HEAD:go.sum | cmp - source/go.sum
+            cd source
+            go mod download
+            go mod verify | tee /work/evidence/module-verification.txt
+            sha256sum go.mod go.sum > /work/evidence/lock.sha256
+            go list -mod=readonly -f "{{.Name}} {{.ImportPath}}" ./cmd/pebble | grep -Fx "main github.com/canonical/pebble/cmd/pebble"
+          '
+          docker run --network none "${common[@]}" -ec '
+            set -o pipefail
+            export GOPROXY=off
+            cd source
+            sha256sum -c /work/evidence/lock.sha256
+            go mod verify
+            GOCACHE=/work/cache-a go build -trimpath -buildvcs=false -mod=readonly -o /work/evidence/pebble ./cmd/pebble
+            GOCACHE=/work/cache-b go build -trimpath -buildvcs=false -mod=readonly -o /work/pebble-repeat ./cmd/pebble
+            cmp /work/evidence/pebble /work/pebble-repeat
+            go version -m /work/evidence/pebble | tee /work/evidence/candidate-go-build-info.txt
+            grep -E "go1[.]27[.]5$" /work/evidence/candidate-go-build-info.txt
+            grep -F github.com/canonical/pebble /work/evidence/candidate-go-build-info.txt
+            /work/evidence/pebble --help > /work/evidence/help.txt
+            sha256sum -c /work/evidence/lock.sha256
+            cd /work/evidence; sha256sum pebble > binary.sha256
+            printf "%s\n" "{\"classification\":\"SCOPED_EXACT_OWNER_PEBBLE_REBUILD\",\"patched_go\":\"1.27.5\",\"offline_build\":\"PASS\",\"repeat_build\":\"PASS\",\"full_runtime_scan\":\"NOT_RUN\",\"release_authorized\":false}" > report.json
+          '
+          (cd "$work/evidence" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
