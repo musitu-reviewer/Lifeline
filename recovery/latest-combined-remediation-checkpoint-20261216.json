@@ -1,0 +1,95 @@
+{
+  "classification": "SCOPED_REMEDIATION_NOT_RELEASE",
+  "date": "2026-12-16",
+  "observed_head": "5b5958e633e5edbfdf207cbe60e5e6a88f5ca5e7282aadb84f3e4ee9f9b3f5e3",
+  "combined": {
+    "run": 49799494476,
+    "artifact": 17002018615,
+    "trivy": {
+      "critical": 6,
+      "high": 128
+    },
+    "grype": {
+      "critical": 6,
+      "high": 127
+    },
+    "secrets": 0,
+    "ignored_records": 0,
+    "os_packages": 553,
+    "python_distributions": 227,
+    "native_financial_exit": 125,
+    "security_gate": false
+  },
+  "ownership": {
+    "run": 49851303702,
+    "artifact": 17024956973,
+    "digest": "sha256:3d35375c3f0030befed923e0bb20f1f719b167044d5f98b58a606274976780db",
+    "status": "PASS_RECONCILIATION_ONLY",
+    "critical_owners": [
+      "cross-spawn",
+      "shell-quote",
+      "loader-utils"
+    ],
+    "same_scanner_database_comparison": "NOT_ESTABLISHED"
+  },
+  "components": {
+    "restic": {
+      "run": 49798581789,
+      "status": "PASS_SCOPED",
+      "artifact": 17000640287
+    },
+    "esbuild": {
+      "run": 49798581715,
+      "status": "PASS_SCOPED",
+      "artifact": 16999831908
+    },
+    "npm_tar": {
+      "run": 49799006526,
+      "status": "PASS_OFFLINE_PACK_INSTALL",
+      "image_scan_run": 49850961856
+    },
+    "desk": {
+      "run": 49799494356,
+      "status": "PASS_COMPONENT",
+      "security_derivative_last_failed_run": 49799610871
+    },
+    "browser": {
+      "run": 49794464177,
+      "status": "PASS_PUBLISHER",
+      "combined_retry": 49850555981
+    },
+    "native_finance": {
+      "run": 49781043925,
+      "status": "PASS_PUBLISHER_CONCURRENCY",
+      "deadlocks": 0,
+      "initial_acknowledged": 100,
+      "replays": 100,
+      "combined_retry": 49850555934
+    },
+    "mount": {
+      "run": 49781329170,
+      "status": "PASS_GUEST",
+      "intermediate_hash_match": "PASS"
+    },
+    "tari": {
+      "diagnostic_run": 49798813419,
+      "artifact": 16999522304,
+      "synthetic_transcript": "Room 7 is due.",
+      "prior_intent_accuracy": 2,
+      "prior_selector_errors": 97,
+      "mirror_failed_run": 49851101478,
+      "corrected_selector_test_commit": "190b563cab0f140d6c2a0205a5be0607d0f24375d2a20104474f72dbaa90180e",
+      "concurrent_protocol_reconciliation": "5b5958e633e5edbfdf207cbe60e5e6a88f5ca5e7282aadb84f3e4ee9f9b3f5e3",
+      "retry_run": 49851630028,
+      "physical_audio": "NOT_RUN"
+    }
+  },
+  "release_authorized": false,
+  "remaining": [
+    "complete combined image security gate",
+    "verified Desk security dependency resolution and full browser regression",
+    "same-image native financial and mount verification",
+    "Tari intent and physical audio acceptance",
+    "live merchant fiscal and customer hardware verification"
+  ]
+}
