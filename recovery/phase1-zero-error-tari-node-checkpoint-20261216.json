@@ -1,0 +1,42 @@
+{
+  "classification": "SCOPED_TARI_ZERO_ERROR_AND_COMPATIBLE_NODE_UPDATE_CHECKPOINT_NOT_RELEASE",
+  "tari": {
+    "source_commit": "69e408c60eb0206b922627d55eebe39c1d129fb5bda6efa7d2828aa9d9cef513",
+    "run": 49865114505,
+    "job": 153660076592,
+    "artifact": 17032378412,
+    "artifact_digest": "sha256:e3eabc826178d00134005b4165691f273b25b3ed236f1a2bebbf8c6c71ce7f15",
+    "supported": 97,
+    "abstentions": 20,
+    "errors": 0,
+    "p95_ms": 1387.869,
+    "network": "none",
+    "speech": "PASS",
+    "gateway_review_run": 49867357433,
+    "gateway_review_artifact": 17032304038,
+    "physical_audio": "NOT_RUN"
+  },
+  "node": {
+    "source_commit": "61691aed04f989e0e1086d3f100fa00cda275ab3454ab392d2007e0118127af3",
+    "run": 49866416669,
+    "job": 153664695287,
+    "artifact": 17032597235,
+    "artifact_digest": "sha256:312d97de819d87984ab91686360907b4bc26b37516afb4949360f647aca6272c",
+    "changed_selectors": 26,
+    "unresolved_selectors": 7,
+    "bundles": 86,
+    "bench": "PASS",
+    "full_scan": "NOT_RUN"
+  },
+  "required_security": {
+    "trivy": {
+      "critical": 0,
+      "high": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 0
+    }
+  },
+  "release_authorized": false
+}

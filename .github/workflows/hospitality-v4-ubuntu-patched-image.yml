@@ -22,6 +22,10 @@ on:
       - 'ci/ubuntu_node_bench_obsolete_trial.py'
       - 'ci/yarn_security_overlay.cjs'
       - 'ci/yarn-critical-security-plan.json'
+      - 'ci/yarn-remaining-security-plan.json'
+      - 'ci/qualify_final_runtime_package.sh'
+      - 'ci/verify_ubuntu_runtime_image.py'
+      - 'ci/verify_combined_evidence.py'
       - 'ci/Dockerfile.ubuntu-node-bench'
       - 'ci/qualify_combined_native.sh'
   workflow_dispatch:
@@ -169,7 +173,7 @@ jobs:
           docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           cp -a qualified-esbuild-transfer "$work/"
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/yarn-critical-security-plan.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/yarn-remaining-security-plan.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
           desk_rc=0
           docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_obsolete_trial.py acquire || desk_rc=$?
           if [ "$desk_rc" = 0 ]; then
@@ -209,6 +213,9 @@ jobs:
           browser_rc=0
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
           test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0
+          # Export rehearsal runs only after ALL current-image gates pass.
+          (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
       - name: Hash metadata evidence
         if: always()
         run: |
