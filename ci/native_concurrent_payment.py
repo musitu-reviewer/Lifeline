@@ -1,11 +1,15 @@
 """Simultaneous first-write native payment qualification, disposable synthetic site only."""
 import argparse,datetime as dt,json,os,pathlib,subprocess,sys,time,uuid
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 SITE="lifeline-v4.test"
 COMPANY="LIFELINE SYNTHETIC"
 ACTOR="reception@example.test"
 ROOM="TEST-02"
 TOTAL="1500"
-WORKERS=8
+WORKERS=100
+GROUPS=10
+THREADS_PER_GROUP=10
 COUNTED=("Payment Entry","Lifeline Receipt Intent","Lifeline Shift Payment","Lifeline Command","Sales Invoice")
 def require(v,m):
     if not v:raise ValueError(m)
@@ -46,8 +50,9 @@ def worker(a):
         from lifeline_hospitality import accounting
         state=json.loads((a.work/"state.json").read_text())
         f.set_user(ACTOR)
-        (a.work/f"ready-{a.worker}").touch(exist_ok=False)
-        deadline=time.monotonic()+30
+        connection_id=int(f.db.sql("SELECT CONNECTION_ID()")[0][0])
+        with (a.work/f"ready-{a.worker}").open("x") as ready:json.dump(connection_id,ready)
+        deadline=time.monotonic()+120
         while not (a.work/"go").exists():
             if time.monotonic()>deadline:raise TimeoutError("Race barrier timeout")
             time.sleep(0.01)
@@ -86,28 +91,43 @@ def verify(a,state):
         invoice=verify_voucher("Sales Invoice",result["invoice_id"],vector(cfg["receivable_account"],cfg["income_account"]),"0")
         payment=verify_voucher("Payment Entry",result["payment_id"],vector(cfg["cash_account"],cfg["receivable_account"]))
         require(f.db.count("Lifeline Receipt Intent",{"payment":result["payment_id"],"copy_no":0})==1,"Original receipt not unique")
-        print(json.dumps({"classification":"NATIVE_CONCURRENT_FIRST_PAYMENT","workers":WORKERS,"transaction_conflict_retries":sum(json.loads((a.work/f"retries-{i}.json").read_text()) for i in range(WORKERS)),"retry_boundary":"SYNTHETIC_CALLER_ONLY","identical_responses":WORKERS,"new_payment_entries":1,"new_original_receipts":1,"independent_invoice":invoice,"independent_payment":payment,"release_authorized":False}))
+        print(json.dumps({"classification":"NATIVE_CONCURRENT_FIRST_PAYMENT","workers":WORKERS,"unique_ready_database_connections":len({json.loads((a.work/f"ready-{i}").read_text()) for i in range(WORKERS)}),"process_groups":GROUPS,"threads_per_group":THREADS_PER_GROUP,"transaction_conflict_retries":sum(json.loads((a.work/f"retries-{i}.json").read_text()) for i in range(WORKERS)),"retry_boundary":"SYNTHETIC_CALLER_ONLY","identical_responses":WORKERS,"new_payment_entries":1,"new_original_receipts":1,"independent_invoice":invoice,"independent_payment":payment,"release_authorized":False}))
     finally:close(f)
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--sites-path",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);p.add_argument("--worker",type=int);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--sites-path",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);p.add_argument("--group",type=int);a=p.parse_args()
     require(os.environ.get("CI")=="true" and os.environ.get("CI_PROJECT_ID")=="90373863" and os.getuid()!=0,"Authorized restricted CI only")
     require(a.work.name=="race" and a.work.parent.name.startswith("lifeline-native."),"Disposable work directory")
     cfg=json.loads((a.sites_path/SITE/"site_config.json").read_text())
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Local synthetic site")
-    if a.worker is not None:
-        require(0<=a.worker<WORKERS,"Worker index");worker(a);return
+    if a.group is not None:
+        require(0<=a.group<GROUPS,"Group index")
+        # All 100 clients have independent native connections before the same barrier.
+        with ThreadPoolExecutor(max_workers=THREADS_PER_GROUP) as pool:
+            futures=[pool.submit(worker,SimpleNamespace(sites_path=a.sites_path,work=a.work,worker=a.group*THREADS_PER_GROUP+i)) for i in range(THREADS_PER_GROUP)]
+            for future in futures:future.result(timeout=180)
+        return
     state=prepare(a)
     procs=[]
     try:
-        for i in range(WORKERS):
-            procs.append(subprocess.Popen([sys.executable,__file__,"--sites-path",str(a.sites_path),"--work",str(a.work),"--worker",str(i)]))
+        for i in range(GROUPS):
+            procs.append(subprocess.Popen([sys.executable,__file__,"--sites-path",str(a.sites_path),"--work",str(a.work),"--group",str(i)]))
         deadline=time.monotonic()+30
         while len(list(a.work.glob("ready-*")))!=WORKERS:
             if any(x.poll() is not None for x in procs):raise RuntimeError("Worker exited before barrier")
             if time.monotonic()>deadline:raise TimeoutError("Workers not ready")
             time.sleep(0.02)
+        # Readiness files are created just before the common start signal; wait
+        # briefly for all JSON writes, not for any transaction completion.
+        deadline=time.monotonic()+10
+        while True:
+            try:ids=[json.loads((a.work/f"ready-{i}").read_text()) for i in range(WORKERS)]
+            except (OSError,ValueError):
+                if time.monotonic()>deadline:raise TimeoutError("Connection identity barrier incomplete")
+                time.sleep(.02);continue
+            break
+        require(len(set(ids))==WORKERS,"100 distinct ready database connections required")
         (a.work/"go").touch(exist_ok=False)
-        for process in procs:require(process.wait(timeout=90)==0,"Native worker failed")
+        for process in procs:require(process.wait(timeout=180)==0,"Native worker failed")
         verify(a,state)
     finally:
         for process in procs:
