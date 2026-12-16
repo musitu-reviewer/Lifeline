@@ -26,3 +26,33 @@ class DurationTariff(unittest.TestCase):
         with self.assertRaises(policy.Conflict): tariff.validate_duration_quote(CFG,q,"2026-12-16T17:02:00Z")
         with self.assertRaises(policy.Conflict): tariff.validate_duration_quote({**CFG,"hourly_minor":"600"},q,START)
         with self.assertRaises(policy.Conflict): tariff.validate_duration_quote(CFG,{**q,"amount_minor":"1"},START)
+
+
+    def test_incremental_extension_preserves_base_and_adds_exact_charge(self):
+        base=tariff.duration_quote(CFG,"HOURLY",3,START)
+        approved={"version":"SYNTHETIC-EXT-1","currency":"USD","hourly_minor":"600","max_additional_hours":4}
+        self.assertTrue(callable(getattr(tariff,"extension_quote",None)),"Explicit incremental tariff preview missing")
+        q=tariff.extension_quote(approved,base,1,2,"2026-12-16T18:00:00Z")
+        self.assertEqual(q["additional_minor"],"1200")
+        self.assertEqual(q["total_minor"],"2700")
+        self.assertEqual(q["due_at"],"2026-12-16T22:00:00Z")
+        snapshot=tariff.apply_extension(approved,base,1,q,"2026-12-16T18:01:00Z")
+        self.assertEqual(snapshot["base_quote"],base)
+        self.assertEqual(snapshot["extension_quote"],q)
+        self.assertEqual(snapshot["amount_minor"],"2700")
+        self.assertEqual(snapshot["grace_until"],"2026-12-16T22:10:00Z")
+
+    def test_incremental_extension_rejects_changed_terms_and_repeated_extension(self):
+        base=tariff.duration_quote(CFG,"OVERNIGHT",None,START)
+        approved={"version":"SYNTHETIC-EXT-1","currency":"USD","hourly_minor":"600","max_additional_hours":4}
+        self.assertTrue(callable(getattr(tariff,"extension_quote",None)),"Explicit incremental tariff preview missing")
+        q=tariff.extension_quote(approved,base,1,1,START)
+        self.assertEqual(q["total_minor"],"3000")
+        with self.assertRaises(policy.Conflict): tariff.apply_extension(approved,base,2,q,START)
+        with self.assertRaises(policy.Conflict): tariff.apply_extension(approved,base,1,{**q,"additional_minor":"1"},START)
+        with self.assertRaises(policy.Conflict): tariff.apply_extension(approved,base,1,q,"2026-12-16T17:02:00Z")
+        with self.assertRaises(policy.Conflict): tariff.apply_extension({**approved,"hourly_minor":"700"},base,1,q,START)
+        with self.assertRaises(policy.Invalid): tariff.extension_quote(None,base,1,1,START)
+        with self.assertRaises(policy.Invalid): tariff.extension_quote(approved,base,1,5,START)
+        snapshot=tariff.apply_extension(approved,base,1,q,START)
+        with self.assertRaises(policy.Conflict): tariff.extension_quote(approved,snapshot,2,1,START)
