@@ -1,5 +1,7 @@
-# LIFELINE Hospitality V4.0 — recovery snapshot
+# LIFELINE Hospitality V4.0 — public recovery snapshot
 
-This repository is a source-preservation destination for the GitLab engineering project. The authoritative integration checkpoint is `44ee02d0dbececffef90baa7a4e6844ef4b5d090`.
+Source integration checkpoint: `44ee02d0dbececffef90baa7a4e6844ef4b5d090` in GitLab project 90373863.
 
-Transfer classification: snapshot, not original Git object history. No production release, deployment, CI activation or independent approval is asserted. GitLab remains the historical evidence authority.
+All 99 integration source paths are included: 89 unchanged copies and ten customer-name-redacted documents. The original files, Git object history, and CI artifacts remain authoritative in GitLab. Public copies are not an exact mirror or fresh qualification evidence.
+
+No CI activation, deployment or release approval. Further branch preservation is tracked in `MIGRATION_MANIFEST.json`.

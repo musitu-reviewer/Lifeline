@@ -1,0 +1,655 @@
+{
+  "schema_version": 1,
+  "classification": "LIVE_GITLAB_SCOPED_EVIDENCE_NOT_RELEASE",
+  "project_id": 90373863,
+  "repository": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4",
+  "branch": "integration/hospitality-v4-gitlab-recovery-20261216",
+  "observed_source_commit": "f87d3e03ee1319380cd132fc04712f171a0dbb4d",
+  "previous_supplied_checkpoint": "be142045c36c3466bf661a75b3e787dc06d912d7",
+  "observed_parent_commit": "db39639455644389c36957322ae747e4a9295379",
+  "pipeline": {
+    "id": 3205860070,
+    "sha": "f87d3e03ee1319380cd132fc04712f171a0dbb4d",
+    "status": "failed",
+    "url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/pipelines/3205860070",
+    "jobs": [
+      {
+        "id": 19023924594,
+        "name": "financial_pdf_extraction_regression",
+        "status": "success",
+        "trace_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/jobs/19023924594",
+        "artifacts": [
+          {
+            "filename": "artifacts.zip",
+            "type": "archive",
+            "size_bytes": 4329,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "metadata.gz",
+            "type": "metadata",
+            "size_bytes": 330,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          }
+        ]
+      },
+      {
+        "id": 19023924593,
+        "name": "native_erpnext_baseline",
+        "status": "failed",
+        "trace_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/jobs/19023924593",
+        "artifacts": [
+          {
+            "filename": "artifacts.zip",
+            "type": "archive",
+            "size_bytes": 101256,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "metadata.gz",
+            "type": "metadata",
+            "size_bytes": 633,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          }
+        ]
+      },
+      {
+        "id": 19023924592,
+        "name": "native_image_provenance",
+        "status": "success",
+        "trace_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/jobs/19023924592",
+        "artifacts": [
+          {
+            "filename": "artifacts.zip",
+            "type": "archive",
+            "size_bytes": 3839,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "metadata.gz",
+            "type": "metadata",
+            "size_bytes": 281,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          }
+        ]
+      },
+      {
+        "id": 19023924591,
+        "name": "ubuntu_p0_native_probe",
+        "status": "success",
+        "trace_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/jobs/19023924591",
+        "artifacts": [
+          {
+            "filename": "artifacts.zip",
+            "type": "archive",
+            "size_bytes": 6081,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "metadata.gz",
+            "type": "metadata",
+            "size_bytes": 446,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          }
+        ]
+      },
+      {
+        "id": 19023924590,
+        "name": "unit_testing",
+        "status": "success",
+        "trace_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/jobs/19023924590",
+        "artifacts": [
+          {
+            "filename": "artifacts.zip",
+            "type": "archive",
+            "size_bytes": 1853,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "metadata.gz",
+            "type": "metadata",
+            "size_bytes": 242,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "job.log",
+            "type": "trace",
+            "size_bytes": 45223,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          }
+        ]
+      },
+      {
+        "id": 19023924589,
+        "name": "source_integrity",
+        "status": "success",
+        "trace_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4/-/jobs/19023924589",
+        "artifacts": [
+          {
+            "filename": "artifacts.zip",
+            "type": "archive",
+            "size_bytes": 621,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "metadata.gz",
+            "type": "metadata",
+            "size_bytes": 203,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          },
+          {
+            "filename": "job.log",
+            "type": "trace",
+            "size_bytes": 38343,
+            "sha256": null,
+            "checksum_status": "NOT_READ_BACK"
+          }
+        ]
+      }
+    ]
+  },
+  "scoped_results": {
+    "source_integrity": {
+      "job_id": 19023924589,
+      "original_files_verified": 68,
+      "python_files_parsed": 49,
+      "immutable_baseline": "cf9e48b7747b942ba484e49430a1885cd28178cf",
+      "scope": "original imported hashes and static parse"
+    },
+    "component_tests": {
+      "job_id": 19023924590,
+      "passed": 49,
+      "failed": 0,
+      "command": "python3.14 -m unittest discover -s tests -v",
+      "scope": "component tests only"
+    },
+    "native_image_provenance": {
+      "job_id": 19023924592,
+      "erpnext": "sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41",
+      "mariadb": "sha256:18a884978dccdcf201eafc7a38d0ca86fec6d37000abf68da951337e1abb4529",
+      "redis": "sha256:b2a56a05598dcfe4703818149ede7248ad2f6d1b1112b6ddd462f065b4189dab",
+      "scope": "manifest resolution, not deployed runtime"
+    },
+    "ubuntu_probe": {
+      "job_id": 19023924591,
+      "libxml2": "2.15.2+dfsg-0.1ubuntu0.3",
+      "util_linux": "2.41.3-3ubuntu2.4",
+      "native_xml_uuid": "PASS",
+      "filesystem_discovery": "PASS",
+      "privileged_mount_pam_lastlog": "NOT_RUN",
+      "independent_scanners": "NOT_RUN"
+    },
+    "pdf_extraction": {
+      "job_id": 19023924594,
+      "status": "PASS_SCOPED_REGRESSION",
+      "actual_erpnext_pdf_parity": "NOT_RUN"
+    },
+    "native_erpnext": {
+      "job_id": 19023924593,
+      "status": "FAIL",
+      "exit_code": 127,
+      "failure": "env: ‘node’: No such file or directory; native fixture failed at script line 61",
+      "observed_versions": {
+        "erpnext": "16.63.0",
+        "frappe": "16.65.0",
+        "mariadb": "11.8.9+ds-0+deb13u1",
+        "redis": "8.0.2-3+deb13u3"
+      },
+      "publisher_python_packages": 226,
+      "observed_nonroot_identity": "uid=1000 gid=999 groups=999",
+      "correction": "Discover existing publisher Node in standard or NVM locations, reject ambiguity, validate Node and Yarn as restricted fixture account; no version invented, no additional runtime download.",
+      "correction_status": "COMMITTED_CANDIDATE_PENDING_CI_RETEST"
+    }
+  },
+  "acceptance": {
+    "source": "acceptance.json",
+    "cases": [
+      {
+        "id": "PAY-01",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-02",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-03",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-04",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-05",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-06",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-07",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-08",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-09",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PAY-10",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SEC-01",
+        "gate": "G3",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SEC-02",
+        "gate": "G3",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SEC-03",
+        "gate": "G3",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "RES-01",
+        "gate": "G4",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "RES-02",
+        "gate": "G4",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "RES-03",
+        "gate": "G4",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "REG-01",
+        "gate": "G5",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "REG-02",
+        "gate": "G5",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UX-01",
+        "gate": "G6",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UX-02",
+        "gate": "G6",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UX-03",
+        "gate": "G6",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "REC-01",
+        "gate": "G7",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "REC-02",
+        "gate": "G7",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "REL-01",
+        "gate": "G8",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "ROOM-01",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "ROOM-02",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "ROOM-03",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "ROOM-04",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AUTO-01",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AUTO-02",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AUTO-03",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AUTO-04",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-01",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-02",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-03",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-04",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-05",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-06",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-07",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AI-08",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SRC-01",
+        "gate": "G0",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "FIN-11",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "FIN-12",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "FIN-13",
+        "gate": "G2",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SCH-01",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SCH-02",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SCH-03",
+        "gate": "G9",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "AUD-01",
+        "gate": "G3",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "MOD-01",
+        "gate": "G10",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "DEP-01",
+        "gate": "G1",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "ISO-01",
+        "gate": "G4",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "MIG-01",
+        "gate": "G7",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-01",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-02",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-03",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-04",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-05",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-06",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-07",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-08",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-09",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-10",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-11",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-12",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-13",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "HW-14",
+        "gate": "G11",
+        "status": "NOT_RUN"
+      }
+    ],
+    "gates": [
+      {
+        "id": "G0",
+        "status": "OPEN"
+      },
+      {
+        "id": "G1",
+        "status": "OPEN"
+      },
+      {
+        "id": "G2",
+        "status": "OPEN"
+      },
+      {
+        "id": "G3",
+        "status": "OPEN"
+      },
+      {
+        "id": "G4",
+        "status": "OPEN"
+      },
+      {
+        "id": "G5",
+        "status": "OPEN"
+      },
+      {
+        "id": "G6",
+        "status": "OPEN"
+      },
+      {
+        "id": "G7",
+        "status": "OPEN"
+      },
+      {
+        "id": "G8",
+        "status": "OPEN"
+      },
+      {
+        "id": "G9",
+        "status": "OPEN"
+      },
+      {
+        "id": "G10",
+        "status": "OPEN"
+      },
+      {
+        "id": "G11",
+        "status": "OPEN"
+      }
+    ],
+    "note": "No full acceptance case or release gate is promoted on the basis of scoped component jobs."
+  },
+  "security": {
+    "trivy": "NOT_RUN_ON_THIS_CANDIDATE",
+    "grype": "NOT_RUN_ON_THIS_CANDIDATE",
+    "syft": "NOT_RUN_ON_THIS_CANDIDATE",
+    "critical": null,
+    "high": null,
+    "secrets": null,
+    "main_protected": true,
+    "visibility": "private",
+    "merge_request": 1,
+    "merge_request_draft": true,
+    "approval_rules_observed": 0,
+    "pipeline_success_required_by_project": false,
+    "account_mfa": "NOT_REVERIFIED"
+  },
+  "blockers": [
+    {
+      "id": "RUNNER_QUOTA",
+      "status": "BLOCKED",
+      "detail": "Hosted runner works; group minutes fields null, remaining included compute not established; Opera connector unavailable. Do not launch extra resource-intensive jobs until verified."
+    },
+    {
+      "id": "NATIVE",
+      "status": "FAILED_RETEST_PENDING",
+      "detail": "Job 19023924593 exited 127 at Node lookup. Candidate correction included with this record; native installation, wheel, migrations, ledger and restart remain unqualified."
+    },
+    {
+      "id": "ARTIFACT_HASHES",
+      "status": "BLOCKED",
+      "detail": "GitLab connector exposes artifact metadata but no artifact download operation; archive SHA-256 not read back."
+    },
+    {
+      "id": "REVIEW",
+      "status": "BLOCKED",
+      "detail": "Independent approval rules empty; enforce real reviewer and required pipeline before merge."
+    },
+    {
+      "id": "PHYSICAL_FISCAL",
+      "status": "BLOCKED",
+      "detail": "CUSTOMER_REDACTED workstation/printer, fiscal applicability, authorized customer and independent acceptance outstanding."
+    }
+  ],
+  "remaining": [
+    "Native installed application and financial rollback/restart/replay",
+    "Actual ERPNext browser and PDF acceptance",
+    "Full maintained dependency closure, independent scans and SBOM",
+    "Commercial reception, shifts, accounting, room alerts, Tari, backup/restore, deployment and physical acceptance"
+  ],
+  "next_action": "Verify included remaining GitLab compute allowance, recheck branch HEAD, then execute API/web qualification pipeline against exact current revision and inspect native job. Confirm Node/Yarn discovery before assessing isolated wheel, site install and financial checks. Do not merge or deploy.",
+  "production_authorized": false,
+  "main_merge_authorized": false,
+  "record_only": true
+}
