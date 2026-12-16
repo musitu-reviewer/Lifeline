@@ -1,0 +1,65 @@
+{
+  "classification": "COMBINED_SCAN_DEPENDENCY_UPDATE_TRIAL",
+  "source_run": 49855987857,
+  "source_artifact": 17029477335,
+  "source_owner_review": 49864970767,
+  "scope": "Retain all earlier compatible repairs; qualify six independently verified same-range WebSocket parent upgrades. Banking parent remains unresolved; no forced ranges or ignored findings.",
+  "approved_registry": "https://registry.npmjs.org",
+  "targets": {
+    "cross-spawn": {
+      "7.0.6": "7.1.1"
+    },
+    "shell-quote": {
+      "1.8.1": "1.11.0",
+      "1.9.0": "1.11.0"
+    },
+    "axios": {
+      "1.18.1": "1.20.0"
+    },
+    "brace-expansion": {
+      "1.1.11": "1.1.20",
+      "1.1.18": "1.1.20",
+      "2.1.4": "2.1.6",
+      "5.0.7": "5.0.11",
+      "5.0.9": "5.0.11"
+    },
+    "ws": {
+      "8.11.0": "8.23.0",
+      "8.17.1": "8.23.0",
+      "8.21.0": "8.23.0",
+      "8.21.3": "8.23.0"
+    },
+    "follow-redirects": {
+      "1.16.0": "1.16.2"
+    },
+    "immutable": {
+      "4.3.4": "4.3.9"
+    },
+    "minimatch": {
+      "3.1.2": "3.1.4"
+    },
+    "svgo": {
+      "2.8.0": "2.8.4"
+    },
+    "source-map-js": {
+      "1.2.1": "1.2.2"
+    },
+    "browserslist": {
+      "4.22.1": "4.28.7",
+      "4.28.4": "4.28.7"
+    },
+    "socket.io-parser": {
+      "4.2.5": "4.2.7"
+    },
+    "engine.io-client": {
+      "6.6.6": "6.6.9",
+      "6.6.7": "6.6.9"
+    },
+    "socket.io-adapter": {
+      "2.5.2": "2.5.9"
+    }
+  },
+  "release_authorized": false,
+  "parent_review_run": 49869723419,
+  "parent_review_artifact": 17033732004
+}
