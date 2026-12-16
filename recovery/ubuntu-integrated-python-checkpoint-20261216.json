@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "classification": "SCOPED_UBUNTU_RUNTIME_PROGRESS_NOT_RELEASE",
+  "observed_head": "0ff00c22dacb898e5bb8177880a35027e2c9b3b0cee8634414d35b79371aa560",
+  "release_authorized": false,
+  "ubuntu_os_service_closure": {
+    "run": 49776361282,
+    "job": 153347892420,
+    "artifact": 16988735590,
+    "sha256": "1e10fb0b4a38e6e0b68722d3325715382d37f2ea801b5450c7b5d51663be0a8e",
+    "installed_packages": 570,
+    "trivy": {
+      "critical": 0,
+      "high": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 0
+    },
+    "ignored_records": 0,
+    "coverage": "570/570",
+    "mariadb_commit_rollback": "PASS",
+    "mariadb_restart": "PASS",
+    "mariadb_dump_restore": "PASS",
+    "redis_aof_restart": "PASS",
+    "restic_byte_exact_restore": "PASS",
+    "mount": "NOT_RUN_RUNNER_NAMESPACE_UNAVAILABLE",
+    "full_image_scan": "NOT_RUN"
+  },
+  "python": {
+    "wheel_recovery_run": 49776543594,
+    "source_build_run": 49776608271,
+    "source_artifact": 16987902699,
+    "publisher_provenance_run": 49776733935,
+    "publisher_artifact": 16986929364,
+    "integration_run": 49778040213,
+    "integration_job": 153353697134,
+    "integration_artifact": 16987673520,
+    "artifact_sha256": "087b1adeecdc66cca768b7a55da013c077e91b8ece31912ab1410adfbc05d0bc",
+    "installed_exact": 226,
+    "expected": 226,
+    "pip_check": "PASS",
+    "native_imports": "PASS",
+    "flow_web_assets": "PASS",
+    "native_site": "NOT_RUN"
+  },
+  "runtime_image": {
+    "implementation_commit": "c43733951f79599b3dd1caf8237af267ea3df6b07d29d00087056b1fb43275fa",
+    "verifier_commit": "2d04bbc1af3b9712b25f3f2cdb8afbe911d35c15149dd07f15855679b4cd6a12",
+    "regression_run": 49778491289,
+    "python_tests": 103,
+    "scan_gate_tests": 5,
+    "scan_run": 49778491111,
+    "status": "IN_PROGRESS_AT_OBSERVATION",
+    "full_runtime_counts": null,
+    "release_authorized": false
+  },
+  "node_provenance": {
+    "run": 49779231757,
+    "artifact": 16988578128,
+    "artifact_sha256": "5058762fc4ee758019376fece0c797d23090d90ecb837580d36bc43bc5abbd2d",
+    "node": "24.24.0",
+    "yarn": "1.22.22",
+    "frappe_node_package_entries": 500,
+    "erpnext_node_package_entries": 3,
+    "bundles": 86,
+    "bench_path": "/usr/local/bin/bench",
+    "bench_entrypoint_sha256": "7d4da9894c8a5b0e23e655e0d471761430edc1f795d8041d66c1f76561930b85",
+    "ubuntu_rebuild": "NOT_RUN"
+  },
+  "browser": {
+    "review_run": 49778699092,
+    "artifact": 16988018556,
+    "source_run": 49777806123,
+    "verified_tls": "PASS",
+    "authenticated_actor": "PASS",
+    "boot_page_admitted": true,
+    "page_endpoint_http": 200,
+    "script_present": true,
+    "desk_route": "OTHER_OR_MISSING",
+    "acceptance": "FAIL",
+    "native_setup_candidate_commit": "0ff00c22dacb898e5bb8177880a35027e2c9b3b0cee8634414d35b79371aa560",
+    "native_setup_run": 49779426672,
+    "status": "IN_PROGRESS_AT_OBSERVATION"
+  },
+  "financial": {
+    "last_completed_run": 49778667670,
+    "job": 153356657321,
+    "initial_requests": 100,
+    "acknowledged": 1,
+    "deadlocks": 99,
+    "latest_corrective_run": 49779091423,
+    "status": "IN_PROGRESS_AT_OBSERVATION"
+  },
+  "rq_alert": {
+    "run": 49778667866,
+    "artifact": 16988891494,
+    "artifact_sha256": "4e05c1f2804ef75eaf5f1dbee34f930bc9698393345d10fbf3b2f99930285dfc",
+    "samples": 2,
+    "independent_observation_lag_us": [
+      490529,
+      490576
+    ],
+    "duplicate_records": 0,
+    "financial_mutations": 0,
+    "occupancy_preserved": true,
+    "physical_audio": "NOT_MEASURED",
+    "ui_delivery": "NOT_MEASURED"
+  },
+  "offline_tts": {
+    "run": 49777318863,
+    "artifact": 16986954653,
+    "engine": "eSpeak NG",
+    "engine_version": "1.52.0",
+    "network": "none",
+    "waveform_generation": "PASS",
+    "asr": "NOT_RUN",
+    "llm": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "remaining": [
+    "Verify complete runtime image scan and exact package coverage; no cumulative counts established yet",
+    "Rebuild native Frappe and ERPNext Desk assets and Bench CLI on Ubuntu, qualify native site",
+    "Resolve native financial concurrency without changing admission or integrity gates",
+    "Verify real browser setup engine and reception workflow",
+    "Qualify actual mount operation in compatible isolated environment",
+    "Reconcile original cumulative artifact or establish explicitly new baseline without claiming original CVE removals",
+    "Complete physical audio, payment provider, fiscal and commercial acceptance"
+  ],
+  "production_deployed": false
+}
