@@ -1,0 +1,41 @@
+name: Hospitality V4 read-only Windows preflight regression
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - 'hardware/Windows-SitePreflight.ps1'
+      - '.github/workflows/hospitality-v4-site-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows_schema:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate read-only output on disposable Windows runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Checkout mismatch' }
+          $r=(& .\hardware\Windows-SitePreflight.ps1 | Out-String | ConvertFrom-Json)
+          if ($r.classification -cne 'READ_ONLY_WINDOWS_SITE_PREFLIGHT_NOT_ACCEPTANCE' -or $r.release_authorized -ne $false -or $r.production_installation -cne 'NOT_AUTHORIZED') {throw 'Unexpected scope'}
+          if ($r.hardware.memory_bytes -le 0 -or $r.hardware.logical_processors -le 0 -or -not $r.os.version) {throw 'Incomplete basic hardware observation'}
+          foreach ($name in @('storage','local_network','epson_driver','qz_tray','audio','ups')) {
+            if ($r.$name.status -notin @('OBSERVED','NOT_AVAILABLE')) {throw 'Invalid optional probe status'}
+          }
+          foreach ($name in @('physical_printer','wan_isolation','physical_audio','fiscal_approval')) {
+            if ($r.$name -cne 'NOT_RUN') {throw 'Physical acceptance falsely claimed'}
+          }
+          New-Item -ItemType Directory -Path preflight-evidence | Out-Null
+          @{classification='WINDOWS_RUNNER_PREFLIGHT_SCHEMA_ONLY';commit=$env:GITHUB_SHA;schema='PASS';actual_customer_site='NOT_RUN';release_authorized=$false} | ConvertTo-Json | Set-Content preflight-evidence/report.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: site-preflight-schema-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preflight-evidence/
+          if-no-files-found: error
+          retention-days: 14
