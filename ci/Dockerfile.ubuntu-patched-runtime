@@ -15,8 +15,15 @@ RUN --mount=type=bind,source=restic-transfer,target=/qualification,readonly set 
     apt-get check; test -z "$(dpkg --audit)"; \
     rm -rf /var/lib/apt/lists/*; \
     useradd --system --create-home --shell /usr/sbin/nologin lifeline
-COPY --from=verified_node /opt/node/ /opt/node/
+# Reuse the independently qualified runtime-only Node architecture from
+# workflow 49893374494. npm remains in the authenticated build stage for
+# compilation and dependency maintenance; it is not a deployment dependency.
+COPY --from=verified_node /opt/node/bin/node /opt/node/bin/node
+COPY --from=verified_node /opt/node/LICENSE /usr/share/doc/node/LICENSE
 COPY --from=verified_node /opt/yarn/ /opt/yarn/
+RUN set -eu; ln -s /opt/yarn/package/bin/yarn.js /opt/node/bin/yarn; \
+    test ! -e /opt/node/lib/node_modules/npm; \
+    test ! -e /opt/node/bin/npm; test ! -e /opt/node/bin/npx
 COPY --from=verified_node /opt/node-provenance/node-archive.sha256 /usr/share/doc/node-release-sha256.txt
 COPY --from=verified_node /opt/node-provenance/yarn-archive.sha256 /usr/share/doc/yarn-release-sha256.txt
 COPY qualified-venv/ /work/qualified-venv/
