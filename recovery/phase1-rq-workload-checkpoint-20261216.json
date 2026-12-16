@@ -1,0 +1,22 @@
+{
+  "classification": "SCOPED_NATIVE_HEALTHY_WORKER_WORKLOAD_NOT_RELEASE",
+  "commit": "f3ec1c681712c7d1e40f0f28748c74c708520cc7b423c83836a915fdbd43055c",
+  "run": 49785680327,
+  "job": 153379975469,
+  "artifact": 16992309462,
+  "digest": "sha256:a765d664571bcdc19bd4bf3c0904fdaa77d0ced43c3c47338da75e40396f17b4",
+  "rooms": 20,
+  "repetitions": 5,
+  "samples": 100,
+  "maximum_db_creation_lag_us": 1024368,
+  "maximum_independent_observation_lag_us": 1113053,
+  "five_second_slo": true,
+  "duplicate_occurrences": 0,
+  "financial_mutations": 0,
+  "occupancy_preserved": true,
+  "cold_worker": "NOT_RUN_IN_SOURCE",
+  "redis_restart": "NOT_RUN",
+  "ui_delivery": "NOT_MEASURED",
+  "physical_audio": "NOT_MEASURED",
+  "release_authorized": false
+}

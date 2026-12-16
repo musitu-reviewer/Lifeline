@@ -126,6 +126,23 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = rq-catchup ]; then
+  test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 native RQ alert qualification'
+  test "${GITHUB_ACTIONS:-}" = true
+  cp "$repo/ci/native_rq_catchup.py" "$tmp/native_rq_catchup.py"
+  cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"
+  chmod 644 "$tmp/native_rq_catchup.py" "$tmp/github_qualification_context.py"
+  as_frappe env/bin/python "$tmp/native_rq_catchup.py" --sites-path "$bench_dir/sites" --phase prepare | tee "$out/rq-catchup-prepare.json"
+  as_frappe bench worker --queue short > "$tmp/rq-worker.log" 2>&1 & rq_worker_pid=$!
+  sleep 2
+  kill -0 "$rq_worker_pid"
+  trigger_start_ns=$(date +%s%N)
+  as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.due_trigger.run --kwargs '{"seconds":20}' > "$tmp/rq-trigger.log" 2>&1 & due_trigger_pid=$!
+  as_frappe env/bin/python "$tmp/native_rq_catchup.py" --sites-path "$bench_dir/sites" --phase observe --trigger-start-ns "$trigger_start_ns" | tee "$out/rq-catchup-result.json"
+  wait "$due_trigger_pid"; due_trigger_pid=
+  kill -0 "$rq_worker_pid"
+  exit 0
+fi
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = rq-alert ]; then
   test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 native RQ alert qualification'
   test "${GITHUB_ACTIONS:-}" = true

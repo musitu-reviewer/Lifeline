@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-native-rq-alert.yml'
       - 'ci/native_rq_alert.py'
+      - 'ci/native_rq_catchup.py'
       - 'lifeline_hospitality/lifeline_hospitality/due_trigger.py'
   workflow_dispatch:
 permissions:
@@ -15,6 +16,10 @@ concurrency:
 jobs:
   native_erpnext_baseline:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [rq-alert, rq-catchup]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -29,7 +34,7 @@ jobs:
           persist-credentials: false
       - name: Run actual native Redis and RQ alert delivery
         env:
-          LIFELINE_QUALIFICATION_MODE: rq-alert
+          LIFELINE_QUALIFICATION_MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
           workspace="$(realpath "$GITHUB_WORKSPACE")"
@@ -48,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: native-rq-alert-${{ github.run_id }}-${{ github.run_attempt }}
+          name: native-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: native-evidence/
           if-no-files-found: error
           retention-days: 14
