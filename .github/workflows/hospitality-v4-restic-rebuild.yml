@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
           mkdir -p restic-rebuild-evidence
           docker build --platform linux/amd64 -f ci/Dockerfile.restic-rebuild -t lifeline-restic-builder:qualification ci
           docker image inspect --format '{{.Id}}' lifeline-restic-builder:qualification > restic-rebuild-evidence/builder-image-id.txt
