@@ -1,0 +1,161 @@
+name: Hospitality V4 independent custody checkpoint
+on:
+  push:
+    branches: [backup/hospitality-v4-20261217-fe8de425]
+    paths:
+      - '.github/workflows/hospitality-v4-independent-checkpoint.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/backup/hospitality-v4-20261217-fe8de425'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.inventory.outputs.matrix }}
+    steps:
+      - name: Preserve full reachable history and exact checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$PWD/source-checkpoint"
+          out="$PWD/source-checkpoint"
+          checkpoint=fe8de4255a06212fc5b0c086ee8e16fa852800a722828849f30c32534afbab18
+          git clone --mirror https://github.com/musitu-reviewer/Lifeline.git "$work/source.git"
+          git -C "$work/source.git" fsck --full --no-reflogs
+          test "$(git -C "$work/source.git" rev-parse "$checkpoint^{commit}")" = "$checkpoint"
+          git -C "$work/source.git" merge-base --is-ancestor "$checkpoint" "refs/heads/integration/hospitality-v4-github-20261216"
+          git -C "$work/source.git" for-each-ref --format='%(objectname) %(refname)' | sort > "$out/refs.txt"
+          git -C "$work/source.git" bundle create "$out/repository.bundle" --all
+          git -C "$work/source.git" bundle verify "$out/repository.bundle" > "$out/bundle-verification.txt" 2>&1
+          git -C "$work/source.git" archive --format=tar "$checkpoint" | gzip -n > "$out/checkpoint-source.tar.gz"
+          git -C "$work/source.git" ls-tree -r "$checkpoint" > "$out/checkpoint-tree.txt"
+          if grep -q '^160000 ' "$out/checkpoint-tree.txt"; then
+            echo 'Git submodule objects require separate recovery.' >&2; exit 1
+          fi
+          git -C "$work/source.git" rev-parse --show-object-format > "$out/object-format.txt"
+          git -C "$work/source.git" lfs ls-files --all > "$out/lfs-inventory.txt"
+          if test -s "$out/lfs-inventory.txt"; then
+            git -C "$work/source.git" lfs fetch --all origin
+            tar -C "$work/source.git" -cf "$out/lfs-objects.tar" lfs/objects
+          fi
+          # Restore from the bundle with no original GitHub remote involved.
+          git clone --mirror "$out/repository.bundle" "$work/restored.git"
+          git -C "$work/restored.git" fsck --full --no-reflogs
+          git -C "$work/restored.git" for-each-ref --format='%(objectname) %(refname)' | sort > "$work/restored-refs.txt"
+          cmp "$out/refs.txt" "$work/restored-refs.txt"
+          git -C "$work/restored.git" archive --format=tar "$checkpoint" | gzip -n > "$work/restored-source.tar.gz"
+          cmp "$out/checkpoint-source.tar.gz" "$work/restored-source.tar.gz"
+          python3 - "$out" "$checkpoint" <<'PY'
+          import hashlib,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          def sha(x):return hashlib.sha256(x.read_bytes()).hexdigest()
+          report={"classification":"FULL_REACHABLE_GIT_HISTORY_BACKUP_NOT_RELEASE","checkpoint":sys.argv[2],"refs":len((p/"refs.txt").read_text().splitlines()),"source_files":len((p/"checkpoint-tree.txt").read_text().splitlines()),"bundle_sha256":sha(p/"repository.bundle"),"snapshot_sha256":sha(p/"checkpoint-source.tar.gz"),"object_format":(p/"object-format.txt").read_text().strip(),"clean_mirror_restore":"PASS","refs_match":"PASS","checkpoint_archive_match":"PASS","lfs_entries":len((p/"lfs-inventory.txt").read_text().splitlines()),"external_custody":"NOT_YET_VERIFIED","release_authorized":False}
+          (p/"source-report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+      - name: Freeze artifact inventory and prepare bounded incremental transfer groups
+        id: inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp 'repos/musitu-reviewer/Lifeline/actions/artifacts?per_page=100' > source-checkpoint/artifact-pages.json
+          gh api --paginate --slurp 'repos/musitu-reviewer/Lifeline/actions/runs?per_page=100' > source-checkpoint/workflow-run-pages.json
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path("source-checkpoint")
+          pages=json.loads((p/"artifact-pages.json").read_text())
+          rows={}
+          for page in pages:
+              for a in page["artifacts"]:
+                  rows[a["id"]]={k:a.get(k) for k in ("id","name","size_in_bytes","digest","expired","created_at","expires_at","workflow_run")}
+          all_rows=sorted(rows.values(),key=lambda a:a["id"])
+          cutoff="2026-12-16T18:27:08Z"
+          delta=[a for a in all_rows if a["created_at"]>=cutoff and not a["expired"]]
+          groups=[];current=[];size=0;limit=8*1024*1024
+          for a in delta:
+              n=int(a["size_in_bytes"])
+              if current and size+n>limit:
+                  groups.append(current);current=[];size=0
+              current.append(a);size+=n
+          if current:groups.append(current)
+          assert groups and len(groups)<=256
+          matrix={"include":[{"group":f"{i+1:03d}","ids":",".join(str(a["id"]) for a in g)} for i,g in enumerate(groups)]}
+          (p/"artifact-inventory.json").write_text(json.dumps({"repository":"musitu-reviewer/Lifeline","prior_vault_cutoff":cutoff,"retained_count":len(all_rows),"incremental_count":len(delta),"incremental_bytes":sum(a["size_in_bytes"] for a in delta),"groups":len(groups),"artifacts":all_rows},indent=2)+"\n")
+          (p/"transfer-matrix.json").write_text(json.dumps(matrix,indent=2)+"\n")
+          # Save only public operational metadata; no secrets, token values,
+          # environment credentials, or raw unredacted workflow logs.
+          runs={a["id"]:{k:a.get(k) for k in ("id","name","head_sha","head_branch","event","status","conclusion","run_attempt","created_at","updated_at")} for page in json.loads((p/"workflow-run-pages.json").read_text()) for a in page["workflow_runs"]}
+          (p/"workflow-run-inventory.json").write_text(json.dumps(list(runs.values()),indent=2)+"\n")
+          (p/"artifact-pages.json").unlink();(p/"workflow-run-pages.json").unlink()
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("matrix="+json.dumps(matrix,separators=(",",":"))+"\n")
+          print(json.dumps({"retained":len(all_rows),"delta":len(delta),"delta_bytes":sum(a["size_in_bytes"] for a in delta),"groups":len(groups)}))
+          PY
+          (cd source-checkpoint && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: independent-source-checkpoint-fe8de425
+          path: source-checkpoint/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+  evidence:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
+    steps:
+      - name: Preserve original artifact ZIP bytes and verify upstream digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDS: ${{ matrix.ids }}
+          GROUP: ${{ matrix.group }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "evidence-volume/originals"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess,time,zipfile
+          p=pathlib.Path("evidence-volume");results=[]
+          ids=os.environ["IDS"].split(",")
+          assert ids and all(re.fullmatch(r"[0-9]+",s) for s in ids) and len(set(ids))==len(ids)
+          for ident in ids:
+              try:
+                  endpoint="repos/musitu-reviewer/Lifeline/actions/artifacts/"+ident
+                  meta=json.loads(subprocess.check_output(["gh","api",endpoint],timeout=90))
+                  assert str(meta["id"])==ident and not meta["expired"]
+                  expected=meta["digest"];assert re.fullmatch(r"sha256:[a-f0-9]{64}",expected)
+                  f=p/"originals"/(ident+".zip")
+                  with f.open("wb") as out:subprocess.run(["gh","api",endpoint+"/zip"],stdout=out,check=True,timeout=240)
+                  with f.open("rb") as src:digest=hashlib.file_digest(src,"sha256").hexdigest()
+                  assert "sha256:"+digest==expected and f.stat().st_size==meta["size_in_bytes"] and zipfile.is_zipfile(f)
+                  results.append({"id":int(ident),"name":meta["name"],"bytes":f.stat().st_size,"sha256":digest,"status":"VERIFIED"})
+              except Exception as e:
+                  (p/"originals"/(ident+".zip")).unlink(missing_ok=True)
+                  results.append({"id":int(ident),"status":"UNRECOVERED","reason":type(e).__name__})
+          report={"classification":"INCREMENTAL_ARTIFACT_CUSTODY_VOLUME_NOT_RELEASE","group":os.environ["GROUP"],"results":results,"verified":sum(r["status"]=="VERIFIED" for r in results),"expected":len(ids),"release_authorized":False}
+          (p/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps({k:v for k,v in report.items() if k!="results"}))
+          PY
+          (cd evidence-volume && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: independent-evidence-fe8de425-${{ matrix.group }}
+          path: evidence-volume/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Reject incomplete evidence volumes
+        run: |
+          python3 -c 'import json; r=json.load(open("evidence-volume/report.json")); assert r["verified"]==r["expected"]'
