@@ -57,29 +57,12 @@ if [ "$frappe_gid" -eq 0 ]; then
   frappe_gid=$(getent group lifeline_fixture_app | cut -d: -f3)
 fi
 [ "$frappe_gid" -ne 0 ] || { echo 'Refusing root primary group' >&2; exit 1; }
-# The pinned publisher may install Node under its NVM tree, outside
-# the system PATH. Discover the actual executable rather than downloading
-# another runtime or guessing a version. Fail if distinct candidates exist.
-publisher_node_dir=""
-for candidate in /home/frappe/.nvm/versions/node/*/bin /usr/local/bin /usr/bin; do
-  [ -x "$candidate/node" ] || continue
-  if [ -n "$publisher_node_dir" ]; then
-    [ "$(readlink -f "$publisher_node_dir/node")" = "$(readlink -f "$candidate/node")" ] || { echo 'Ambiguous publisher Node installations' >&2; exit 1; }
-  else
-    publisher_node_dir="$candidate"
-  fi
-done
-[ -n "$publisher_node_dir" ] || { echo 'Publisher Node executable absent from approved locations' >&2; exit 1; }
 as_frappe() {
-  setpriv --reuid="$frappe_uid" --regid="$frappe_gid" --clear-groups --no-new-privs env HOME=/home/frappe USER=frappe LOGNAME=frappe PATH="$publisher_node_dir:/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"
+  setpriv --reuid="$frappe_uid" --regid="$frappe_gid" --clear-groups --no-new-privs env HOME=/home/frappe USER=frappe LOGNAME=frappe PATH=/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin "$@"
 }
 [ "$(as_frappe id -u)" = "$frappe_uid" ]
 [ "$(as_frappe id -g)" = "$frappe_gid" ]
 [ "$(as_frappe id -G)" = "$frappe_gid" ]
-# Runtime discovery must succeed as the same restricted account used by Bench.
-as_frappe sh -c 'command -v node && command -v yarn' | tee "$out/publisher-runtime-paths.txt"
-as_frappe node --version | tee "$out/publisher-node-version.txt"
-as_frappe yarn --version | tee "$out/publisher-yarn-version.txt"
 chown -R "$frappe_uid:$frappe_gid" "$bench_dir/apps/lifeline_hospitality"
 as_frappe test -r "$bench_dir/apps/lifeline_hospitality/pyproject.toml" || { echo 'Application account cannot read recovered package' >&2; exit 1; }
 as_frappe id | tee -a "$out/application-identity.txt"

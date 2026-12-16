@@ -11,28 +11,7 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
     const controls=el("div","");
     const table=el("div","");
     const alerts=el("div","");
-    // Synthetic command continuity only, scoped to the current tab, origin and actor.
-    const pending={value:null,blocked:false};
-    const actor=frappe.session?.user;
-    const origin=window.location.origin;
-    const storageKey="lifeline.synthetic.pending.v1:"+origin+":"+actor;
-    const admittedMethods=new Set(["check_in","extend","accounting.create_invoice","accounting.receive_cash","accounting.receive_tenders","checkout","housekeeping","shifts.open_shift","shifts.close_shift","receipts.claim","receipts.report","receipts.quarantine","receipts.marked_copy","acknowledge"]);
-    function decodePending(raw){
-        if(typeof raw!=="string"||raw.length>8192)throw Error("Invalid pending record");
-        const p=JSON.parse(raw);
-        if(!p||p.actor!==actor||p.origin!==origin||!admittedMethods.has(p.method)||!p.args||Array.isArray(p.args)||typeof p.args!=="object"||typeof p.args.request_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.args.request_id))throw Error("Invalid pending record");
-        return p;
-    }
-    function pendingStatus(){
-        if(pending.blocked)status.textContent="Pending request storage unavailable or invalid. Inspect the authoritative site before continuing.";
-        else if(pending.value)status.textContent="Request outcome unknown. Request key: "+pending.value.args.request_id+". Retry the same request or inspect the site.";
-    }
-    try{
-        if(typeof actor!=="string"||!actor||actor==="Guest")throw Error("Authenticated actor required");
-        const raw=window.sessionStorage.getItem(storageKey);
-        if(raw!==null)pending.value=decodePending(raw);
-    }catch(e){pending.blocked=true;}
-    pendingStatus();
+    const pending={value:null};
     let activeShift=null;
     const shiftPanel=el("section",""); const readPanel=el("section",""); const printPanel=el("section","");
     let busy=false;
@@ -43,34 +22,19 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
     const cat=iso=>new Intl.DateTimeFormat("en-ZW",{timeZone:"Africa/Harare",dateStyle:"medium",timeStyle:"short"}).format(new Date(iso));
     const call=async(method,args={},type="GET")=>{
         const r=await frappe.call({method:"lifeline_hospitality."+(method.includes(".")?method:"api."+method),args,type,freeze:false});
-        if(!r||r.exc||r.exception)throw Error("Authority returned an error");
         return r.message;
     };
     async function submit(method,args){
-        if (busy || pending.value || pending.blocked) {pendingStatus();return;}
+        if (busy || pending.value) {status.textContent="Resolve the outstanding request first."; return;}
         if (!window.confirm("Confirm synthetic "+method.replaceAll("_"," ")+"?")) return;
-        try{
-            const raw=JSON.stringify({actor,origin,method,args:{...args,request_id:crypto.randomUUID()}});
-            const p=decodePending(raw);
-            if(window.sessionStorage.getItem(storageKey)!==null)throw Error("Pending request already exists");
-            window.sessionStorage.setItem(storageKey,raw);
-            if(window.sessionStorage.getItem(storageKey)!==raw)throw Error("Pending request not preserved");
-            pending.value=p;
-        }catch(e){pending.blocked=true;pendingStatus();return;}
+        pending.value={method,args:{...args,request_id:crypto.randomUUID()}};
         await retry();
     }
     async function retry(){
-        if (!pending.value || busy || pending.blocked) return;
+        if (!pending.value || busy) return;
         busy=true; const p=pending.value;
         try{
-            const raw=window.sessionStorage.getItem(storageKey);
-            if(JSON.stringify(decodePending(raw))!==JSON.stringify(p))throw Error("Pending record changed");
-            if(frappe.session?.user!==actor)throw Error("Actor changed");
             const result=await call(p.method,p.args,"POST");
-            if(!result||typeof result!=="object"||Array.isArray(result))throw Error("No authoritative result");
-            if(window.sessionStorage.getItem(storageKey)!==raw)throw Error("Pending record changed");
-            window.sessionStorage.removeItem(storageKey);
-            if(window.sessionStorage.getItem(storageKey)!==null)throw Error("Pending record not cleared");
             pending.value=null;
             status.textContent="Request committed; refreshing.";
             if(result?.expected_minor!==undefined){
@@ -121,7 +85,7 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
         }catch(e){readPanel.replaceChildren();el("p","Local model unavailable or disabled.",readPanel);}
     });
     async function printQz(intent){
-        if(busy||pending.value||pending.blocked||!window.confirm("Print one synthetic test copy on the approved Epson queue?"))return;
+        if(busy||pending.value||!window.confirm("Print one synthetic test copy on the approved Epson queue?"))return;
         busy=true;
         let admitted=false, connected=false;
         try{
@@ -222,12 +186,10 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                 }
             }
             drawAlerts(raised);
-            if(pending.value||pending.blocked)pendingStatus();
-            else status.textContent="Connected to synthetic site. Last read: "+cat(data.server_utc);
+            if(!pending.value) status.textContent="Connected to synthetic site. Last read: "+cat(data.server_utc);
         } catch(e){
             activeShift=null;table.replaceChildren();alerts.replaceChildren();shiftPanel.replaceChildren();printPanel.replaceChildren();
-            if(pending.value||pending.blocked)pendingStatus();
-            else status.textContent="Site unavailable or access denied. No local financial fallback.";
+            status.textContent="Site unavailable or access denied. No local financial fallback.";
         }
     }
     let audioContext=null, seenAlerts=new Set(), alertPollBusy=false;

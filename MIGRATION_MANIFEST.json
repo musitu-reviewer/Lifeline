@@ -1,13 +1,12 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-browser-request-continuity-20261216",
-  "source_commit": "e28301a55fdab8f0dd5f5856901fb557643bbaf3",
+  "source_branch": "qualification/hospitality-v4-ubuntu-native-toolchain-20261216",
+  "source_commit": "4794a9c1f7a1df9fdfbf443fca3df1d55d415554",
   "source_files": 93,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
     "acceptance.json",
-    "recovery/live-qualification-3205860070.json",
     "specification/HARDWARE_AND_PRINTING.md",
     "specification/MASTER_BLUEPRINT_V4.0.md",
     "specification/OFFLINE_INTELLIGENCE_SPEC_V4.md",
