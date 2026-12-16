@@ -77,7 +77,13 @@ Description: Restic upstream 0.20.0, independently rebuilt for qualification
  Rebuilt from the pinned upstream release using Go 1.27.5.
  Not an official Ubuntu or upstream Restic binary package.
 CONTROL
+  # The synthetic backup uses umask 077. Package system directory modes
+  # explicitly so installation never changes /usr or /usr/bin permissions.
+  find "$pkg" -type d -exec chmod 755 {} +
+  find "$pkg" -type f -exec chmod 644 {} +
+  chmod 755 "$pkg/usr/bin/restic"
   (cd "$pkg" && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+  chmod 644 "$pkg/DEBIAN/md5sums"
   mkdir /work/restic-transfer
   dpkg-deb --root-owner-group --build "$pkg" /work/restic-transfer/restic_0.20.0+lifeline1_amd64.deb
   dpkg-deb -f /work/restic-transfer/restic_0.20.0+lifeline1_amd64.deb Package Version Architecture > "$out/replacement-package-identity.txt"
