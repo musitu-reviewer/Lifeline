@@ -93,7 +93,7 @@ def fixture(a,role):
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg.get("db_name")==DB and cfg.get("db_user",DB)==DB and cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Exact disposable local database required")
     require(cfg.get("lifeline_accounting_fixture",{}).get("company")=="LIFELINE SYNTHETIC","Synthetic company required")
     state=a.state.resolve()
-    require(state==w/"durable/durability-state.json" and state.parent.is_dir() and not state.is_symlink(),"Exact private state file required")
+    require(state==w/"durable/durability-state.json" and state.parent.is_dir() and not a.state.is_symlink(),"Exact private state file required")
     return root,w,cfgpath,cfg,state
 def export(a):
     root,w,cfgpath,cfg,state=fixture(a,"source")
@@ -108,7 +108,7 @@ def export(a):
     header,cipher=seal(bytes.fromhex(public["public_key"]),public["context"],canonical(payload))
     dest=root/"encrypted-transfer";dest.mkdir(mode=0o700)
     write_exclusive(dest/"archive.bin",cipher)
-    report={"classification":"SYNTHETIC_ENCRYPTED_CROSS_RUNNER_TRANSFER","header":header,"ciphertext_sha256":sha(cipher),"ciphertext_bytes":len(cipher),"private_key_uploaded":False,"plaintext_sql_uploaded":False,"release_authorized":False}
+    report={"classification":"SYNTHETIC_ENCRYPTED_CROSS_RUNNER_TRANSFER","header":header,"ciphertext_sha256":sha(cipher),"ciphertext_bytes":len(cipher),"source_runner":runner(),"recipient_runner":public["recipient_runner"],"private_key_uploaded":False,"plaintext_sql_uploaded":False,"release_authorized":False}
     write_exclusive(dest/"envelope.json",canonical(report))
     print(json.dumps({k:v for k,v in report.items() if k!="header"}))
 def restore(a):
@@ -122,7 +122,7 @@ def restore(a):
     ciphertext=archive.read_bytes();require(sha(ciphertext)==manifest["ciphertext_sha256"],"Ciphertext hash mismatch")
     # Authentication and context verification precede any destination mutation.
     payload=json.loads(unseal(private.read_bytes(),public["context"],manifest["header"],ciphertext))
-    require(set(payload)=={"db_name","source_runner","recipient_runner","fixture_config","state","sql_b64"} and payload["db_name"]==DB and payload["recipient_runner"]==runner() and re.fullmatch(r"[0-9a-f]{64}",payload["source_runner"]) and payload["source_runner"]!=runner(),"Invalid cross-runner payload identity")
+    require(set(payload)=={"db_name","source_runner","recipient_runner","fixture_config","state","sql_b64"} and payload["db_name"]==DB and payload["recipient_runner"]==runner() and re.fullmatch(r"[0-9a-f]{64}",payload["source_runner"]) and payload["source_runner"]!=runner() and payload["source_runner"]==manifest.get("source_runner") and payload["recipient_runner"]==manifest.get("recipient_runner"),"Invalid cross-runner payload identity")
     fixture_cfg=payload["fixture_config"]
     require(set(fixture_cfg)==FIXTURE_KEYS and type(fixture_cfg["lifeline_synthetic_demo"]) is int and fixture_cfg["lifeline_synthetic_demo"]==1 and fixture_cfg["lifeline_accounting_fixture"]["company"]=="LIFELINE SYNTHETIC","Invalid authenticated fixture config")
     sql=base64.b64decode(payload["sql_b64"],validate=True)
@@ -148,7 +148,7 @@ def restore(a):
         finally:
             new.unlink(missing_ok=True)
     write_exclusive(state,canonical(payload["state"]),state.parent.stat())
-    print(json.dumps({"classification":"SYNTHETIC_CROSS_RUNNER_RESTORED_DATABASE","ciphertext_sha256":sha(ciphertext),"distinct_runner_fingerprints":True,"fresh_schema":True,"recipient_private_key_transferred":False,"physical_separate_host":"NOT_ESTABLISHED","release_authorized":False}))
+    print(json.dumps({"classification":"SYNTHETIC_CROSS_RUNNER_RESTORED_DATABASE","ciphertext_sha256":sha(ciphertext),"distinct_runner_fingerprints":True,"source_runner":payload["source_runner"],"recipient_runner":payload["recipient_runner"],"fresh_schema":True,"recipient_private_key_transferred":False,"physical_separate_host":"NOT_ESTABLISHED","release_authorized":False}))
 def cleanup():
     admitted("recipient")
     p=keyfile();p.unlink(missing_ok=True)

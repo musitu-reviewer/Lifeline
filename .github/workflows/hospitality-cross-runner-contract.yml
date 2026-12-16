@@ -6,6 +6,9 @@ on:
       - 'ci/cross_runner_crypto.py'
       - 'ci/test_cross_runner_crypto.py'
       - '.github/workflows/hospitality-cross-runner-contract.yml'
+      - 'ci/cross_runner_recovery.py'
+      - 'ci/verify_cross_runner_recovery.py'
+      - 'ci/native-erpnext-smoke.sh'
 permissions:
   contents: read
 jobs:
@@ -25,3 +28,12 @@ jobs:
           set -eu
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
           /home/frappe/frappe-bench/env/bin/python ci/test_cross_runner_crypto.py
+      - name: Parse integrated recovery qualification sources
+        run: |
+          set -eu
+          bash -n ci/native-erpnext-smoke.sh
+          python3 - <<'PY'
+          import ast,pathlib
+          for p in ('ci/cross_runner_crypto.py','ci/cross_runner_recovery.py','ci/verify_cross_runner_recovery.py'):
+              ast.parse(pathlib.Path(p).read_text(),filename=p)
+          PY
