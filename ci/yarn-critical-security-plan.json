@@ -1,0 +1,19 @@
+{
+  "classification": "COMBINED_SCAN_DEPENDENCY_UPDATE_TRIAL",
+  "source_run": 49799494476,
+  "source_artifact": 17002018615,
+  "scope": "Isolated critical-package repair, all other findings remain open; no suppressions",
+  "approved_registry": "https://registry.npmjs.org",
+  "targets": {
+    "cross-spawn": {
+      "7.0.6": "7.1.1"
+    },
+    "shell-quote": {
+      "1.8.1": "1.9.0"
+    },
+    "loader-utils": {
+      "0.2.17": "1.4.1"
+    }
+  },
+  "release_authorized": false
+}
