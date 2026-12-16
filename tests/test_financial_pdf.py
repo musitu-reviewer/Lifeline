@@ -19,3 +19,12 @@ class FinancialPdf(unittest.TestCase):
     def test_blank_pdf_or_unapproved_oracle_rejected(self):
         with self.assertRaises(ValueError):pdf.compare(doc(['']),doc(['']),['15.00'])
         with self.assertRaises(ValueError):pdf.compare(doc(['15.00']),doc(['15.00']),[])
+    def test_both_renderers_wrong_cannot_satisfy_oracle_by_substring(self):
+        for actual,required in [('USD 115.00','15.00'),('USD -15.00','15.00'),('USD (15.00)','15.00'),('USD 15.001','15.00'),('USD 1,015.00','15.00'),('Invoice ACC-SINV-00010','ACC-SINV-0001'),('Invoice ACC-SINV-0001-extra','ACC-SINV-0001')]:
+            with self.subTest(actual=actual,required=required):
+                result=pdf.compare(doc([actual]),doc([actual]),[required])
+                self.assertEqual(set(result['failures']),{'reference_required_term_1','candidate_required_term_1'})
+                self.assertFalse(result['pass'])
+    def test_whitespace_normalized_whole_terms_still_pass(self):
+        value=doc(['Invoice ACC-SINV-0001\nUSD 15.00'])
+        self.assertTrue(pdf.compare(value,value,['ACC-SINV-0001','USD   15.00','15.00'])['pass'])

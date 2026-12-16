@@ -50,9 +50,14 @@ def compare(reference,candidate,required):
     for i,(left,right) in enumerate(zip(reference['sizes'],candidate['sizes']),1):
         if any(abs(a-b)>PAGE_TOLERANCE_PT for a,b in zip(left,right)): failures.append(f'page_{i}_size')
     for label,doc in (('reference',reference),('candidate',candidate)):
-        text='\n'.join(text_norm(x) for x in doc['pages'])
+        # Require whole whitespace-delimited phrases on one actual page.
+        # Equal but wrong amounts (115.00, -15.00) and longer invoice IDs
+        # must not satisfy the independent oracle by substring alone.
+        pages=[text_norm(x) for x in doc['pages']]
         for i,term in enumerate(required,1):
-            if text_norm(term) not in text: failures.append(f'{label}_required_term_{i}')
+            pattern=r'(?<!\S)'+re.escape(text_norm(term))+r'(?!\S)'
+            if not any(re.search(pattern,page) for page in pages):
+                failures.append(f'{label}_required_term_{i}')
     return {'classification':'FINANCIAL_PDF_TEXT_PAGINATION_SCOPE','reference_sha256':reference.get('sha256'),'candidate_sha256':candidate.get('sha256'),
             'reference_pages':len(reference['pages']),'candidate_pages':len(candidate['pages']),'failures':failures,'pass':not failures,
             'visual_layout':'NOT_RUN','renderer_security':'NOT_RUN','release_authorized':False}

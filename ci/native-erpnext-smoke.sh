@@ -142,7 +142,15 @@ if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = rq-alert ]; then
   printf '%s\n' '{"classification":"NATIVE_RQ_ALERT_FIXTURE_ONLY","ui_delivery":"NOT_RUN","audio":"NOT_RUN","release_authorized":false}' > "$out/scope.json"
   exit 0
 fi
-test "${LIFELINE_QUALIFICATION_MODE:-financial}" = financial
+case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
+  financial) ;;
+  pdf-reference)
+    test "${GITHUB_ACTIONS:-}" = true
+    test "${GITHUB_REPOSITORY_ID:-}" = 1498891738
+    test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 native financial PDF reference'
+    ;;
+  *) exit 1 ;;
+esac
 counts() { as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase counts; }
 counts | tee "$out/before-counts.json"
 run_rollback_case() {
@@ -200,6 +208,30 @@ for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/db/mysql.soc
 mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent
 printf '{"previous_pid":%s,"restarted_pid":%s,"shutdown":"CLEAN","database_ready":true}\n' "$old_db_pid" "$db_pid" > "$out/database-restart.json"
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/durability-replay.json"
+# Dedicated native reference generation. Preserve the exact synthetic ledger
+# oracle and explicitly distinguish this stage from replacement-renderer parity.
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = pdf-reference ]; then
+  apt-get -y --no-remove --no-install-recommends install poppler-utils chromium-headless-shell
+  chromium_path=/usr/bin/chromium-headless-shell
+  test -x "$chromium_path"
+  as_frappe "$chromium_path" --version | tee "$out/chromium-version.txt"
+  as_frappe bench set-config -g chromium_path "$chromium_path"
+  python3 "$repo/ci/link_publisher_assets.py" --bench "$bench_dir" --work "$tmp" --financial-pdf-reference | tee "$out/publisher-assets.json"
+  cp "$repo/ci/native_pdf_parity.py" "$repo/ci/verify_financial_pdf.py" "$tmp/"
+  chmod 644 "$tmp/native_pdf_parity.py" "$tmp/verify_financial_pdf.py"
+  mkdir "$tmp/pdf"; chown "$frappe_uid:$frappe_gid" "$tmp/pdf"; chmod 700 "$tmp/pdf"
+  # The financial fixture contains no live records. Never export HTML, site
+  # configuration, private fixture state, database files or credentials.
+  as_frappe env/bin/python "$tmp/native_pdf_parity.py" extract --bench "$bench_dir" --work "$tmp/pdf" --state "$tmp/durable/durability-state.json"
+  mkdir "$out/native-pdf"
+  for label in invoice payment receipt; do
+    install -m 600 "$tmp/pdf/$label-reference.pdf" "$out/native-pdf/$label-reference.pdf"
+  done
+  install -m 600 "$tmp/pdf/manifest.json" "$out/native-pdf/manifest.json"
+  as_frappe env/bin/python "$tmp/native_pdf_parity.py" verify_reference --bench "$bench_dir" --work "$tmp/pdf" --state "$tmp/durable/durability-state.json" | tee "$out/native-pdf/reference-oracle.json"
+  printf '%s\n' '{"classification":"NATIVE_PDF_REFERENCE_ONLY","candidate_renderer":"NOT_RUN","visual_inspection":"NOT_RUN","release_authorized":false}' > "$out/scope.json"
+  exit 0
+fi
 # Independently restore the encrypted synthetic logical backup into a fresh
 # data directory and a newly started cache. Keep the original DB offline.
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
