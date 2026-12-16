@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           mkdir evidence
           work=$(mktemp -d)
-          trap 'cp -a "$work/evidence/." evidence/ 2>/dev/null || true; rm -rf "$work"' EXIT
+          trap 'rc=$?; cp -a "$work/evidence/." evidence/; chmod -R u+w "$work"; rm -rf "$work"; exit "$rc"' EXIT
           mkdir "$work/evidence"
           (cd exact-owner && sha256sum -c SHA256SUMS)
           cp exact-owner/report.json "$work/evidence/exact-owner.json"
@@ -68,40 +68,45 @@ jobs:
           go version | grep -Fx 'go version go1.27.5 linux/amd64'
           (
             cd "$work"
-            module=$(python3 -c 'import json; d=json.load(open("evidence/input.json")); print(d["module"]+"@"+d["candidate_version"])')
-            go mod download -json "$module" > evidence/module.json
-            python3 -c 'import json,shutil; m=json.load(open("evidence/module.json")); d=json.load(open("evidence/input.json")); assert m["Path"]==d["module"] and m["Version"]==d["candidate_version"] and m["Sum"].startswith("h1:") and m["GoModSum"].startswith("h1:"); origin=m.get("Origin",{}); assert not origin.get("Hash") or origin["Hash"]==d["candidate_revision"]; shutil.copytree(m["Dir"],"source")'
             git init -q source-revision
             git -C source-revision fetch --depth=1 https://github.com/canonical/pebble.git refs/tags/v1.33.4
             test "$(git -C source-revision rev-parse FETCH_HEAD)" = bad280dd3d3142a913ab8ce009a31992f4bfcd1c
-            git -C source-revision show FETCH_HEAD:go.mod | cmp - source/go.mod
-            git -C source-revision show FETCH_HEAD:go.sum | cmp - source/go.sum
-            cd source
+            git -C source-revision checkout --detach FETCH_HEAD
+            git -C source-revision rev-parse HEAD > evidence/upstream-revision.txt
+            git -C source-revision status --porcelain > evidence/upstream-status.txt
+            test ! -s evidence/upstream-status.txt
+            git -C source-revision ls-tree -r HEAD > evidence/upstream-tree.txt
+            cp source-revision/go.mod source-revision/go.sum evidence/
+            grep -F 'golang.org/x/net v0.62.0' evidence/go.mod
+            cd source-revision
             go mod download
             go mod verify | tee "$work/evidence/module-verification.txt"
             sha256sum go.mod go.sum > "$work/evidence/lock.sha256"
             go list -mod=readonly -f '{{.Name}} {{.ImportPath}}' ./cmd/pebble | grep -Fx 'main github.com/canonical/pebble/cmd/pebble'
             go list -mod=readonly -deps ./cmd/pebble >/dev/null
+            test -z "$(git status --porcelain)"
           )
-          # Standard isolated Linux network namespace, with the actual build
-          # process running as the existing nonroot runner UID and no groups/capabilities.
-          # If the runner cannot provide isolation, fail rather than weakening the gate.
+          # Build the immutable, clean Git revision rather than the conflicting
+          # cached tag archive. Preserve genuine Go VCS metadata; do not stamp
+          # a fabricated module version. A later scan must verify coverage.
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$HOME" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=off GOMODCACHE="$GOMODCACHE" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off WORK="$work" /bin/bash -ec '
             set -o pipefail
-            cd "$WORK/source"; sha256sum -c "$WORK/evidence/lock.sha256"; go mod verify
-            # Version-suffixed install preserves the actual module identity in the executable.
-            cd "$WORK"
-            target=github.com/canonical/pebble/cmd/pebble@v1.33.4
-            GOCACHE="$WORK/cache-a" GOBIN="$WORK/evidence" go install -trimpath "$target"
-            GOCACHE="$WORK/cache-b" GOBIN="$WORK/repeat" go install -trimpath "$target"
+            cd "$WORK/source-revision"
+            sha256sum -c "$WORK/evidence/lock.sha256"
+            go mod verify
+            GOCACHE="$WORK/cache-a" go build -trimpath -buildvcs=true -mod=readonly -o "$WORK/evidence/pebble" ./cmd/pebble
+            GOCACHE="$WORK/cache-b" go build -trimpath -buildvcs=true -mod=readonly -o "$WORK/repeat/pebble" ./cmd/pebble
             cmp "$WORK/evidence/pebble" "$WORK/repeat/pebble"
             go version -m "$WORK/evidence/pebble" | tee "$WORK/evidence/candidate-go-build-info.txt"
             grep -E "go1[.]27[.]5$" "$WORK/evidence/candidate-go-build-info.txt"
-            grep -E "mod[[:space:]]+github[.]com/canonical/pebble[[:space:]]+v1[.]33[.]4[[:space:]]+h1:" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -F "vcs.revision=bad280dd3d3142a913ab8ce009a31992f4bfcd1c" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -F "vcs.modified=false" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -E "dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]+h1:" "$WORK/evidence/candidate-go-build-info.txt"
             "$WORK/evidence/pebble" --help > "$WORK/evidence/help.txt"
-            cd "$WORK/source"; sha256sum -c "$WORK/evidence/lock.sha256"
+            sha256sum -c "$WORK/evidence/lock.sha256"
+            test -z "$(git status --porcelain)"
             cd "$WORK/evidence"; sha256sum pebble > binary.sha256
-            printf "%s\n" "{\"classification\":\"SCOPED_SUPPORTED_UPSTREAM_PEBBLE_RELEASE\",\"patched_go\":\"1.27.5\",\"offline_build\":\"PASS\",\"repeat_build\":\"PASS\",\"module_family_preserved\":true,\"full_runtime_scan\":\"NOT_RUN\",\"release_authorized\":false}" > report.json
+            printf "%s\n" "{\"classification\":\"SCOPED_UPSTREAM_PEBBLE_GIT_REVISION_REBUILD\",\"upstream_tag\":\"v1.33.4\",\"revision\":\"bad280dd3d3142a913ab8ce009a31992f4bfcd1c\",\"patched_go\":\"1.27.5\",\"offline_build\":\"PASS\",\"repeat_build\":\"PASS\",\"vcs_metadata_verified\":true,\"full_runtime_scan\":\"NOT_RUN\",\"release_authorized\":false}" > report.json
           '
           (cd "$work/evidence" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
