@@ -7,7 +7,15 @@ COPY bench/ /work/bench/
 COPY bench-venv/ /work/bench-venv/
 RUN set -eu; test ! -e /work/bench/env; ln -s /work/qualified-venv /work/bench/env; \
     test ! -e /work/bench/sites/lifeline-v4.test; \
-    test -x /work/bench-venv/bin/bench
+    test -x /work/bench-venv/bin/bench; \
+    install -d -o lifeline -g lifeline -m 0750 /work/bench/config /work/bench/config/pids /work/bench/logs
 USER lifeline
 WORKDIR /work/bench
 ENV HOME=/home/lifeline
+# Bench 5.31.1 recognizes a bench only when all five required paths exist.
+# Exercise the actual installed Bench implementation as the runtime user.
+RUN /work/bench-venv/bin/python -c 'from bench.utils import is_bench_directory; assert is_bench_directory(), "Reconstructed tree is not a native Bench directory"' && \
+    test -w config/pids && test -w logs && \
+    /work/bench-venv/bin/bench --help > /tmp/bench-help.txt && \
+    grep -F 'set-config' /tmp/bench-help.txt && grep -F 'new-site' /tmp/bench-help.txt && \
+    rm /tmp/bench-help.txt
