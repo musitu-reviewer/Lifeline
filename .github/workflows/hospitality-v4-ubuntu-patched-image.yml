@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-ubuntu-patched-image.yml'
       - 'ci/Dockerfile.ubuntu-patched-runtime'
+      - 'ci/recover_publisher_inputs.py'
+      - 'ci/ubuntu_python_integration.py'
       - 'ci/verify_restic_xnet_transfer.py'
       - 'ci/install_esbuild_replacement.py'
       - 'ci/verify_integrated_esbuild.py'
