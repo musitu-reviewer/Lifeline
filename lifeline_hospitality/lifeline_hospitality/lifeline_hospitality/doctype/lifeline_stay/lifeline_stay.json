@@ -15,7 +15,8 @@
     "guest_customer",
     "sales_invoice",
     "billed_minor",
-    "tariff_ref"
+    "tariff_ref",
+    "tariff_quote_json"
   ],
   "fields": [
     {
@@ -89,6 +90,12 @@
       "label": "Native Item Price",
       "fieldtype": "Link",
       "options": "Item Price",
+      "read_only": 1
+    },
+    {
+      "fieldname": "tariff_quote_json",
+      "label": "Approved duration tariff snapshot",
+      "fieldtype": "Long Text",
       "read_only": 1
     }
   ],

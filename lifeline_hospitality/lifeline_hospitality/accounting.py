@@ -147,7 +147,16 @@ def create_invoice(room,stay_id,revision,request_id):
         policy.require_current_stay({**api._stay(stay),"stay_id":stay.name},expected,rev)
         _require_stay_customer(stay,cfg)
         if stay.sales_invoice: _fail("Native invoice already linked")
-        quote=_approved_rate(cfg)
+        if stay.tariff_quote_json:
+            import json
+            quote=json.loads(stay.tariff_quote_json)
+            # Stored snapshot was validated at check-in. Do not silently
+            # reprice an existing stay when the operator changes configuration.
+            if quote.get("currency")!="USD" or policy._time(quote.get("due_at"))!=policy._time(api._api_time(stay.due_at)):
+                _fail("Stored tariff snapshot requires reconciliation")
+            quote={**quote,"item_price":None}
+        else:
+            quote=_approved_rate(cfg)
         rate=policy.amount(quote["amount_minor"],"USD")
         inv=frappe.get_doc(dict(doctype="Sales Invoice",company=cfg["company"],
             customer=cfg["customer"],currency="USD",conversion_rate=1,

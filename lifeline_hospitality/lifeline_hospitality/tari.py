@@ -22,3 +22,14 @@ def interpret(text):
     tool=select(text)
     if tool is None: return {"status":"ABSTAIN","mutation":False}
     return read(json.dumps({"tool":tool,"args":{}}))
+
+
+@frappe.whitelist(methods=["POST"])
+def offline_text(text):
+    """Limited deterministic fallback; no cloud or model dependency."""
+    api._authorize()
+    from .offline_intent import select_read
+    import json
+    tool=select_read(text)
+    if tool is None: return {"status":"ABSTAIN","mutation":False,"mode":"OFFLINE_TEXT_ONLY"}
+    return {**read(json.dumps({"tool":tool,"args":{}})),"mode":"OFFLINE_TEXT_ONLY"}

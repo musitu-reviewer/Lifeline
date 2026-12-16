@@ -87,23 +87,43 @@ def _response(stay):
     r=_stay(stay)
     r["stay_id"]=stay.name
     r["guest_customer"]=stay.guest_customer
+    if stay.tariff_quote_json: r["tariff_quote"]=json.loads(stay.tariff_quote_json)
     if stay.checked_out_at: r["checked_out_at"]=_api_time(stay.checked_out_at)
     return r
 
+@frappe.whitelist(methods=["GET"])
+def quote_stay(mode,hours=None):
+    _authorize()
+    from .tariff import duration_quote
+    return duration_quote(frappe.conf.get("lifeline_duration_tariffs"),mode,hours,_now())
+
 @frappe.whitelist(methods=["POST"])
-def check_in(room, due_at, request_id, customer=None):
+def check_in(room, due_at, request_id, customer=None, tariff_quote=None):
     actor=_authorize(); code=_key(room); due=policy.stamp(due_at)
     guest=_fixture_guest(customer)
     payload={"room":code,"due_at":due}
     # Preserve legacy implicit synthetic request fingerprints; explicit selection is bound to the key.
     if customer is not None: payload["customer"]=guest
+    if tariff_quote is not None:
+        if isinstance(tariff_quote,str):
+            if len(tariff_quote)>2048: frappe.throw("Quote too large")
+            tariff_quote=json.loads(tariff_quote)
+        if not isinstance(tariff_quote,dict): frappe.throw("Explicit quote required")
+        payload["tariff_quote"]=tariff_quote
     def action():
+        from .tariff import validate_duration_quote
+        config=frappe.conf.get("lifeline_duration_tariffs")
+        quote=None
+        if config is not None or tariff_quote is not None:
+            quote=validate_duration_quote(config,tariff_quote,_now())
+            if due!=quote["due_at"]: frappe.throw("Deadline differs from approved quote")
         r=_locked_room(code)
         if r.readiness!="READY" or r.active_stay: frappe.throw("Room not ready")
         s=policy.check_in(code,due,_now())
         stay=frappe.get_doc(dict(doctype="Lifeline Stay",room=code,
               state=s["state"],revision=s["revision"],started_at=_db_time(s["started_at"]),
-              due_at=_db_time(s["due_at"]),actor=actor,guest_customer=guest)).insert(ignore_permissions=True)
+              due_at=_db_time(s["due_at"]),actor=actor,guest_customer=guest,
+              tariff_quote_json=json.dumps(quote,sort_keys=True) if quote else None)).insert(ignore_permissions=True)
         r.active_stay=stay.name; r.readiness="OCCUPIED"
         r.save(ignore_permissions=True)
         return _response(stay)
@@ -115,6 +135,7 @@ def extend(room, stay_id, revision, due_at, request_id):
     def action():
         r=_locked_room(code); stay=_locked_active(r)
         policy.require_unbilled_extension(stay.sales_invoice)
+        if stay.tariff_quote_json: frappe.throw("Priced stay extension requires a new approved quote; not admitted")
         s=policy.extend(policy.require_current_stay({**_stay(stay),"stay_id":stay.name},expected,rev),rev,due,_now())
         stay.revision=s["revision"]; stay.due_at=_db_time(s["due_at"]); stay.save(ignore_permissions=True)
         return _response(stay)
