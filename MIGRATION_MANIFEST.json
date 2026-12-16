@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-ubuntu-native-toolchain-20261216",
-  "source_commit": "4794a9c1f7a1df9fdfbf443fca3df1d55d415554",
-  "source_files": 93,
+  "source_branch": "qualification/hospitality-v4-native-financial-contracts-20261216",
+  "source_commit": "86fa074d21c52af01a75c0b7fd7058c307f69b14",
+  "source_files": 92,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",

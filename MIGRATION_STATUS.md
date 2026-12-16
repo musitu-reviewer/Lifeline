@@ -1,5 +1,5 @@
 # GitLab branch-head preservation snapshot
 
-Source: `qualification/hospitality-v4-ubuntu-native-toolchain-20261216` at `4794a9c1f7a1df9fdfbf443fca3df1d55d415554`.
+Source: `qualification/hospitality-v4-native-financial-contracts-20261216` at `86fa074d21c52af01a75c0b7fd7058c307f69b14`.
 
 Public snapshot, not original Git history or fresh qualification. No CI or release authorization.

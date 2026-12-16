@@ -1,28 +1,22 @@
-# Scoped native toolchain qualification only. No release, deployment or customer data.
+# Inspect exact publisher native API/schema contracts. No site, credentials or deployment.
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
-stages: [qualification]
-default:
-  image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-  timeout: 20m
+stages: [contract_recovery]
+native_publisher_contracts:
+  stage: contract_recovery
+  image:
+    name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+    entrypoint: [""]
+    docker:
+      platform: linux/amd64
+      user: root
+  timeout: 15m
   interruptible: true
-  before_script:
-    - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
-ubuntu_native_system_functions:
-  stage: qualification
   script:
-    - bash ci/ubuntu-native-system-functions.sh
+    - /home/frappe/frappe-bench/env/bin/python ci/recover_native_contracts.py
   artifacts:
     when: always
-    paths: [native-system-evidence/]
-    expire_in: 30 days
-ubuntu_python_codec_node_backup:
-  stage: qualification
-  script:
-    - bash ci/ubuntu-toolchain-probe.sh
-  artifacts:
-    when: always
-    paths: [toolchain-evidence/]
+    paths: [native-contract-evidence/]
     expire_in: 30 days
