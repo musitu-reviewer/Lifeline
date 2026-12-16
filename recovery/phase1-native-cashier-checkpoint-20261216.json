@@ -1,0 +1,29 @@
+{
+  "classification": "SCOPED_NATIVE_BASELINE_NOT_RELEASE",
+  "financial": {
+    "commit": "6148afb7218409a7fe48d61c12ee9c1897e91c57cc64bf78b1e1023ebb71513a",
+    "run": 49781043925,
+    "job": 153364081511,
+    "artifact": 16992485240,
+    "digest": "sha256:04852014e3eb22ba3092cb3e91bd6411b0642a964dd226c1696ab521a399439f",
+    "workers": 100,
+    "first_acknowledged": 100,
+    "first_errors": [],
+    "parallel_replays": 100,
+    "duplicate_records": 0,
+    "one_payment": true,
+    "lost_response_reconciliation": "PASS",
+    "final_runtime_requalification": "REQUIRED"
+  },
+  "browser": {
+    "commit": "0ff00c22dacb898e5bb8177880a35027e2c9b3b0cee8634414d35b79371aa560",
+    "run": 49779426672,
+    "job": 153358485800,
+    "artifact": 16988962326,
+    "digest": "sha256:143aef330f508b51f0e119ab940be2b0226607316b4f34a63f59e181f9fd4aa9",
+    "actual_sandboxed_chromium": "PASS",
+    "financial_ui": "NOT_RUN_IN_BASELINE",
+    "extended_cashier_test_commit": "7dc7f7c9473ee3df7ac0ef1e73a42a9a9b1ed0a9979660cbb83d2513afa3a4c1"
+  },
+  "release_authorized": false
+}

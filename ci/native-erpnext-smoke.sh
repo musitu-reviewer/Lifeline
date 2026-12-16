@@ -135,7 +135,7 @@ if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = rq-alert ]; then
   as_frappe bench worker --queue short > "$tmp/rq-worker.log" 2>&1 & rq_worker_pid=$!
   sleep 2
   kill -0 "$rq_worker_pid"
-  as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.due_trigger.run --kwargs '{"seconds":35}' > "$tmp/rq-trigger.log" 2>&1 & due_trigger_pid=$!
+  as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.due_trigger.run --kwargs '{"seconds":150}' > "$tmp/rq-trigger.log" 2>&1 & due_trigger_pid=$!
   as_frappe env/bin/python "$tmp/native_rq_alert.py" --sites-path "$bench_dir/sites" | tee "$out/rq-alert-delivery.json"
   wait "$due_trigger_pid"; due_trigger_pid=
   kill -0 "$rq_worker_pid"
