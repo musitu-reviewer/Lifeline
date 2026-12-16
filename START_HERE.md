@@ -1,0 +1,2 @@
+# LIFELINE Hospitality V4 Build 03
+Development-only cumulative continuation of Build 02; no commercial release or permission to activate real money. Verify SHA256SUMS and outer checksum before extracting. Read BUILD_03_DELTA.md and TARGET_QUALIFICATION.md, then the authoritative baseline V4 ZIP. The V4 acceptance specification has not been relaxed. Use mature infrastructure, not internal replacements.
