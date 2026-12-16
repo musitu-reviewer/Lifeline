@@ -2,6 +2,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import json
+import tempfile
+from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location("verify_p0_scan",Path(__file__).resolve().parents[1]/"ci"/"verify_p0_scan.py")
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -35,3 +38,23 @@ class Coverage(unittest.TestCase):
         t["Results"][0]["Vulnerabilities"]=[]
         g["ignoredMatches"]=[{"reason":"synthetic test only"}]
         self.assertFalse(m.evaluate(i,t,s,g)["scope_pass"])
+
+    def test_missing_mount_keeps_scope_failed_even_with_clean_scans(self):
+        i,t,s,g=self.baseline()
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d)
+            (out/"dpkg-inventory.tsv").write_text(i)
+            for name,data in (("trivy-p0.json",t),("syft-p0.json",s),("grype-p0.json",g)):
+                (out/name).write_text(json.dumps(data))
+            (out/"native-system").mkdir()
+            functions={name:"PASS" for name in ("filesystem_metadata_uuid","filesystem_consistency","pam_correct_password","pam_wrong_password_rejected","account_transition")}
+            functions.update(mount_namespace="NOT_RUN_RUNNER_NAMESPACE_UNAVAILABLE",lastlog2_equivalence="PASS_PAM_SESSION_AND_LIBRARY_READ_WRITE")
+            (out/"native-system"/"report.json").write_text(json.dumps(functions))
+            with patch.object(m.sys,"argv",["verify_p0_scan.py",d]):
+                with self.assertRaises(SystemExit) as error:
+                    m.main()
+            self.assertEqual(error.exception.code,1)
+            report=json.loads((out/"p0-dual-scan-summary.json").read_text())
+            self.assertFalse(report["scope_pass"])
+            self.assertFalse(report["native_functions_pass"])
+            self.assertFalse(report["release_authorized"])

@@ -72,7 +72,8 @@ if unshare --user --map-root-user --mount --propagation private true > "$out/mou
   mount_state=PASS
 fi
 echo "Mount namespace result: $mount_state"
-[ "$mount_state" = PASS ] || { echo 'Actual isolated mount not available' >&2; exit 1; }
+# Preserve the remaining independent native checks even when the runner cannot mount.
+# The missing mount is still a failing gate, reported after the evidence is written.
 lastlog2 -d "$work/pam-lastlog2.db" -u lifeline_ci_auth > "$out/lastlog2-pam-readback.txt"
 grep -q 'lifeline_ci_auth' "$out/lastlog2-pam-readback.txt"
 ldd "$(command -v lastlog2)" > "$out/lastlog2-cli-linkage.txt"
@@ -137,3 +138,8 @@ out=pathlib.Path(sys.argv[1])
 r={"classification":"SCOPED_NATIVE_OS_FUNCTIONS","filesystem_metadata_uuid":"PASS","filesystem_consistency":"PASS","pam_correct_password":"PASS","pam_wrong_password_rejected":"PASS","account_transition":"PASS","mount_namespace":sys.argv[2],"lastlog2_equivalence":sys.argv[3],"independent_scanners":"NOT_RUN","release_authorized":False}
 (out/'report.json').write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r,indent=2))
 PY
+
+if [ "$mount_state" != PASS ]; then
+  echo "Actual isolated mount not available; native gate remains failed" >&2
+  exit 3
+fi

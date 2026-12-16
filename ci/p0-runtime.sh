@@ -9,7 +9,21 @@ apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenti
 apt-get -y --no-remove upgrade
 apt-get -y --no-remove --no-install-recommends install python3.14 libxml2-16 libxml2-utils util-linux mount login libuuid1 libblkid1 libmount1 libsmartcols1 bsdutils e2fsprogs pamtester lastlog2 liblastlog2-2 libpam-lastlog2
 apt-get check
-bash ci/p0-native-functions.sh
+native_rc=0
+bash ci/p0-native-functions.sh || native_rc=$?
+case "$native_rc" in
+  0) ;;
+  3) python3.14 - <<'PY'
+import json,pathlib
+r=json.loads(pathlib.Path("foundation-evidence/native-system/report.json").read_text())
+assert r["mount_namespace"]=="NOT_RUN_RUNNER_NAMESPACE_UNAVAILABLE"
+assert r["lastlog2_equivalence"]=="PASS_PAM_SESSION_AND_LIBRARY_READ_WRITE"
+assert r["release_authorized"] is False
+print("Mount gate remains failed; collect independent package evidence only.")
+PY
+  ;;
+  *) exit "$native_rc" ;;
+esac
 dpkg --audit > foundation-evidence/dpkg-audit.txt
 test ! -s foundation-evidence/dpkg-audit.txt
 dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${db:Status-Status}\n' > foundation-evidence/dpkg-inventory.tsv
