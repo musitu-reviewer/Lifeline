@@ -6,6 +6,9 @@ on:
       - '.github/workflows/hospitality-v4-ubuntu-python-integration.yml'
       - 'ci/ubuntu_python_integration.py'
       - 'ci/Dockerfile.ubuntu-python-builder'
+      - 'ci/Dockerfile.ubuntu-runtime-candidate'
+      - 'ci/ubuntu-runtime-image-scan.sh'
+      - 'ci/verify_ubuntu_runtime_image.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +19,7 @@ jobs:
   exact_python_install:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -51,7 +54,23 @@ jobs:
           rc=0
           docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_python_integration.py integrate || rc=$?
           if [ -d "$work/integration-evidence" ]; then cp -a "$work/integration-evidence/." "$out/"; fi
-          exit "$rc"
+          if [ "$rc" != 0 ]; then exit "$rc"; fi
+          # Build LIFELINE itself offline, then construct a separate runtime-only
+          # image from the exact verified venv. No build tools or source caches copied.
+          cp -a lifeline_hospitality "$work/lifeline-app"
+          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification -c '
+          import pathlib,subprocess,sys
+          root=pathlib.Path("/work")
+          dst=root/"lifeline-wheel";dst.mkdir()
+          subprocess.run([sys.executable,"-m","pip","--isolated","wheel","--no-deps","--no-index","--no-build-isolation","--wheel-dir",str(dst),str(root/"lifeline-app")],check=True)
+          wheels=list(dst.glob("*.whl"));assert len(wheels)==1
+          subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","--isolated","install","--no-index","--no-deps",str(wheels[0])],check=True)
+          subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","check"],check=True)
+          '
+          mkdir "$work/runtime-context"
+          mv "$work/qualified-venv" "$work/runtime-context/qualified-venv"
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-runtime-candidate -t lifeline-ubuntu-runtime:qualification "$work/runtime-context"
+          bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image"
       - name: Hash metadata evidence
         if: always()
         run: |

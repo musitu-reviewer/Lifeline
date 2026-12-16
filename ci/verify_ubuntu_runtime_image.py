@@ -1,0 +1,28 @@
+"""Strict scoped image verification: no release claims or ignored findings."""
+import json,pathlib,re,sys
+def canon(n):return re.sub(r"[-_.]+","-",n).lower()
+def main(out):
+    def load(name):return json.loads((out/name).read_text())
+    t,s,g=load("trivy.json"),load("syft.json"),load("grype.json")
+    assert isinstance(t.get("Results"),list) and t["Results"] and s.get("artifacts") and isinstance(g.get("matches"),list)
+    os_expected={(r[0].split(":")[0],r[1]) for line in (out/"dpkg.tsv").read_text().splitlines() if (r:=line.split("\t"))[2]=="installed"}
+    py_expected={(canon(k),v) for k,v in load("python-inventory.json").items()}
+    assert os_expected and len(py_expected)>=226 and any(n=="lifeline-hospitality" for n,v in py_expected)
+    t_os={(p["Name"].split(":")[0],p["Version"]) for x in t["Results"] if x.get("Class")=="os-pkgs" for p in x.get("Packages",[])}
+    s_os={(p["name"].split(":")[0],p["version"]) for p in s["artifacts"] if p.get("type")=="deb"}
+    t_py={(canon(p["Name"]),p["Version"]) for x in t["Results"] if x.get("Type")=="python-pkg" for p in x.get("Packages",[])}
+    s_py={(canon(p["name"]),p["version"]) for p in s["artifacts"] if p.get("type")=="python"}
+    missing={"trivy_os":sorted(os_expected-t_os),"syft_os":sorted(os_expected-s_os),"trivy_python":sorted(py_expected-t_py),"syft_python":sorted(py_expected-s_py)}
+    ignored=len(g.get("ignoredMatches") or [])+sum(len(x.get("ModifiedFindings") or []) for x in t["Results"])
+    tv=[v.get("Severity","").upper() for x in t["Results"] for v in x.get("Vulnerabilities") or []]
+    gv=[m["vulnerability"].get("severity","").upper() for m in g["matches"]]
+    def counts(rows):return {"critical":rows.count("CRITICAL"),"high":rows.count("HIGH")}
+    severe={"trivy":counts(tv),"grype":counts(gv)}
+    secrets=load("secret-count.json")["detected"]
+    runtime=int((out/"runtime-exit.txt").read_text())
+    ok=not any(missing.values()) and not ignored and not secrets and runtime==0 and all(x["critical"]==0 and x["high"]<=47 for x in severe.values())
+    report={"classification":"SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN","os_packages":len(os_expected),"python_distributions":len(py_expected),"missing_coverage":missing,"severe_counts":severe,"ignored_records":ignored,"secret_count":secrets,"runtime_exit":runtime,"image_security_gate":ok,"native_site":"NOT_RUN","native_browser":"NOT_RUN","native_financial":"NOT_RUN","release_authorized":False}
+    (out/"summary.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps(report,indent=2))
+    return 0 if ok else 1
+if __name__=="__main__":raise SystemExit(main(pathlib.Path(sys.argv[1])))
