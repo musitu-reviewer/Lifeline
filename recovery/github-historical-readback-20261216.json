@@ -1,0 +1,23 @@
+{
+  "classification": "HISTORICAL_GITLAB_PROVIDER_METADATA_READBACK_ONLY",
+  "date": "2026-12-16",
+  "historical_project_id": 90373863,
+  "historical_commit": "cf9e48b7747b942ba484e49430a1885cd28178cf",
+  "historical_transfer_manifest_sha256": "c111ef4f1c963e8cd607c0d2f8968ca676377d981cddde51b96cb2f2892d8a9c",
+  "manifest_files": 68,
+  "provider_content_sha256_matches": 68,
+  "provider_content_sha256_mismatches": 0,
+  "tree_blob_count": 70,
+  "expected_tree_blob_count": 70,
+  "extra_paths": [],
+  "missing_paths": [],
+  "initial_readme_blob": "ed250de43da3925663d1fe8dfba99872372b46a7",
+  "github_preserved_integration_snapshot": "16b59b10b297000cfef9c5783d4fb1fcb614a76376119e61a5a6c2db714986fa",
+  "github_snapshot_original_integration_ref": "bd35fd62b34cddf1c1e53154849a6675a12f3395",
+  "github_original_history_present": false,
+  "method": "Compared the provider-reported content SHA-256 and exact commit ID for each of 68 manifest paths, in four batches of 17. Compared the complete historical tree with manifest paths plus manifest and initial README. No original customer content copied to GitHub.",
+  "independent_local_byte_rehash": "NOT_RUN",
+  "historical_original_git_verifier_execution": "NOT_RUN",
+  "current_github_runtime_qualification": "NOT_ATTESTED",
+  "release_authorized": false
+}
