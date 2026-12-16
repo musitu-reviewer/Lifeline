@@ -3,15 +3,15 @@
   "source_run": 49868286962,
   "source_artifact": 17035574277,
   "source_owner_review": 49879887358,
-  "scope": "Cumulative integration of the independently successful PostCSS and framework trials; exact archive and lock verification retained. NanoID and frontend transition repairs remain separate until qualification.",
+  "scope": "Cumulative independently qualified PostCSS, framework, frontend and compatible WebSocket repair targets. NanoID is resolved through PostCSS's new dependency edges in this trial; original direct NanoID trial remains separately qualified. All actual NanoID versions must be checked in the final scan. No scan suppressions or incompatible override.",
   "approved_registry": "https://registry.npmjs.org",
   "targets": {
     "cross-spawn": {
       "7.0.6": "7.1.1"
     },
     "shell-quote": {
-      "1.8.1": "1.11.0",
-      "1.9.0": "1.11.0"
+      "1.8.1": "1.12.0",
+      "1.9.0": "1.12.0"
     },
     "axios": {
       "1.18.1": "1.20.0"
@@ -42,7 +42,8 @@
       "2.8.0": "2.8.4"
     },
     "source-map-js": {
-      "1.2.1": "1.2.2"
+      "1.2.1": "1.2.2",
+      "1.0.2": "1.2.2"
     },
     "browserslist": {
       "4.22.1": "4.28.7",
@@ -76,6 +77,36 @@
     },
     "@vue/server-renderer": {
       "3.5.41": "3.5.42"
+    },
+    "launch-editor": {
+      "2.6.1": "2.14.2"
+    },
+    "dompurify": {
+      "3.4.13": "3.5.0",
+      "3.4.15": "3.5.0",
+      "3.4.17": "3.5.0",
+      "3.4.18": "3.5.0"
+    },
+    "js-yaml": {
+      "4.3.1": "4.3.2"
+    },
+    "lodash": {
+      "4.17.21": "4.18.0"
+    },
+    "lodash-es": {
+      "4.17.21": "4.18.0"
+    },
+    "picomatch": {
+      "2.3.1": "2.3.2"
+    },
+    "systeminformation": {
+      "5.33.1": "5.33.16"
+    },
+    "tmp": {
+      "0.2.4": "0.2.6"
+    },
+    "zod": {
+      "4.4.3": "4.6.6"
     }
   },
   "release_authorized": false,

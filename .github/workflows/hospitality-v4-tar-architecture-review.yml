@@ -23,6 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir evidence
+          printf '%s\n' '{"classification":"SCOPED_TAR_ARCHITECTURE_ATTEMPT","release_authorized":false}' > evidence/attempt.json
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/evidence:/evidence:rw" -v "$PWD/ci/parallel-security/npm_major_review.cjs:/probe.cjs:ro" --entrypoint /opt/node/bin/node lifeline-node-bench:qualification /probe.cjs /evidence/report.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
