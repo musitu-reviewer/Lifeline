@@ -20,12 +20,18 @@ def summarize(root,run,attempt,commit):
     require(re.fullmatch(r"[0-9a-f]{64}",s["ciphertext_sha256"]) and s["ciphertext_sha256"]==r["ciphertext_sha256"],"Ciphertext identity mismatch")
     require(s["private_key_uploaded"] is False and s["plaintext_sql_uploaded"] is False and r["recipient_private_key_transferred"] is False and r["fresh_schema"] is True and r["distinct_runner_fingerprints"] is True and r["physical_separate_host"]=="NOT_ESTABLISHED","Recovery scope mismatch")
     require(s["source_runner"]==r["source_runner"] and s["recipient_runner"]==r["recipient_runner"] and s["source_runner"]!=s["recipient_runner"],"Runner fingerprint mismatch")
+    require(s["plaintext_attachments_uploaded"] is False and s["site_file_count"]==r["site_file_count"]>=2 and
+            s["site_file_manifest_sha256"]==r["site_file_manifest_sha256"] and r["attachment_bytes"]=="PASS","Attachment byte reconciliation failed")
+    sa=report(roots["source"],"source-attachments.json","SCOPED_NATIVE_RECOVERY_ATTACHMENTS")
+    ra=report(roots["recipient"],"recipient-attachments.json","SCOPED_NATIVE_RECOVERY_ATTACHMENTS")
+    require(sa["phase"]=="seed" and ra["phase"]=="verify" and sa["native_binding"]==ra["native_binding"]=="PASS" and
+            sa["attachments"]==ra["attachments"] and len(sa["attachments"])==2 and {x["private"] for x in sa["attachments"]}=={True,False},"Native File binding not recovered")
     initial=report(roots["source"],"source-committed.json","SYNTHETIC_NATIVE_DURABILITY_WRITE")
     require(initial["counts"]=={"Sales Invoice":1,"Payment Entry":1,"GL Entry":4,"Payment Ledger Entry":2,"Lifeline Stay":1,"Lifeline Command":4,"Lifeline Receipt Intent":1,"Lifeline Shift":1,"Lifeline Shift Payment":1,"Lifeline Alert":0},"Unexpected source counts")
     for role,name in (("source","source-replay.json"),("recipient","recipient-financial-readback.json")):
         replay=report(roots[role],name,"SYNTHETIC_NATIVE_RESTART_REPLAY")
         require(replay["identical_replays"]==100 and replay["duplicate_records"]==0,"Native financial replay failed")
-    return {"classification":"SCOPED_SEPARATE_HOSTED_RUNNER_DATABASE_RESTORE","commit":commit,"run":run,"attempt":attempt,"verified_files":{k:len(v) for k,v in hashes.items()},"ciphertext_sha256":s["ciphertext_sha256"],"separate_runner_fingerprints":True,"recipient_key_transfer":False,"source_counts":initial["counts"],"destination_replays":100,"duplicates":0,"native_financial_readback":"PASS","physical_separate_host":"NOT_ESTABLISHED","production_key_custody":"NOT_RUN","full_site_files_restore":"NOT_RUN","release_authorized":False}
+    return {"classification":"SCOPED_SEPARATE_HOSTED_RUNNER_DATABASE_RESTORE","commit":commit,"run":run,"attempt":attempt,"verified_files":{k:len(v) for k,v in hashes.items()},"ciphertext_sha256":s["ciphertext_sha256"],"separate_runner_fingerprints":True,"recipient_key_transfer":False,"source_counts":initial["counts"],"destination_replays":100,"duplicates":0,"native_financial_readback":"PASS","physical_separate_host":"NOT_ESTABLISHED","production_key_custody":"NOT_RUN","synthetic_attachment_tree_restore":"PASS","site_file_count":r["site_file_count"],"full_site_files_restore":"SCOPED_ATTACHMENT_DIRECTORIES_ONLY","release_authorized":False}
 
 if __name__=="__main__":
     run=os.environ["GITHUB_RUN_ID"];attempt=os.environ["GITHUB_RUN_ATTEMPT"];commit=os.environ["GITHUB_SHA"]

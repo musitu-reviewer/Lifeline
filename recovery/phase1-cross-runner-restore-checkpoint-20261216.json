@@ -1,0 +1,20 @@
+{
+  "classification": "SCOPED_CROSS_RUNNER_DB_RECOVERY_CHECKPOINT_NOT_RELEASE",
+  "run": 49796229220,
+  "source_job": 153416287078,
+  "recipient_job": 153416286500,
+  "consolidation_job": 153419348983,
+  "artifact": 16998143618,
+  "artifact_digest": "sha256:a21c2c29af21d7b60885a7ccd6bbdcdc888ae822c62bd564ae808627a73b7ed2",
+  "ciphertext_sha256": "32cb8127a9a8db3433ff163fddd065ebb407037270e4ea93a1bfabbf43a79146",
+  "verified_source_files": 28,
+  "verified_recipient_files": 27,
+  "distinct_runner_fingerprints": true,
+  "destination_replays": 100,
+  "duplicates": 0,
+  "native_financial_readback": "PASS",
+  "physical_separate_host": "NOT_ESTABLISHED",
+  "production_key_custody": "NOT_RUN",
+  "full_site_files_restore": "NOT_RUN_AT_CHECKPOINT",
+  "release_authorized": false
+}

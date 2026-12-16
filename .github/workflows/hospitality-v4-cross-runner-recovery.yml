@@ -6,6 +6,9 @@ on:
       - '.github/workflows/hospitality-v4-cross-runner-recovery.yml'
       - 'ci/cross_runner_recovery.py'
       - 'ci/cross_runner_crypto.py'
+      - 'ci/cross_runner_site_files.py'
+      - 'ci/native_recovery_attachments.py'
+      - 'ci/verify_cross_runner_recovery.py'
   workflow_dispatch:
 permissions:
   contents: read

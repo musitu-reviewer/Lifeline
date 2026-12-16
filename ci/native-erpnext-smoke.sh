@@ -178,12 +178,14 @@ case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
   cross-runner-source|cross-runner-recipient)
     cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"
     cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"
-    chmod 644 "$tmp/native_durability.py" "$tmp/github_qualification_context.py"
+    cp "$repo/ci/native_recovery_attachments.py" "$tmp/native_recovery_attachments.py"
+    chmod 644 "$tmp/native_durability.py" "$tmp/github_qualification_context.py" "$tmp/native_recovery_attachments.py"
     mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
     transfer_args=(--work "$tmp" --config "$bench_dir/sites/lifeline-v4.test/site_config.json" --state "$tmp/durable/durability-state.json")
     if [ "$LIFELINE_RECOVERY_ROLE" = source ]; then
       as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/source-committed.json"
       as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/source-replay.json"
+      as_frappe env/bin/python "$tmp/native_recovery_attachments.py" seed --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/source-attachments.json"
       env/bin/python "$repo/ci/cross_runner_recovery.py" export "${transfer_args[@]}" | tee "$out/source-transfer.json"
     else
       kill -TERM "$db_pid"; wait "$db_pid"; db_pid=
@@ -199,6 +201,7 @@ case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
       for _ in $(seq 1 30); do redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG && break; sleep 1; done
       redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG
       as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/recipient-financial-readback.json"
+      as_frappe env/bin/python "$tmp/native_recovery_attachments.py" verify --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/recipient-attachments.json"
     fi
     exit 0
     ;;

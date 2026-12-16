@@ -7,6 +7,7 @@ import argparse,base64,hashlib,json,os,re,secrets,socket,subprocess,tempfile,tim
 from pathlib import Path
 from cross_runner_crypto import generate_recipient,seal,unseal,canonical,MAX_PAYLOAD
 from github_qualification_context import native_runtime
+from cross_runner_site_files import snapshot,prepare as prepare_files,restore as restore_files,manifest_sha
 
 DB="lifeline_cross_restore"
 SITE="lifeline-v4.test"
@@ -104,11 +105,13 @@ def export(a):
     s=w/"db/mysql.sock";require(s.is_socket(),"Source database socket absent")
     sql=run(["mariadb-dump","--no-defaults","--socket="+str(s),"-u","root","--single-transaction","--quick","--routines","--events","--triggers","--databases",DB])
     require(0<len(sql)<=MAX_PAYLOAD*3//4-1024*1024,"Unexpected logical backup size")
-    payload={"db_name":DB,"source_runner":runner(),"recipient_runner":public["recipient_runner"],"fixture_config":{k:cfg[k] for k in FIXTURE_KEYS},"state":oracle,"sql_b64":base64.b64encode(sql).decode("ascii")}
+    attachments=snapshot(cfgpath.parent)
+    require(any(row["path"].startswith("public/files/") for row in attachments) and any(row["path"].startswith("private/files/") for row in attachments),"Both synthetic attachment types required")
+    payload={"db_name":DB,"source_runner":runner(),"recipient_runner":public["recipient_runner"],"fixture_config":{k:cfg[k] for k in FIXTURE_KEYS},"state":oracle,"sql_b64":base64.b64encode(sql).decode("ascii"),"site_files":attachments}
     header,cipher=seal(bytes.fromhex(public["public_key"]),public["context"],canonical(payload))
     dest=root/"encrypted-transfer";dest.mkdir(mode=0o700)
     write_exclusive(dest/"archive.bin",cipher)
-    report={"classification":"SYNTHETIC_ENCRYPTED_CROSS_RUNNER_TRANSFER","header":header,"ciphertext_sha256":sha(cipher),"ciphertext_bytes":len(cipher),"source_runner":runner(),"recipient_runner":public["recipient_runner"],"private_key_uploaded":False,"plaintext_sql_uploaded":False,"release_authorized":False}
+    report={"classification":"SYNTHETIC_ENCRYPTED_CROSS_RUNNER_TRANSFER","header":header,"ciphertext_sha256":sha(cipher),"ciphertext_bytes":len(cipher),"source_runner":runner(),"recipient_runner":public["recipient_runner"],"private_key_uploaded":False,"plaintext_sql_uploaded":False,"plaintext_attachments_uploaded":False,"site_file_count":len(attachments),"site_file_manifest_sha256":manifest_sha(attachments),"release_authorized":False}
     write_exclusive(dest/"envelope.json",canonical(report))
     print(json.dumps({k:v for k,v in report.items() if k!="header"}))
 def restore(a):
@@ -116,17 +119,20 @@ def restore(a):
     public=public_record(root);require(public["recipient_runner"]==runner(),"Wrong recipient runner")
     private=keyfile();require(private.is_file() and not private.is_symlink() and private.stat().st_size==32 and private.stat().st_mode&0o077==0,"Private recipient key unavailable")
     src=root/"encrypted-transfer";manifest=read_json(src/"envelope.json")
-    require(manifest.get("classification")=="SYNTHETIC_ENCRYPTED_CROSS_RUNNER_TRANSFER" and manifest.get("release_authorized") is False and manifest.get("private_key_uploaded") is False and manifest.get("plaintext_sql_uploaded") is False,"Unexpected source evidence")
+    require(manifest.get("classification")=="SYNTHETIC_ENCRYPTED_CROSS_RUNNER_TRANSFER" and manifest.get("release_authorized") is False and manifest.get("private_key_uploaded") is False and manifest.get("plaintext_sql_uploaded") is False and manifest.get("plaintext_attachments_uploaded") is False,"Unexpected source evidence")
     archive=src/"archive.bin"
     require(archive.is_file() and not archive.is_symlink() and 16<archive.stat().st_size<=MAX_PAYLOAD+16 and archive.stat().st_size==manifest["ciphertext_bytes"],"Invalid ciphertext file")
     ciphertext=archive.read_bytes();require(sha(ciphertext)==manifest["ciphertext_sha256"],"Ciphertext hash mismatch")
     # Authentication and context verification precede any destination mutation.
     payload=json.loads(unseal(private.read_bytes(),public["context"],manifest["header"],ciphertext))
-    require(set(payload)=={"db_name","source_runner","recipient_runner","fixture_config","state","sql_b64"} and payload["db_name"]==DB and payload["recipient_runner"]==runner() and re.fullmatch(r"[0-9a-f]{64}",payload["source_runner"]) and payload["source_runner"]!=runner() and payload["source_runner"]==manifest.get("source_runner") and payload["recipient_runner"]==manifest.get("recipient_runner"),"Invalid cross-runner payload identity")
+    require(set(payload)=={"db_name","source_runner","recipient_runner","fixture_config","state","sql_b64","site_files"} and payload["db_name"]==DB and payload["recipient_runner"]==runner() and re.fullmatch(r"[0-9a-f]{64}",payload["source_runner"]) and payload["source_runner"]!=runner() and payload["source_runner"]==manifest.get("source_runner") and payload["recipient_runner"]==manifest.get("recipient_runner"),"Invalid cross-runner payload identity")
     fixture_cfg=payload["fixture_config"]
     require(set(fixture_cfg)==FIXTURE_KEYS and type(fixture_cfg["lifeline_synthetic_demo"]) is int and fixture_cfg["lifeline_synthetic_demo"]==1 and fixture_cfg["lifeline_accounting_fixture"]["company"]=="LIFELINE SYNTHETIC","Invalid authenticated fixture config")
     sql=base64.b64decode(payload["sql_b64"],validate=True)
     require(0<len(sql)<=MAX_PAYLOAD*3//4,"Invalid authenticated SQL size")
+    attachments=payload["site_files"]
+    require(manifest_sha(attachments)==manifest["site_file_manifest_sha256"] and len(attachments)==manifest["site_file_count"],"Authenticated attachment manifest mismatch")
+    prepare_files(cfgpath.parent,attachments)
     s=w/"restored-db/mysql.sock"
     require(s.is_socket() and not (w/"db/mysql.sock").exists(),"Fresh restoration database required")
     db=["mariadb","--no-defaults","--socket="+str(s),"-u","root","--batch","--skip-column-names"]
@@ -147,8 +153,9 @@ def restore(a):
             os.replace(new,cfgpath)
         finally:
             new.unlink(missing_ok=True)
+    restore_files(cfgpath.parent,attachments)
     write_exclusive(state,canonical(payload["state"]),state.parent.stat())
-    print(json.dumps({"classification":"SYNTHETIC_CROSS_RUNNER_RESTORED_DATABASE","ciphertext_sha256":sha(ciphertext),"distinct_runner_fingerprints":True,"source_runner":payload["source_runner"],"recipient_runner":payload["recipient_runner"],"fresh_schema":True,"recipient_private_key_transferred":False,"physical_separate_host":"NOT_ESTABLISHED","release_authorized":False}))
+    print(json.dumps({"classification":"SYNTHETIC_CROSS_RUNNER_RESTORED_DATABASE","ciphertext_sha256":sha(ciphertext),"distinct_runner_fingerprints":True,"source_runner":payload["source_runner"],"recipient_runner":payload["recipient_runner"],"fresh_schema":True,"recipient_private_key_transferred":False,"site_file_count":len(attachments),"site_file_manifest_sha256":manifest_sha(attachments),"attachment_bytes":"PASS","physical_separate_host":"NOT_ESTABLISHED","release_authorized":False}))
 def cleanup():
     admitted("recipient")
     p=keyfile();p.unlink(missing_ok=True)
