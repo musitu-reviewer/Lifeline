@@ -4,7 +4,9 @@ on:
     branches: [integration/hospitality-v4-github-20261216]
     paths:
       - '.github/workflows/hospitality-v4-parallel-system-security.yml'
-      - 'ci/parallel-security/**'
+      - 'ci/parallel-security/python_constraints.py'
+      - 'ci/parallel-security/pebble.sh'
+      - 'ci/Dockerfile.pebble-rebuild'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,10 +25,8 @@ jobs:
           mkdir evidence
           work=$(mktemp -d)
           trap 'cp -a "$work/evidence/." evidence/ 2>/dev/null || true; rm -rf "$work"' EXIT
-          docker build --platform linux/amd64 -f ci/Dockerfile.restic-rebuild -t lifeline-go:qualification ci
-          printf '%s\n' 'FROM lifeline-go:qualification' 'RUN apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::Retries=3 update && apt-get -y --no-remove --no-install-recommends install pebble && rm -rf /var/lib/apt/lists/*' > "$work/Dockerfile"
-          docker build --platform linux/amd64 -t lifeline-pebble:qualification "$work"
-          rm "$work/Dockerfile"
+          printf '%s\n' '{"classification":"PEBBLE_REBUILD_ATTEMPT","release_authorized":false}' > evidence/attempt.json
+          docker build --platform linux/amd64 -f ci/Dockerfile.pebble-rebuild -t lifeline-pebble:qualification ci
           common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/parallel-security/pebble.sh:/probe.sh:ro" --entrypoint /bin/bash lifeline-pebble:qualification /probe.sh)
           docker run "${common[@]}" acquire
           docker run --network none "${common[@]}" build
@@ -67,7 +67,7 @@ jobs:
           pathlib.Path("evidence",f["filename"]).write_bytes(raw)
           pathlib.Path("evidence/requirements.txt").write_text("setuptools==78.1.1 --hash=sha256:"+f["digests"]["sha256"]+"\n")
           PY
-          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-python-builder -t lifeline-python:qualification ci
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-node-bench -t lifeline-python:qualification ci
           docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/evidence:/evidence:ro" --entrypoint /bin/bash lifeline-python:qualification -ec 'python3.14 -m venv /tmp/venv; /tmp/venv/bin/python -m pip install --no-index --find-links=/evidence --require-hashes --no-deps -r /evidence/requirements.txt; /tmp/venv/bin/python -m pip check; /tmp/venv/bin/python -c "import setuptools; assert setuptools.__version__==\"78.1.1\""' | tee evidence/offline-install.log
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()

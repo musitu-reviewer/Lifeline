@@ -4,7 +4,10 @@ on:
     branches: [integration/hospitality-v4-github-20261216]
     paths:
       - '.github/workflows/hospitality-v4-parallel-node-security.yml'
-      - 'ci/parallel-security/**'
+      - 'ci/parallel-security/nanoid.json'
+      - 'ci/parallel-security/postcss.json'
+      - 'ci/parallel-security/frontend.json'
+      - 'ci/parallel-security/framework.json'
   workflow_dispatch:
 permissions:
   contents: read

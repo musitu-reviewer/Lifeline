@@ -1,0 +1,18 @@
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+    ok=0; for attempt in 1 2 3 4; do \
+      if apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::By-Hash=true -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; then ok=1; break; fi; \
+      rm -rf /var/lib/apt/lists/*; sleep 15; \
+    done; test "$ok" = 1; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install ca-certificates curl git python3.14 pebble; \
+    apt-get check; rm -rf /var/lib/apt/lists/*
+# Official Go release metadata is fetched over authenticated HTTPS; the exact
+# pinned archive's size and SHA-256 are verified before extraction.
+RUN set -eu; mkdir /opt/go-release; cd /opt/go-release; \
+    curl --proto '=https' --tlsv1.2 -fsSL 'https://go.dev/dl/?mode=json&include=all' -o releases.json; \
+    python3.14 -c 'import json,pathlib; rows=[f for r in json.load(open("releases.json")) if r["version"]=="go1.27.5" and r["stable"] for f in r["files"] if f["filename"]=="go1.27.5.linux-amd64.tar.gz"]; assert len(rows)==1 and rows[0]["kind"]=="archive"; f=rows[0]; assert len(f["sha256"])==64; pathlib.Path("archive.sha256").write_text(f["sha256"]+"  "+f["filename"]+"\n"); pathlib.Path("archive.size").write_text(str(f["size"]))'; \
+    curl --proto '=https' --tlsv1.2 -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o go1.27.5.linux-amd64.tar.gz; \
+    test "$(stat -c %s go1.27.5.linux-amd64.tar.gz)" = "$(cat archive.size)"; sha256sum -c archive.sha256; \
+    tar -xzf go1.27.5.linux-amd64.tar.gz -C /opt; rm go1.27.5.linux-amd64.tar.gz releases.json; \
+    /opt/go/bin/go version | grep -Fx 'go version go1.27.5 linux/amd64'
+ENV PATH=/opt/go/bin:/usr/bin:/bin GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org
