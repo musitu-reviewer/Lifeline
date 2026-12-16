@@ -1,0 +1,16 @@
+{
+  "classification": "WINDOWS_RUNNER_PREFLIGHT_SCHEMA_ONLY_NOT_CUSTOMER_ACCEPTANCE",
+  "source_commit": "f1bc3223c6916ce7c199c39ca018ced87854a5c74fb7ebb44952b5c4093d0f5f",
+  "run": 49794892349,
+  "job": 153411661666,
+  "artifact": 16997831926,
+  "artifact_digest": "sha256:ce4294b03ff1e89ef198b8a7a6c8a1200e24dae1fb3e3f07a2ed029b1870ba5f",
+  "schema": "PASS",
+  "customer_site": "NOT_RUN",
+  "physical_print": "NOT_RUN",
+  "physical_audio": "NOT_RUN",
+  "live_payment": "NOT_RUN",
+  "fiscal_approval": "NOT_ESTABLISHED",
+  "customer_approval": "NOT_ESTABLISHED",
+  "release_authorized": false
+}
