@@ -1,0 +1,40 @@
+name: Hospitality V4 preserved publisher evidence triage
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-publisher-evidence.yml'
+      - 'ci/publisher_evidence_summary.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dependency_evidence:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49771244500
+          name: publisher-derivative-49771244500-1
+          path: preserved-publisher-evidence
+      - name: Verify artifact hashes and reconcile package severity totals
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p dependency-summary
+          python3 ci/publisher_evidence_summary.py preserved-publisher-evidence dependency-summary/report.json
+          (cd dependency-summary && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: publisher-dependency-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dependency-summary/
+          if-no-files-found: error
+          retention-days: 14
