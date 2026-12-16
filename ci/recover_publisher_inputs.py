@@ -38,7 +38,10 @@ def main():
         records=[]
         for p in sorted(src.rglob("*")):
             rel=p.relative_to(src)
-            if any(x in excluded or x.startswith(".env") or x in {"site_config.json","common_site_config.json"} for x in rel.parts):continue
+            # frappe/build is a declared application module, not a generated
+            # build directory. Admit only this exact publisher source subtree;
+            # all nested caches, build output and private paths remain excluded.
+            if any((x in excluded and not (name=="frappe" and i==1 and rel.parts[:2]==("frappe","build"))) or x.startswith(".env") or x in {"site_config.json","common_site_config.json"} for i,x in enumerate(rel.parts)):continue
             if p.is_symlink() or not p.is_file():continue
             if p.suffix in {".pyc",".pyo",".so",".dll",".dylib"}:continue
             if p.stat().st_size>16*1024*1024:raise ValueError("Oversize publisher source file")
@@ -47,6 +50,20 @@ def main():
             if p.name.lower() in {"credentials.json","secrets.json","id_rsa","id_ed25519"}:continue
             dest=target/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dest)
             records.append({"path":str(rel),"sha256":sha(dest),"bytes":dest.stat().st_size})
+        if name in {"frappe","erpnext"}:
+            # Check the actual publisher module list, not a synthetic stub.
+            # Every module required by native schema synchronization must
+            # retain its package entry point in the reconstructed source.
+            module_list=src/name/"modules.txt"
+            recovered={row["path"] for row in records}
+            if not module_list.is_file() or f"{name}/modules.txt" not in recovered:
+                raise ValueError("Publisher module declaration missing: "+name)
+            required_modules={f"{name}/{line.strip().lower().replace(' ','_').replace('-','_')}/__init__.py" for line in module_list.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")}
+            missing=required_modules-recovered
+            if not required_modules or missing:
+                raise ValueError("Native application module recovery incomplete: "+repr(sorted(missing)))
+            if name=="frappe" and "frappe/build/__init__.py" not in recovered:
+                raise ValueError("Exact Frappe Build application source missing")
         if name=="erpnext":
             required={"banking/index.html","banking/src/main.tsx","banking/src/App.tsx"}
             if not required.issubset({x["path"] for x in records}):raise ValueError("Banking frontend source incomplete in exact publisher recovery")
