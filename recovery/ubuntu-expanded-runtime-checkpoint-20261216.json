@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "classification": "SCOPED_RUNTIME_RECONSTRUCTION_NOT_RELEASE",
+  "observed_head": "0c1b5d6678add90b0e6662c984af6e946f0ef3f919b2cda1ea135fff7e018448",
+  "release_authorized": false,
+  "ubuntu_os": {
+    "run": 49775056350,
+    "job": 153343382750,
+    "artifact": 16986702458,
+    "sha256": "f4602861dd4b9c7093ef27cdbba5d695356f049e0fce4d4ae1e2f39e14a361f1",
+    "installed_packages": 535,
+    "trivy": {
+      "critical": 0,
+      "high": 0,
+      "missing": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 0,
+      "missing_sbom_packages": 0
+    },
+    "ignored_records": 0,
+    "python": "3.14.4",
+    "lxml": "6.0.2",
+    "libxml_runtime": "2.15.2",
+    "opencv": "4.10.0",
+    "video_frames": 10,
+    "png_roundtrip": "PASS",
+    "native_mount": "NOT_RUN_RUNNER_NAMESPACE_UNAVAILABLE",
+    "full_application_scan": "NOT_RUN",
+    "secret_scan": "NOT_RUN"
+  },
+  "python_recovery": {
+    "run": 49775913318,
+    "job": 153346356895,
+    "artifact": 16988585043,
+    "sha256": "88264fe970d9d43674d205fc1cd53df169a296f6dadd13ae2e268748983bc515",
+    "expected": 226,
+    "verified_wheels": 215,
+    "verified_bytes": 440280807,
+    "source_required": [
+      "docopt",
+      "googlemaps",
+      "mysqlclient",
+      "plaid-python",
+      "pyqrcode",
+      "rauth"
+    ],
+    "publisher_source_required": [
+      "frappe",
+      "erpnext",
+      "frappe-flow",
+      "gunicorn",
+      "pypika"
+    ],
+    "failure": "scratch cleanup permissions; wheel evidence preserved",
+    "retry_run": 49776543594,
+    "source_build_run": 49776608271,
+    "publisher_provenance_run": 49776733935
+  },
+  "service_closure": {
+    "commit": "e309984299bcae2d6770a6c67266d4b4055b9fb6f7e53fa35ddd0214604f65e3",
+    "run": 49776361282,
+    "status": "IN_PROGRESS_AT_OBSERVATION",
+    "scope": "Ubuntu toolchain + MariaDB Redis Restic Poppler; service probes and OS scan"
+  },
+  "native_financial": {
+    "run": 49776030535,
+    "job": 153347323583,
+    "artifact": 16986189125,
+    "sha256": "391f024567293b6db09bfaa9b89ed7c49f85eed2947a3e2cb901daeca4e6d79f",
+    "guest_binding": "PASS_SCOPED",
+    "hourly_overnight_native": "PASS_SYNTHETIC",
+    "cash_and_split": "PASS_SCOPED",
+    "restart_replay": 100,
+    "duplicate_records": 0,
+    "encrypted_backup_restore": "PASS_FRESH_SCHEMA_NOT_SEPARATE_HOST",
+    "initial_concurrent_acknowledgements": 1,
+    "initial_deadlocks": 99,
+    "status": "FAIL_CONCURRENCY",
+    "newer_run": 49776407523
+  },
+  "native_browser": {
+    "review_run": 49776690784,
+    "review_job": 153349022147,
+    "review_artifact": 16987852050,
+    "sha256": "62cb550bd514be501b56f4349f23f4a63a0bd10aa4dc569e8ac87172c32d84e8",
+    "source_run": 49775775487,
+    "source_artifact": 16987951224,
+    "verified_tls": "PASS",
+    "authenticated_actor": "PASS",
+    "room_board_http_status": 200,
+    "desk_page_registered": false,
+    "native_reception_acceptance": "FAIL",
+    "newer_run": 49776407509
+  },
+  "remaining": [
+    "Resolve source builds and publisher app/fork provenance; preserve exact hash manifests",
+    "Install combined application dependencies on Ubuntu and validate dependency constraints and native site",
+    "Scan complete runtime including application packages and binaries; secret scan",
+    "Verify corrected concurrent payments and native browser",
+    "Qualify mount operation without altering runner security policy",
+    "Original cumulative image and exact findings remain unreconciled; do not equate scoped findings with full release"
+  ],
+  "deployment": false
+}
