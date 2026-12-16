@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-native-pdf-parity-20261216",
-  "source_commit": "67e0c623c1c2a598482e5dd01f3a799ee9c116a2",
-  "source_files": 101,
+  "source_branch": "qualification/hospitality-v4-pdfkit-native-contract-20261216",
+  "source_commit": "0657f38dc712ac31cc8aca73833dce42c32b1af1",
+  "source_files": 102,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
