@@ -56,8 +56,28 @@ def frappe_action(args,mode):
             require(len(rows)==1 and rows[0]["state"]=="ACTIVE","Expected one committed native stay")
             require(rows[0]["guest_customer"]==GUEST_CUSTOMER,"Native committed stay must reference selected Customer")
             require(frappe.db.exists("Customer",GUEST_CUSTOMER),"Bound native Customer absent")
-            require(frappe.db.count("Sales Invoice")==0 and frappe.db.count("Payment Entry")==0,"Unexpected financial mutation")
-            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","release_authorized":False}))
+            from lifeline_hospitality import policy
+            from lifeline_hospitality.native_financial_evidence import verify_voucher
+            cfg=frappe.conf.get("lifeline_accounting_fixture")
+            stay=frappe.get_doc("Lifeline Stay",rows[0]["name"])
+            require(frappe.db.count("Sales Invoice")==1 and frappe.db.count("Payment Entry")==2,"Unexpected financial record count")
+            inv=frappe.get_doc("Sales Invoice",stay.sales_invoice)
+            require(inv.customer==GUEST_CUSTOMER and inv.docstatus==1 and policy.native_minor(inv.grand_total)==1500 and policy.native_minor(inv.outstanding_amount)==0,"Native invoice mismatch")
+            def vector(debit,credit,n):
+                return [{"account":debit,"account_currency":"USD","debit_minor":str(n),"credit_minor":"0","account_debit_minor":str(n),"account_credit_minor":"0"},
+                        {"account":credit,"account_currency":"USD","debit_minor":"0","credit_minor":str(n),"account_debit_minor":"0","account_credit_minor":str(n)}]
+            invoice=verify_voucher("Sales Invoice",inv.name,vector(cfg["receivable_account"],cfg["income_account"],1500),"0")
+            payments=frappe.get_all("Payment Entry",filters={"company":COMPANY,"docstatus":1},fields=["name","paid_amount"])
+            require(sorted(policy.native_minor(p.paid_amount) for p in payments)==[500,1000],"Partial and final collections differ")
+            for payment in payments:
+                pe=frappe.get_doc("Payment Entry",payment.name)
+                amount=policy.native_minor(payment.paid_amount)
+                require(pe.party==GUEST_CUSTOMER and len(pe.references)==1 and pe.references[0].reference_name==inv.name and policy.native_minor(pe.references[0].allocated_amount)==amount,"Payment allocation mismatch")
+                verify_voucher("Payment Entry",pe.name,vector(cfg["cash_account"],cfg["receivable_account"],amount))
+                require(frappe.db.count("Lifeline Receipt Intent",{"payment":pe.name,"copy_no":0})==1,"Original receipt intent mismatch")
+            require(frappe.db.count("Lifeline Receipt Intent")==2 and frappe.db.count("Lifeline Shift Payment")==2,"Unexpected receipt or shift linkage count")
+            require(frappe.db.count("Lifeline Room",{"readiness":"OCCUPIED"})==1,"Financial operation changed occupancy")
+            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","physical_print":"NOT_RUN","release_authorized":False}))
     finally:frappe.db.rollback();frappe.destroy()
 
 def serve(args):
@@ -197,7 +217,51 @@ def browser(args):
         driver.refresh()
         wait.until(EC.visibility_of_element_located(occupied))
         wait.until(EC.visibility_of_element_located(binding))
-        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"full_financial_browser":"NOT_RUN","release_authorized":False}))
+        # Use the actual reception controls only; no direct mutation RPC or
+        # test-side edits to invoices, payments, receipt intents or local state.
+        import re
+        room_locator=(By.XPATH,"//article[h4[contains(.,'TEST-02')]]")
+        def room_card(): return wait.until(EC.visibility_of_element_located(room_locator))
+        def click_room(label):
+            room_card().find_element(By.XPATH,".//button[normalize-space()='"+label+"']").click()
+        def confirm():
+            wait.until(EC.alert_is_present()).accept()
+        def seconds(text):
+            match=re.fullmatch(r"Remaining: ([0-9]+):([0-9]{2}):([0-9]{2})",text)
+            return None if not match else sum(int(v)*m for v,m in zip(match.groups(),(3600,60,1)))
+        def clock_value(d):
+            return seconds(d.find_element(By.CSS_SELECTOR,"article [aria-label='Room time remaining']").text)
+        initial=wait.until(lambda d:clock_value(d))
+        wait.until(lambda d:clock_value(d) is not None and clock_value(d)<initial)
+        def read_folio(expected):
+            click_room("View native folio")
+            wait.until(lambda d:expected in room_card().find_element(By.CSS_SELECTOR,"[aria-label='Native folio balance']").text)
+        read_folio("Unbilled — no native invoice")
+        def enter_money(label,value):
+            locator=(By.XPATH,"//label[normalize-space()='"+label+"']")
+            label_node=wait.until(EC.visibility_of_element_located(locator))
+            field=driver.find_element(By.ID,label_node.get_attribute("for"))
+            field.clear();field.send_keys(value)
+        enter_money("Opening cash (USD minor units, e.g. 1000 = $10)","1000")
+        driver.find_element(By.XPATH,"//button[normalize-space()='Open shift']").click();confirm()
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Count and close shift']")))
+        click_room("Create synthetic invoice");confirm()
+        wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'Native invoice:')]")))
+        read_folio("Billed: USD 15.00 · Outstanding: USD 15.00 · OUTSTANDING")
+        def receive(amount,expected):
+            enter_money("Collection amount (USD minor units)",amount)
+            old=room_card().find_element(By.CSS_SELECTOR,"[aria-label='Native folio balance']")
+            click_room("Receive synthetic cash payment");confirm()
+            # The button and folio controls are rebuilt only after the
+            # authoritative result has been accepted and the board refreshed.
+            wait.until(EC.staleness_of(old))
+            read_folio(expected)
+        receive("500","Billed: USD 15.00 · Outstanding: USD 10.00 · OUTSTANDING")
+        receive("1000","Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
+        driver.refresh()
+        wait.until(EC.visibility_of_element_located(binding))
+        read_folio("Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
+        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","scope":"SYNTHETIC_USD_CASHIER","physical_print":"NOT_RUN","release_authorized":False}))
     finally:
         try:
             if driver is not None:driver.quit()
