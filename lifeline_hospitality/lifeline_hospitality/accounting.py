@@ -109,6 +109,35 @@ def _gl_balanced(doctype,name,company,debit_account,credit_account,amount):
         (doctype,name),as_dict=True)
     return policy.verify_native_gl(rows,company,debit_account,credit_account,amount)
 
+@frappe.whitelist(methods=["GET"])
+def folio_summary(room,stay_id,revision):
+    """Read only the linked native invoice for the current synthetic stay."""
+    api._authorize()
+    cfg=_config()
+    code=api._key(room); expected=api._key(stay_id); rev=api._revision(revision)
+    # Internal hospitality records are accessed under the existing site/role gate,
+    # not by caller-selected invoice ID. The native invoice retains its own permissions.
+    r=frappe.get_doc("Lifeline Room",code)
+    if r.readiness!="OCCUPIED" or r.active_stay!=expected:
+        _fail("Stay changed; refresh room board")
+    stay=frappe.get_doc("Lifeline Stay",expected)
+    policy.require_current_stay({**api._stay(stay),"stay_id":stay.name},expected,rev)
+    if stay.room!=code: _fail("Occupancy invariant violation")
+    _require_stay_customer(stay,cfg)
+    base={"classification":"SYNTHETIC","authority":"ERPNext Sales Invoice","room":code,
+          "stay_id":expected,"revision":rev,"currency":"USD","mutation":False}
+    if not stay.sales_invoice:
+        return {**base,"state":"UNBILLED","invoice_id":None,"billed_minor":None,"outstanding_minor":None}
+    inv=frappe.get_doc("Sales Invoice",stay.sales_invoice)
+    inv.check_permission("read")
+    billed=_billed_rate(stay)
+    _verify_invoice(inv,cfg,billed)
+    outstanding=_minor(inv.outstanding_amount)
+    if inv.docstatus!=1 or not 0<=outstanding<=billed:
+        _fail("Native folio requires reconciliation")
+    return {**base,"state":"SETTLED" if outstanding==0 else "OUTSTANDING",
+            "invoice_id":inv.name,"billed_minor":str(billed),"outstanding_minor":str(outstanding)}
+
 @frappe.whitelist(methods=["POST"])
 def create_invoice(room,stay_id,revision,request_id):
     actor=api._authorize(); cfg=_config(); code=api._key(room)

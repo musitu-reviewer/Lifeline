@@ -144,6 +144,26 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
             busy=false;await refresh();
         }
     }
+    function exactUsd(minor){
+        if(typeof minor!=="string"||!/^(0|[1-9][0-9]{0,12})$/.test(minor)||BigInt(minor)>1000000000000n)throw Error("Invalid native amount");
+        const v=minor.padStart(3,"0");
+        return "USD "+v.slice(0,-2)+"."+v.slice(-2);
+    }
+    async function showFolio(args,target){
+        target.textContent="Reading native folio…";
+        try{
+            const f=await call("accounting.folio_summary",args);
+            if(!f||f.classification!=="SYNTHETIC"||f.mutation!==false||f.currency!=="USD"||
+               f.room!==args.room||f.stay_id!==args.stay_id||f.revision!==args.revision)throw Error("Folio identity mismatch");
+            if(f.state==="UNBILLED"&&f.invoice_id===null&&f.billed_minor===null&&f.outstanding_minor===null){
+                target.textContent="Unbilled — no native invoice";return;
+            }
+            if(!["OUTSTANDING","SETTLED"].includes(f.state)||typeof f.invoice_id!=="string"||!f.invoice_id)throw Error("Invalid folio");
+            const billed=exactUsd(f.billed_minor),outstanding=exactUsd(f.outstanding_minor);
+            if(BigInt(f.outstanding_minor)>BigInt(f.billed_minor)||((f.state==="SETTLED")!==(f.outstanding_minor==="0")))throw Error("Invalid balance");
+            target.textContent="Native invoice "+f.invoice_id+" · Billed: "+billed+" · Outstanding: "+outstanding+" · "+f.state+" (invoice readback)";
+        }catch(e){target.textContent="Native folio unavailable — refresh and reconcile before relying on balance.";}
+    }
     function moneyInput(parent,label){
         const l=el("label",label,parent), i=el("input","",parent);
         i.type="text";i.inputMode="numeric";i.id="cash-"+crypto.randomUUID();l.htmlFor=i.id;
@@ -236,6 +256,8 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                         },box);
                     } else{
                         const stayArgs={room:room.room,stay_id:room.stay_id,revision:room.revision};
+                        const folio=el("p","Native folio not yet read.",box);folio.setAttribute("role","status");folio.setAttribute("aria-label","Native folio balance");
+                        button("View native folio",()=>showFolio(stayArgs,folio),box);
                         if(!room.sales_invoice){
                             button("Extend before billing",()=>{const due_at=value();if(due_at)submit("extend",{...stayArgs,due_at});},box);
                             button("Create synthetic invoice",()=>submit("accounting.create_invoice",stayArgs),box);

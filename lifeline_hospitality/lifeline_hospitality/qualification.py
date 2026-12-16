@@ -114,18 +114,27 @@ def smoke_tenders(room,manager):
         stay=api.check_in(room,due,key())
         args={"room":room,"stay_id":stay["stay_id"],"revision":stay["revision"]}
         shift=shifts.open_shift("1000",key())
+        unbilled=accounting.folio_summary(**args)
+        assert unbilled["state"]=="UNBILLED" and unbilled["outstanding_minor"] is None
         invoice=accounting.create_invoice(**args,request_id=key())
         # Independent fixed synthetic oracle, not derived from posted values.
         assert invoice["amount_minor"]=="1500" and invoice["currency"]=="USD"
+        initial=accounting.folio_summary(**args)
+        assert initial["state"]=="OUTSTANDING" and initial["billed_minor"]=="1500" and initial["outstanding_minor"]=="1500"
+        assert initial["invoice_id"]==invoice["invoice_id"] and initial["mutation"] is False
         total=1500; a=b=c=500
         k=key()
         first=accounting.receive_cash(**args,amount_minor=str(a),request_id=k,shift_id=shift["shift_id"])
         assert first["remaining_minor"]==str(total-a)
+        partial_folio=accounting.folio_summary(**args)
+        assert partial_folio["state"]=="OUTSTANDING" and partial_folio["outstanding_minor"]=="1000"
         assert first==accounting.receive_cash(**args,amount_minor=str(a),request_id=k,shift_id=shift["shift_id"])
         legs=[{"method":"CASH","amount_minor":str(b)},{"method":"BANK_RECORDED","amount_minor":str(c)}]
         k=key()
         second=accounting.receive_tenders(**args,legs=legs,request_id=k,shift_id=shift["shift_id"])
         assert second["remaining_minor"]=="0" and len(second["payments"])==2
+        settled_folio=accounting.folio_summary(**args)
+        assert settled_folio["state"]=="SETTLED" and settled_folio["outstanding_minor"]=="0"
         assert second==accounting.receive_tenders(**args,legs=legs,request_id=k,shift_id=shift["shift_id"])
         assert second["payments"][1]["provider_status"]=="NOT_VERIFIED"
         assert policy.native_minor(frappe.get_doc("Sales Invoice",invoice["invoice_id"],for_update=True).outstanding_amount)==0
@@ -145,7 +154,7 @@ def smoke_tenders(room,manager):
         frappe.set_user(manager)
         close=shifts.close_shift(shift["shift_id"],str(1000+a+b),key())
         assert close["state"]=="CLOSED"
-        return {"classification":"SYNTHETIC","partial":first,"split":second,"shift":close,"independent_invoice_gl":invoice_gl,"independent_payment_gl":payment_gl,"independent_allocations":allocations,"rollback_requested":True}
+        return {"classification":"SYNTHETIC","partial":first,"split":second,"shift":close,"independent_invoice_gl":invoice_gl,"independent_payment_gl":payment_gl,"independent_allocations":allocations,"native_folio_readback":{"unbilled":unbilled,"initial":initial,"partial":partial_folio,"settled":settled_folio},"rollback_requested":True}
     finally:
         frappe.db.rollback()
         frappe.set_user(prior)

@@ -20,7 +20,7 @@ function storage(failWrite=false){
   return {map,getItem:k=>map.get(k)??null,setItem:(k,v)=>{if(failWrite)throw Error("Storage blocked");map.set(k,v);},removeItem:k=>map.delete(k)};
 }
 async function flush(){for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));}
-async function loadPage(store,post,actor="reception@example.test",board=null){
+async function loadPage(store,post,actor="reception@example.test",board=null,folio=null){
   let tick;
   const root=new Element("main");
   const document={createElement:tag=>new Element(tag),hidden:false};
@@ -28,6 +28,7 @@ async function loadPage(store,post,actor="reception@example.test",board=null){
   const frappe={pages:{"lifeline-reception":{}},session:{user:actor},ui:{make_app_page:()=>({main:[root]})},user:{has_role:()=>false},set_route:()=>{},call:async({method,args,type})=>{
     if(type==="POST")return post(method,args);
     if(method.endsWith(".room_board")){if(board)return {message:await board()};return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",guest_choices:[{id:"LIFELINE SYNTHETIC GUEST",label:"Synthetic guest"}],rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};}
+    if(method.endsWith(".folio_summary")&&folio)return {message:await folio(args)};
     if(method.endsWith(".current_shift"))return {message:null};
     return {message:[]};
   }};
@@ -99,4 +100,21 @@ test("occupied room countdown uses server time, refreshes without mutation, and 
   unavailable=true;await page.tick();assert.equal(countdown(),"Countdown unavailable — refresh room board");
   unavailable=false;revision=2;await page.tick();assert.equal(countdown(),"Stay changed — refresh room board");
   assert.equal(calls.length,0,"Countdown never performs financial or stay mutations");
+});
+
+
+test("native folio displays exact cents and clears unavailable or mismatched readback",async()=>{
+  const calls=[],reads=[];
+  const board=()=>({classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",rooms:[{room:"TEST-02",room_label:"Fixture",readiness:"OCCUPIED",stay_id:"SYNTH-02",revision:1,due_at:"2026-12-16T07:00:00Z",sales_invoice:"INV-01"}]});
+  let result={classification:"SYNTHETIC",mutation:false,currency:"USD",room:"TEST-02",stay_id:"SYNTH-02",revision:1,state:"OUTSTANDING",invoice_id:"INV-01",billed_minor:"1500",outstanding_minor:"501"};
+  const page=await loadPage(storage(),async(...args)=>{calls.push(args);throw Error("read only");},"reception@example.test",board,args=>{reads.push(args);if(!result)throw Error("offline");return result;});
+  const node=()=>descendants(page.root).find(x=>x.attributes["aria-label"]==="Native folio balance");
+  const button=descendants(page.root).find(x=>x.textContent==="View native folio");
+  assert.ok(button);button.click();await flush();
+  assert.match(node().textContent,/Billed: USD 15\.00 · Outstanding: USD 5\.01/);
+  assert.equal(JSON.stringify(reads[0]),JSON.stringify({room:"TEST-02",stay_id:"SYNTH-02",revision:1}));
+  result={...result,state:"SETTLED",outstanding_minor:"0"};button.click();await flush();assert.match(node().textContent,/Outstanding: USD 0\.00 · SETTLED/);
+  result={...result,revision:2};button.click();await flush();assert.match(node().textContent,/Native folio unavailable/);
+  result=null;button.click();await flush();assert.match(node().textContent,/Native folio unavailable/);
+  assert.equal(calls.length,0);
 });
