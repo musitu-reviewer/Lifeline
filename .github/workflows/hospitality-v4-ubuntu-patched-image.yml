@@ -27,6 +27,8 @@ on:
       - 'ci/ubuntu_node_bench_ws_parent_trial.py'
       - 'ci/qualify_final_runtime_package.sh'
       - 'ci/verify_ubuntu_runtime_image.py'
+      - 'ci/ubuntu-runtime-image-scan.sh'
+      - 'ci/verified-scanner-release.sh'
       - 'ci/verify_combined_evidence.py'
       - 'ci/Dockerfile.ubuntu-node-bench'
       - 'ci/qualify_combined_native.sh'
@@ -131,6 +133,8 @@ jobs:
           artifact_ok 17044591636 49893374455 ubuntu-ws-parent-repair-49893374455-1 sha256:0fcaa4d1e07a109ecff45535d5ac50a7aacdeca2f80c46daa9f256b014353d63
           run_ok 49893374494 1660b1f0279e8b8fda60307fd9adf7b1c020e3638bf961a98b1f3de9ac726564
           gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17042064526 | jq -e '.workflow_run.id==49893374494 and .expired==false and .digest=="sha256:e6894c72c7c44814663b3a9eb86d544c0b0c594a7c56fb01a469fbc623d25af2"' >/dev/null
+          run_ok 49899859376 f6a0e89d5957bf6e636e743d5363137842fd270c1292073236ade144294deaaf
+          artifact_ok 17044789442 49899859376 official-scanner-release-49899859376-1 sha256:f8edfb4f9bafb4a0449f5022da9e927454bababaef31477f155c465c2cefd313
           run_ok 49897480683 f1dbf5f5e2cadbe848ec6ca5581894faea6e7f39ce477a49877df6147b3aa204
           artifact_ok 17043374881 49897480683 pebble-upstream-49897480683 sha256:24b6dd3fde0e538bf7d4c21fdbc655c4985e982b32e0670c2074a93cfbc36224
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
