@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
-[ "${CI_COMMIT_REF_NAME:-}" = "qualification/hospitality-v4-restic-acquisition-20261216" ]
+[ "${CI_COMMIT_REF_NAME:-}" = "qualification/hospitality-v4-ubuntu-runtime-closure-20261216" ]
 [ "$(id -u)" = 0 ]
 repo=$(pwd); out="$repo/foundation-evidence"
 [ -s "$out/dpkg-inventory.tsv" ] && [ -s "$out/p0-native.json" ]

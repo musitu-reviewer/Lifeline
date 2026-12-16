@@ -3,21 +3,19 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
 stages: [qualification]
-restic_backup_and_dual_scan:
+ubuntu_toolchain_closure:
   stage: qualification
   image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-  timeout: 15m
+  timeout: 20m
   interruptible: true
   script:
     - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
-    - bash -n ci/restic-acquisition.sh
-    - bash -n ci/restic-backup-compatibility.sh
-    - bash -n ci/p0-dual-scan.sh
     - bash ci/restic-acquisition.sh
     - bash ci/p0-runtime.sh
+    - bash ci/ubuntu-toolchain-probe.sh
     - bash ci/restic-backup-compatibility.sh
     - bash ci/p0-dual-scan.sh
   artifacts:
     when: always
-    paths: [restic-evidence/, foundation-evidence/]
+    paths: [foundation-evidence/, toolchain-evidence/, restic-evidence/]
     expire_in: 30 days

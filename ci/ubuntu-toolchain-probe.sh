@@ -8,7 +8,7 @@ umask 077
 out="$PWD/toolchain-evidence"; mkdir -p "$out"
 export DEBIAN_FRONTEND=noninteractive
 apt-get -y --no-remove upgrade
-apt-get -y --no-remove --no-install-recommends install python3.14 python3-lxml python3-opencv ffmpeg nodejs restic ca-certificates
+apt-get -y --no-remove --no-install-recommends install python3.14 python3-lxml python3-opencv ffmpeg nodejs ca-certificates
 apt-get check
 work=$(mktemp -d /tmp/lifeline-toolchain.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
@@ -16,7 +16,6 @@ dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${db:Status-
 python3.14 --version > "$out/python-version.txt"
 node --version > "$out/node-version.txt"
 ffmpeg -version > "$out/ffmpeg-version.txt"
-restic version > "$out/restic-version.txt"
 # Local deterministic video input, no remote media or codec downloads.
 ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc=size=64x48:rate=5:duration=2' -threads 1 -pix_fmt yuv420p -c:v mpeg4 -q:v 5 "$work/test.mp4"
 python3.14 - "$work" "$out" <<'PY'
@@ -61,62 +60,3 @@ const expected='2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
 assert.equal(crypto.createHash('sha256').update('hello').digest('hex'),expected);
 console.log(JSON.stringify({classification:'SCOPED_NODE_NATIVE_CRYPTO',versions:process.versions,sha256:'PASS',frappe_assets:'NOT_RUN',release_authorized:false}));
 JS
-mkdir "$work/source"
-printf '%s\n' 'synthetic invoice 15.00 USD' > "$work/source/folio.txt"
-cp "$work/test.mp4" "$work/source/codec.mp4"
-python3.14 -c 'import secrets;print(secrets.token_urlsafe(32))' > "$work/restic-password"
-export RESTIC_PASSWORD_FILE="$work/restic-password"
-restic -r "$work/backup" init > "$out/restic-init.txt"
-restic -r "$work/backup" backup "$work/source" > "$out/restic-backup.txt"
-restic -r "$work/backup" check --read-data > "$out/restic-check.txt"
-restic -r "$work/backup" restore latest --target "$work/restored" > "$out/restic-restore.txt"
-cmp "$work/source/folio.txt" "$work/restored$work/source/folio.txt"
-cmp "$work/source/codec.mp4" "$work/restored$work/source/codec.mp4"
-# Distribution builds omit self-update. Verify the fixed official release
-# against its detached signature and the publisher's documented full fingerprint.
-# Public artifact downloads only; no GitHub account or source-control dependency.
-mkdir -p "$out/publisher-restic" "$work/gnupg" "$work/release"
-chmod 700 "$work/gnupg"
-apt-get -y --no-remove --no-install-recommends install curl gnupg bzip2 ca-certificates
-export GNUPGHOME="$work/gnupg"
-curl --fail --location --proto '=https' --proto-redir '=https' --silent --show-error https://restic.net/gpg-key-alex.asc -o "$work/release/key.asc"
-gpg --batch --import "$work/release/key.asc" > "$out/publisher-restic/key-import.txt" 2>&1
-fingerprint=$(gpg --batch --with-colons --fingerprint --list-keys | awk -F: '$1=="fpr"{print $10;exit}')
-test "$fingerprint" = CF8F18F2844575973F79D4E191A6868BD3F7A907
-printf '%s\n' "$fingerprint" > "$out/publisher-restic/key-fingerprint.txt"
-for item in SHA256SUMS SHA256SUMS.asc restic_0.20.0_linux_amd64.bz2; do
-  curl --fail --location --proto '=https' --proto-redir '=https' --silent --show-error "https://github.com/restic/restic/releases/download/v0.20.0/$item" -o "$work/release/$item"
-done
-gpg --batch --status-fd 1 --verify "$work/release/SHA256SUMS.asc" "$work/release/SHA256SUMS" > "$out/publisher-restic/signature.txt" 2> "$out/publisher-restic/signature-diagnostic.txt"
-grep -E '^\[GNUPG:\] VALIDSIG .*CF8F18F2844575973F79D4E191A6868BD3F7A907' "$out/publisher-restic/signature.txt"
-(cd "$work/release"; awk '$2=="restic_0.20.0_linux_amd64.bz2" || $2=="*restic_0.20.0_linux_amd64.bz2" {print}' SHA256SUMS > selected.sha256; test "$(wc -l < selected.sha256)" -eq 1; sha256sum --check selected.sha256) | tee "$out/publisher-restic/acquisition.txt"
-cp "$work/release/SHA256SUMS" "$work/release/SHA256SUMS.asc" "$out/publisher-restic/"
-bzip2 -dc "$work/release/restic_0.20.0_linux_amd64.bz2" > "$out/publisher-restic/restic"
-chmod 755 "$out/publisher-restic/restic"
-unset GNUPGHOME
-test -x "$out/publisher-restic/restic"
-"$out/publisher-restic/restic" version | tee "$out/publisher-restic/version.txt"
-grep -Eq '^restic 0\.20\.0([[:space:]]|$)' "$out/publisher-restic/version.txt"
-sha256sum "$out/publisher-restic/restic" > "$out/publisher-restic/binary.sha256"
-# The new executable must actually read, verify and restore a repository made
-# by the old distribution executable, and write a new snapshot readable by itself.
-new="$out/publisher-restic/restic"
-"$new" -r "$work/backup" check --read-data > "$out/cross-version-check.txt"
-"$new" -r "$work/backup" restore latest --target "$work/restored-new" > "$out/cross-version-restore.txt"
-cmp "$work/source/folio.txt" "$work/restored-new$work/source/folio.txt"
-cmp "$work/source/codec.mp4" "$work/restored-new$work/source/codec.mp4"
-"$new" -r "$work/backup" backup "$work/source" > "$out/new-backup.txt"
-"$new" -r "$work/backup" check --read-data > "$out/new-check.txt"
-"$new" -r "$work/backup" restore latest --target "$work/restored-new-write" > "$out/new-restore.txt"
-cmp "$work/source/folio.txt" "$work/restored-new-write$work/source/folio.txt"
-cmp "$work/source/codec.mp4" "$work/restored-new-write$work/source/codec.mp4"
-# Remove the actually superseded binary/package from this disposable candidate.
-# This is a dependency replacement, never a scanner exclusion.
-apt-get -y remove restic
-test ! -e /usr/bin/restic
-install -m 0755 "$new" /usr/local/bin/restic
-hash -r
-cmp "$new" "$(command -v restic)"
-apt-get check
-dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${db:Status-Status}\n' > "$out/dpkg-inventory.tsv"
-printf '%s\n' '{"classification":"SCOPED_ENCRYPTED_BACKUP_RESTORE","old_version":"PASS","cross_version":"PASS","new_version":"PASS","independent_scanners":"PENDING","release_authorized":false}' > "$out/restic-summary.json"

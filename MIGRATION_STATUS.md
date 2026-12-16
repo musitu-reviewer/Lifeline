@@ -1,5 +1,5 @@
 # Branch snapshot
 
-Source: qualification/hospitality-v4-restic-acquisition-20261216 at 1ced980e5c4fb4c95d73ec6a8bf71d63420b5ffc.
+Source: qualification/hospitality-v4-ubuntu-runtime-closure-20261216 at 1212aa98585204f10d1c73075e706bfc6a476648.
 
 Public preservation snapshot only; no CI or release authorization.
