@@ -1,0 +1,64 @@
+name: Hospitality V4 official scanner release qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-scanner-releases.yml'
+      - 'ci/verified-scanner-release.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-scanner-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Qualify official release scanner route on disposable archive
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          out="$PWD/scanner-release-evidence"
+          mkdir "$out" "$work/context" "$work/scratch"
+          mkdir -p "$work/context/fixture/node_modules/lifeline-scanner-fixture"
+          printf '%s\n' '{"name":"lifeline-scanner-fixture","version":"1.0.0","main":"index.js"}' > "$work/context/fixture/node_modules/lifeline-scanner-fixture/package.json"
+          printf '%s\n' 'module.exports = "scanner qualification fixture";' > "$work/context/fixture/node_modules/lifeline-scanner-fixture/index.js"
+          printf '%s\n' 'FROM scratch' 'COPY fixture/ /fixture/' 'USER 1000' > "$work/context/Dockerfile"
+          docker build --network none -t lifeline-scanner-fixture:qualification "$work/context"
+          docker image inspect --format '{{.Id}}' lifeline-scanner-fixture:qualification > "$out/image-id.txt"
+          docker save -o "$work/image.tar" lifeline-scanner-fixture:qualification
+          sha256sum "$work/image.tar" | cut -d ' ' -f 1 > "$out/archive-sha256.txt"
+          bash -n ci/verified-scanner-release.sh
+          bash ci/verified-scanner-release.sh "$work/image.tar" "$out" "$work/scratch"
+          python3 - "$out" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          t,s,g=[json.loads((p/n).read_text()) for n in ("trivy.json","syft.json","grype.json")]
+          name="lifeline-scanner-fixture"
+          assert any(x.get("Name")==name and x.get("Version")=="1.0.0" for row in t["Results"] for x in row.get("Packages") or []), "Trivy fixture inventory absent"
+          assert any(x.get("name")==name and x.get("version")=="1.0.0" for x in s["artifacts"]), "Syft fixture inventory absent"
+          assert isinstance(g.get("matches"),list) and not g.get("ignoredMatches")
+          assert json.loads((p/"grype-db.json").read_text())["valid"] is True
+          assert json.loads((p/"secret-count.json").read_text())["detected"]==0
+          (p/"report.json").write_text(json.dumps({"classification":"SCOPED_OFFICIAL_SCANNER_RELEASE_ROUTE","archive_catalogued_by_both":True,"grype_database_valid":True,"offline_scan":"PASS","actual_runtime_scanned":False,"release_authorized":False},indent=2)+"\n")
+          PY
+      - name: Hash evidence
+        if: always()
+        run: |
+          if [ -d scanner-release-evidence ]; then
+            (cd scanner-release-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: official-scanner-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: scanner-release-evidence/
+          if-no-files-found: error
+          retention-days: 14
