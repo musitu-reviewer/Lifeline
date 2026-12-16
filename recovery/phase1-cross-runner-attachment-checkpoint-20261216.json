@@ -1,0 +1,24 @@
+{
+  "classification": "SCOPED_NATIVE_CROSS_RUNNER_ATTACHMENT_RESTORE_PASS_NOT_RELEASE",
+  "source_commit": "d73ffc2f84dc294f20f091f863f6d04a1ce88a3368369539e2e95480edb50892",
+  "run": 49852559172,
+  "source_job": 153615536077,
+  "recipient_job": 153615536858,
+  "consolidate_job": 153619466950,
+  "artifact": 17026022075,
+  "artifact_digest": "sha256:7e8904c856c9cea42828f92cd9c984795aad01fbd88d706e4d28c278da0ab715",
+  "verified_files": {
+    "source": 29,
+    "recipient": 28
+  },
+  "ciphertext_sha256": "1c46e068ea99db376a9f162843202d9c9f244fc36ed5f6fe365978cc52bdcdb7",
+  "attachment_manifest_sha256": "66c70bb06c461bf60fe93b0921561188cffe79141170de81b0cc8c0e1237ccf6",
+  "restored_site_files": 4,
+  "native_attachments": 2,
+  "destination_replays": 100,
+  "duplicates": 0,
+  "native_financial_readback": "PASS",
+  "physical_host": "NOT_ESTABLISHED",
+  "production_key_custody": "NOT_RUN",
+  "release_authorized": false
+}

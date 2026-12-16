@@ -63,7 +63,15 @@ site_admin=$(python3 -c 'import secrets;print(secrets.token_hex(32))')
 printf "CREATE USER 'lifeline_fixture_admin'@'127.0.0.1' IDENTIFIED BY '%s'; GRANT ALL PRIVILEGES ON *.* TO 'lifeline_fixture_admin'@'127.0.0.1' WITH GRANT OPTION;\n" "$db_admin" | mariadb --no-defaults --socket="$tmp/db/mysql.sock" -u root
 mariadb --version > "$out/mariadb-version.txt"
 redis-server --version > "$out/redis-version.txt"
-cp -a "$repo/lifeline_hospitality" "$bench_dir/apps/lifeline_hospitality"
+initial_source="$repo/lifeline_hospitality"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = installation-rehearsal ]; then
+  test "$runtime_mode" = publisher
+  test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 synthetic installation rollback'
+  test "${GITHUB_REPOSITORY_ID:-}" = 1498891738
+  test "$(git -c safe.directory="$repo/previous-source" -C "$repo/previous-source" rev-parse HEAD)" = '65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
+  initial_source="$repo/previous-source/lifeline_hospitality"
+fi
+cp -a "$initial_source" "$bench_dir/apps/lifeline_hospitality"
 # Publisher images need not create a same-name Unix group. Preserve the actual app user identity.
 frappe_uid=$(id -u "$app_user")
 frappe_gid=$(id -g "$app_user")
@@ -174,6 +182,10 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = installation-rehearsal ]; then
+  source "$repo/ci/native-installation-rehearsal.sh"
+  exit 0
+fi
 case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
   cross-runner-source|cross-runner-recipient)
     cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"
