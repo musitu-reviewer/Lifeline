@@ -1,0 +1,6 @@
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install python3.14 python3.14-dev python3.14-venv python3-packaging python3-pip build-essential cmake ninja-build pkg-config ca-certificates ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libjpeg-dev libpng-dev libtiff-dev libwebp-dev libopenjp2-7-dev libopenexr-dev libtbb-dev libv4l-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev zlib1g-dev libeigen3-dev; \
+    apt-get check; rm -rf /var/lib/apt/lists/*

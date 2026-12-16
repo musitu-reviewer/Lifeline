@@ -1,0 +1,48 @@
+name: Hospitality V4 OpenCV system FFmpeg rebuild
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-opencv-rebuild.yml'
+      - 'ci/Dockerfile.opencv-system-wheel'
+      - 'ci/opencv_system_wheel.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact_opencv_source:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Recover exact OpenCV source, build offline and verify native media
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p opencv-rebuild-evidence
+          docker build --platform linux/amd64 -f ci/Dockerfile.opencv-system-wheel -t lifeline-opencv-builder:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-opencv-builder:qualification > opencv-rebuild-evidence/builder-image-id.txt
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/opencv_system_wheel.py:/probe/opencv_system_wheel.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          rc=0
+          docker run "${common[@]}" lifeline-opencv-builder:qualification /probe/opencv_system_wheel.py acquire || rc=$?
+          if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-opencv-builder:qualification /probe/opencv_system_wheel.py build || rc=$?; fi
+          if [ -d "$work/opencv-evidence" ]; then cp -a "$work/opencv-evidence/." opencv-rebuild-evidence/; fi
+          exit "$rc"
+      - name: Hash scoped metadata
+        if: always()
+        run: |
+          if [ -d opencv-rebuild-evidence ]; then
+            (cd opencv-rebuild-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: opencv-rebuild-${{ github.run_id }}-${{ github.run_attempt }}
+          path: opencv-rebuild-evidence/
+          if-no-files-found: error
+          retention-days: 14
