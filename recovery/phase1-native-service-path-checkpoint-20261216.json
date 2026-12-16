@@ -1,0 +1,25 @@
+{
+  "classification": "COMBINED_NATIVE_PREFLIGHT_FAILURE_NOT_RELEASE",
+  "run": 49850555934,
+  "job": 153608330280,
+  "artifact": 17027847210,
+  "artifact_digest": "sha256:c6e985a74fc6d9337181cdd82522e918895bdeeb563a8e7fbaea26250e2e7b33",
+  "image_id": "sha256:39fb964544a7abb7830175d1c766ab3b19846c8aceeca659ef630ac59f28ffc6",
+  "source_commit": "4dba9f29eed5868ffd0a6dcbd6553466e7a108bc6d5cccbe440775679cd0e7d7",
+  "native_exit": 1,
+  "last_successful_executable": "/usr/bin/mariadb-install-db",
+  "next_required_executable": "mariadbd",
+  "diagnosis": "Runtime PATH omits system sbin directories; candidate correction includes complete standard PATH and build-time executable closure verification.",
+  "trivy": {
+    "critical": 6,
+    "high": 128
+  },
+  "grype": {
+    "critical": 6,
+    "high": 127
+  },
+  "secret_count": 0,
+  "ignored_records": 0,
+  "browser": "TLS_HANDOFF_NOT_REACHED",
+  "release_authorized": false
+}
