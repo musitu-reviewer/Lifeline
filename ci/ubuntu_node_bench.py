@@ -110,6 +110,21 @@ def build():
     e["PATH"]=str(wrapper)+":"+e["PATH"]
     for i,p in enumerate(DIRS):
         run(f"yarn-offline-{i}",["yarn","install","--offline","--frozen-lockfile","--force","--non-interactive","--production=false"],p,e,timeout=1200)
+    # Reproduce frappe.bundler.generate_assets_map: the public asset tree
+    # must expose the same locally installed, frozen Node dependency tree.
+    # Use relative links inside the scratch bench; no upstream source edits.
+    for app in ("frappe","erpnext"):
+        root=APPS/app
+        modules=root/"node_modules"
+        public=root/app/"public"
+        link=public/"node_modules"
+        require(modules.is_dir() and modules.resolve().is_relative_to(BENCH),"Missing local Node dependency tree")
+        require(not link.exists() and not link.is_symlink(),"Unexpected public Node dependency path")
+        link.symlink_to(os.path.relpath(modules,public),target_is_directory=True)
+        require(link.resolve()==modules.resolve(),"Asset dependency link mismatch")
+    css=FRAPPE/"frappe/public/node_modules/highlight.js/styles/tomorrow.css"
+    require(css.is_file(),"Frozen Desk stylesheet absent")
+    (OUT/"asset-links.json").write_text(json.dumps({"classification":"SCOPED_NATIVE_ASSET_LINKS","highlight_stylesheet_sha256":sha(css),"apps":["frappe","erpnext"]},indent=2))
     run("desk-build",["node","esbuild","--production","--apps","frappe,erpnext","--run-build-command"],FRAPPE,e,timeout=1800)
     run("framework-islands",["node","ui/vite/island/build-framework.js","--production"],FRAPPE,e,timeout=900)
     run("page-islands",["node","ui/vite/island/build-pages.js","--production"],FRAPPE,e,timeout=900)
