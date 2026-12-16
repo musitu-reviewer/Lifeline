@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-ubuntu-python-lock-recovery-20261216",
-  "source_commit": "f9d42335e3ff66560bb3bcfd923b0f1aa570580e",
-  "source_files": 94,
+  "source_branch": "qualification/hospitality-v4-ubuntu-source-builds-20261216",
+  "source_commit": "67dcd07f77ce6a736e8d49f537866b3e573ffe4f",
+  "source_files": 95,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
