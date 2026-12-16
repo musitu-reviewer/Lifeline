@@ -8,6 +8,11 @@ on:
       - 'ci/verify_restic_transfer.py'
       - 'ci/verify_opencv_transfer.py'
       - 'ci/verify_integrated_media.py'
+      - 'ci/verify_integrated_desk.py'
+      - 'ci/verify_integrated_desk_coverage.py'
+      - 'ci/Dockerfile.ubuntu-desk-runtime'
+      - 'ci/ubuntu_node_bench.py'
+      - 'ci/Dockerfile.ubuntu-node-bench'
   workflow_dispatch:
 permissions:
   contents: read
@@ -125,18 +130,52 @@ jobs:
           subprocess.run([py,"-m","pip","--isolated","install","--no-index","--no-deps","--force-reinstall",str(wheel)],check=True)
           subprocess.run([py,"-m","pip","check"],check=True)
           '
-          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
+          # Reconstruct Bench and every Desk bundle in the same build session.
+          # Neither prior metadata-only artifacts nor unrelated image tags are
+          # substitutes for the actual rebuilt bytes.
+          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_node.py:/probe.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          docker start -a "$cid"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
+          docker cp "$cid:/tmp/node-recovery-evidence/assets.json" "$work/publisher-assets.json"
+          docker rm "$cid" >/dev/null
+          trap 'rm -rf "$work"' EXIT
+          docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
+          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          desk_rc=0
+          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench.py acquire || desk_rc=$?
+          if [ "$desk_rc" = 0 ]; then
+            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench.py build || desk_rc=$?
+          fi
+          if [ -d "$work/node-bench-evidence" ]; then
+            mkdir "$out/node-bench-evidence"
+            cp -a "$work/node-bench-evidence/." "$out/node-bench-evidence/"
+          fi
+          test "$desk_rc" = 0
           mkdir "$work/runtime-context"
           mkdir "$work/runtime-context/restic-transfer"
           cp qualified-restic-transfer/restic_0.20.0+lifeline1_amd64.deb "$work/runtime-context/restic-transfer/"
           mv "$work/qualified-venv" "$work/runtime-context/qualified-venv"
           docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-patched-runtime -t lifeline-ubuntu-runtime:qualification "$work/runtime-context"
+          # Derive one disposable combined image. Keep the rebuilt application
+          # and dependency trees visible to scanners; do not prune findings.
+          docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/service-image-id.txt"
+          docker tag lifeline-ubuntu-runtime:qualification lifeline-ubuntu-service:qualification
+          mkdir "$work/desk-runtime-context"
+          mv "$work/bench" "$work/bench-venv" "$work/desk-runtime-context/"
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-desk-runtime -t lifeline-ubuntu-runtime:qualification "$work/desk-runtime-context"
+          docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/combined-image-id.txt"
+          desk_probe_rc=0
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_desk.py:/probe/desk.py:ro" -v "$out/node-bench-evidence:/probe/evidence:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/desk.py /probe/evidence > "$out/integrated-desk.json" || desk_probe_rc=$?
           media_rc=0
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_media.py:/probe/media.py:ro" -v "$out/opencv-transfer-verification.json:/probe/expected.json:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/media.py /probe/expected.json > "$out/integrated-media.json" || media_rc=$?
           # Keep both scanners' evidence even if application media fails.
           scan_rc=0
           bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image" || scan_rc=$?
-          test "$media_rc" = 0 && test "$scan_rc" = 0
+          coverage_rc=0
+          python3 ci/verify_integrated_desk_coverage.py "$out/integrated-desk.json" "$out/runtime-image" > "$out/integrated-desk-coverage.json" || coverage_rc=$?
+          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0
       - name: Hash metadata evidence
         if: always()
         run: |

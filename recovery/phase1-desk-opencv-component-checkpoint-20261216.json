@@ -1,0 +1,24 @@
+{
+  "classification": "SCOPED_COMPONENT_BUILD_CHECKPOINT_NOT_RELEASE",
+  "desk": {
+    "run": 49791468757,
+    "job": 153399913952,
+    "artifact": 16995584289,
+    "bundles": 86,
+    "missing": 0,
+    "bench": "5.31.1",
+    "bench_cli": "PASS",
+    "native_site": "NOT_RUN"
+  },
+  "opencv": {
+    "run": 49787638696,
+    "job": 153386724968,
+    "artifact": 16994709241,
+    "artifact_digest": "sha256:6e7bf958672d71e536685bad65a3e277f30b328e9fee436303469c0b011e3dbe",
+    "wheel_sha256": "88a56d83607716f15ee90d33edef326899b6edf77b0664ca1ad4fdac4ea8bdec",
+    "module_parity": "PASS",
+    "system_ffmpeg_linkage": "PASS",
+    "integrated_scan": "NOT_RUN_AT_CHECKPOINT"
+  },
+  "release_authorized": false
+}
