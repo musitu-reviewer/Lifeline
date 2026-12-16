@@ -1,7 +1,10 @@
 # Sourced only by the guarded disposable native application harness.
-test "$runtime_mode" = publisher
 test "${LIFELINE_QUALIFICATION_MODE:-}" = tari-gateway
-test "$GITHUB_WORKFLOW" = 'Hospitality V4 isolated native Tari gateway'
+case "$runtime_mode" in
+  publisher) test "$GITHUB_WORKFLOW" = 'Hospitality V4 isolated native Tari gateway';;
+  ubuntu-combined) test "$GITHUB_WORKFLOW" = 'Hospitality V4 Ubuntu patched service image integration';;
+  *) exit 1;;
+esac
 test "$GITHUB_REPOSITORY_ID" = 1498891738
 test -S /bridge/llama.sock
 [[ "$LIFELINE_BRIDGE_UID" =~ ^[1-9][0-9]*$ ]]

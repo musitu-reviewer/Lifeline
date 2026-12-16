@@ -30,6 +30,10 @@ on:
       - 'ci/verify_combined_evidence.py'
       - 'ci/Dockerfile.ubuntu-node-bench'
       - 'ci/qualify_combined_native.sh'
+      - 'ci/qualify_combined_tari.sh'
+      - 'ci/native_tari_gateway.py'
+      - 'ci/native-tari-gateway.sh'
+      - 'ci/verify_native_tari_gateway.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -221,7 +225,9 @@ jobs:
           bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" || native_rc=$?
           browser_rc=0
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
-          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0
+          tari_rc=0
+          bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
+          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
           bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"

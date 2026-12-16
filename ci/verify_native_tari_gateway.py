@@ -2,7 +2,7 @@
 import json,math,pathlib,re,sys
 from collect_release_dossier import inventory,read,require,digest
 
-def check_records(rows):
+def check_records(rows, combined=False):
     require(isinstance(rows,list) and len(rows)==2 and all(isinstance(x,dict) for x in rows),"Expected exactly startup and native gateway records")
     startup,native=rows
     require(startup.get("classification")=="SCOPED_NATIVE_TARI_STARTUP_INFERENCE" and startup.get("release_authorized") is False,
@@ -15,7 +15,7 @@ def check_records(rows):
             "Invalid startup latency")
     require(native["startup"]=={k:startup[k] for k in ("startup_inference","latency_ms","startup_timeout_seconds","request_timeout_seconds")},
             "Native startup evidence differs")
-    require(native["native_runtime"]=="PUBLISHER_FIXTURE" and native["actual_model"]=="LOOPBACK_VIA_ISOLATED_UNIX_SOCKET" and
+    require(native["native_runtime"]==("UBUNTU_COMBINED_FIXTURE" if combined else "PUBLISHER_FIXTURE") and native["actual_model"]=="LOOPBACK_VIA_ISOLATED_UNIX_SOCKET" and
             native["authorized_readback"]=="PASS" and native["persisted_state_unchanged"] is True and
             type(native["financial_mutations"]) is int and native["financial_mutations"]==0 and
             native["unauthorized_actors_denied"]==["Guest","Administrator"] and native["unsupported_requests_denied"]==3,

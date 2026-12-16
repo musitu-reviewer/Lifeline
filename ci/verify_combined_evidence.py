@@ -1,6 +1,7 @@
 """Independent, read-only review of one combined-runtime artifact; never a release decision."""
 import json,pathlib,re,sys
 from collect_release_dossier import inventory,read,one,require
+from verify_native_tari_gateway import check_records
 
 def bind_image(root):
     values=[(root/name).read_text().strip() for name in
@@ -67,10 +68,18 @@ def review(root):
             "Independent cashier readback failed")
     require(browser["physical_audio"]==browser["physical_print"]==br["physical_audio"]==br["physical_print"]=="NOT_RUN",
             "Unexpected physical acceptance claim")
+    t=root/"native-tari"
+    identity=read(t,"image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY")
+    require(identity["app_image_id"]==image and re.fullmatch(r"sha256:[a-f0-9]{64}",identity["model_sidecar_image_id"]) and identity["app_network"]==identity["model_network"]=="none" and identity["runtime_packages_reinstalled"] is False and identity["native_authority"]=="PASS" and identity["model_sidecar_security"]==identity["physical_audio"]=="NOT_RUN","Tari image identity or qualification scope differs")
+    admission=read(t,"native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME")
+    require(admission["packages_reinstalled"] is False,"Tari runtime reinstalled")
+    model=read(t,"gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD")
+    require(model["offline_build"]=="PASS" and all(re.fullmatch(r"[a-f0-9]{64}",model[k]) for k in ("model_sha256","server_sha256")),"Tari model artifact identity missing")
+    check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
             "finance":"PASS","browser":"PASS","same_host_restore":"PASS","separate_host":"NOT_ESTABLISHED",
-            "offline_tari":"NOT_ESTABLISHED_BY_THIS_ARTIFACT","physical_hardware":"NOT_RUN",
+            "offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"NOT_RUN","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 
 if __name__=="__main__":

@@ -15,7 +15,10 @@ runtime_mode="${LIFELINE_RUNTIME_MODE:-publisher}"
 app_user=frappe
 if [ "$runtime_mode" = ubuntu-combined ]; then
   app_user=lifeline
-  test "${LIFELINE_QUALIFICATION_MODE:-financial}" = financial
+  case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
+    financial|tari-gateway) ;;
+    *) exit 1;;
+  esac
   test "$(readlink -f "$bench_dir/env")" = /work/qualified-venv
 fi
 [ -d "$bench_dir/apps/frappe" ] && [ -d "$bench_dir/apps/erpnext" ]
@@ -26,11 +29,19 @@ repo=$(pwd)
 out="$repo/native-evidence"; mkdir -p "$out"
 export DEBIAN_FRONTEND=noninteractive
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = tari-gateway ]; then
-  test "$runtime_mode" = publisher
-  test "$GITHUB_WORKFLOW" = 'Hospitality V4 isolated native Tari gateway'
   test "$GITHUB_REPOSITORY_ID" = 1498891738
+  case "$runtime_mode" in
+    publisher)
+      test "$GITHUB_WORKFLOW" = 'Hospitality V4 isolated native Tari gateway'
+      /usr/bin/python3 -c 'import setuptools,wheel'
+      ;;
+    ubuntu-combined)
+      test "$GITHUB_WORKFLOW" = 'Hospitality V4 Ubuntu patched service image integration'
+      test -x /work/bench-venv/bin/bench
+      ;;
+    *) exit 1;;
+  esac
   for executable in mariadb-install-db mariadbd mariadb mariadb-admin redis-server redis-cli setpriv pgrep socat; do command -v "$executable"; done
-  /usr/bin/python3 -c 'import setuptools,wheel'
 elif [ "$runtime_mode" = publisher ]; then
 apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
 if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi

@@ -16,13 +16,15 @@ def wait_model():
         time.sleep(.25)
     raise ValueError("Isolated model proxy not ready")
 def main():
-    from github_qualification_context import validate
-    validate(os.environ,"native_erpnext_baseline")
-    require(os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 isolated native Tari gateway" and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738","Exact synthetic qualification context required")
+    from github_qualification_context import native_runtime
+    bench=native_runtime(os.environ)
+    combined=os.environ.get("LIFELINE_RUNTIME_MODE")=="ubuntu-combined"
+    workflow="Hospitality V4 Ubuntu patched service image integration" if combined else "Hospitality V4 isolated native Tari gateway"
+    require(os.environ.get("GITHUB_WORKFLOW")==workflow and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("LIFELINE_QUALIFICATION_MODE")=="tari-gateway","Exact synthetic qualification context required")
     require(os.getuid()!=0 and os.getgid()!=0,"Nonroot app identity required")
     parser=argparse.ArgumentParser();parser.add_argument("--sites-path",type=pathlib.Path,required=True);args=parser.parse_args()
     sites=args.sites_path.resolve()
-    require(sites==pathlib.Path("/home/frappe/frappe-bench/sites"),"Wrong native fixture")
+    require(sites==pathlib.Path(bench)/"sites","Wrong native fixture")
     config=sites/SITE/"site_config.json"
     require(config.is_file() and not config.is_symlink(),"Native config missing")
     cfg=json.loads(config.read_text())
@@ -79,7 +81,7 @@ def main():
         frappe.set_user("Administrator")
         after=persisted()
         require(after==before,"Tari modified persisted native room, stay or financial state")
-        report={"classification":"SCOPED_NATIVE_TARI_AUTHORITATIVE_GATEWAY","native_runtime":"PUBLISHER_FIXTURE","actual_model":"LOOPBACK_VIA_ISOLATED_UNIX_SOCKET","authorized_readback":"PASS","unsupported_requests_denied":3,"unauthorized_actors_denied":denied,"persisted_state_unchanged":True,"financial_mutations":0,"startup":startup,"probes":probes,"physical_audio":"NOT_RUN","exact_scanned_combined_image":"NOT_RUN","release_authorized":False}
+        report={"classification":"SCOPED_NATIVE_TARI_AUTHORITATIVE_GATEWAY","native_runtime":"UBUNTU_COMBINED_FIXTURE" if combined else "PUBLISHER_FIXTURE","actual_model":"LOOPBACK_VIA_ISOLATED_UNIX_SOCKET","authorized_readback":"PASS","unsupported_requests_denied":3,"unauthorized_actors_denied":denied,"persisted_state_unchanged":True,"financial_mutations":0,"startup":startup,"probes":probes,"physical_audio":"NOT_RUN","exact_scanned_combined_image":"NOT_RUN","release_authorized":False}
         print(json.dumps(report,sort_keys=True),flush=True)
     finally:frappe.db.rollback();frappe.destroy()
 if __name__=="__main__":main()
