@@ -52,7 +52,7 @@ class LocalIntent(unittest.TestCase):
     import json
     from unittest.mock import patch
     from lifeline_hospitality.local_model import select
-    payloads=[('{"tool":"rooms.list_available","args":{}}',"rooms.list_available"),('{"tool":"checkout","args":{}}',None),('{"tool":"rooms.list_available","tool":"checkout","args":{}}',None)]
+    payloads=[('"A"',"rooms.list_available"),('"D"',"stays.list_due"),('"N"',None),('"checkout"',None),('{"tool":"rooms.list_available","args":{}}',None),('{"tool":"checkout","args":{}}',None),('{"tool":"rooms.list_available","tool":"checkout","args":{}}',None)]
     for raw,want in payloads:
       with patch("lifeline_hospitality.local_model.http.client.HTTPConnection") as conn:
         r=conn.return_value.getresponse.return_value;r.status=200
