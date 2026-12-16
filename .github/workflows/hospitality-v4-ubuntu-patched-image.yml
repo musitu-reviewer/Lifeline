@@ -5,7 +5,9 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-ubuntu-patched-image.yml'
       - 'ci/Dockerfile.ubuntu-patched-runtime'
-      - 'ci/verify_restic_transfer.py'
+      - 'ci/verify_restic_xnet_transfer.py'
+      - 'ci/install_esbuild_replacement.py'
+      - 'ci/verify_integrated_esbuild.py'
       - 'ci/verify_opencv_transfer.py'
       - 'ci/verify_integrated_media.py'
       - 'ci/native-browser-host.sh'
@@ -40,8 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
-            metadata=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49785297811)
-            jq -e '.head_sha=="d674ad2ca640a6eb6cdd5efb423a7cc08e0f7d02a8cbca2890de484a6577f68f" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$metadata" >/dev/null
+            metadata=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49798581789)
+            jq -e '.head_sha=="e4f1dd7c0b8d2aa12f9157cf6d55ad81992dd7218cc7ddf9998ec284f4a81b3c" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$metadata" >/dev/null
             if [ "$(jq -r .status <<<"$metadata")" = completed ]; then
               jq -e '.conclusion=="success"' <<<"$metadata" >/dev/null
               exit 0
@@ -53,9 +55,24 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49785297811
-          name: restic-qualified-package-49785297811-1
+          run-id: 49798581789
+          name: restic-xnet-qualified-package-49798581789-1
           path: qualified-restic-transfer
+      - name: Verify exact qualified Restic and esbuild artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17000640287 | jq -e '.workflow_run.id==49798581789 and .name=="restic-xnet-qualified-package-49798581789-1" and .expired==false and .digest=="sha256:60d51724f4b5d9dc64e439a8a9885d97e22012661e2654e51d35c65bd625ffa4"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49798581715 | jq -e '.head_sha=="e4f1dd7c0b8d2aa12f9157cf6d55ad81992dd7218cc7ddf9998ec284f4a81b3c" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/16999831908 | jq -e '.workflow_run.id==49798581715 and .name=="esbuild-fixed-go-transfer-49798581715-1" and .expired==false and .digest=="sha256:4f6e55ba7bedd9f5e4a47c8cbfb26e91f2d7f2feddcc1259b8303096f7b59284"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49798581715
+          name: esbuild-fixed-go-transfer-49798581715-1
+          path: qualified-esbuild-transfer
       - name: Require exact OpenCV qualification and transfer
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,7 +138,7 @@ jobs:
           subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","--isolated","install","--no-index","--no-deps",str(wheels[0])],check=True)
           subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","check"],check=True)
           '
-          python3 ci/verify_restic_transfer.py qualified-restic-transfer > "$out/restic-transfer-verification.json"
+          python3 ci/verify_restic_xnet_transfer.py qualified-restic-transfer > "$out/restic-transfer-verification.json"
           python3 ci/verify_opencv_transfer.py qualified-opencv-transfer > "$out/opencv-transfer-verification.json"
           # The verified replacement has exactly the same distribution and
           # version as the recovered lock. Do not change unrelated packages.
@@ -147,7 +164,8 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          cp -a qualified-esbuild-transfer "$work/"
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
           desk_rc=0
           docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench.py acquire || desk_rc=$?
           if [ "$desk_rc" = 0 ]; then
@@ -160,7 +178,7 @@ jobs:
           test "$desk_rc" = 0
           mkdir "$work/runtime-context"
           mkdir "$work/runtime-context/restic-transfer"
-          cp qualified-restic-transfer/restic_0.20.0+lifeline1_amd64.deb "$work/runtime-context/restic-transfer/"
+          cp qualified-restic-transfer/restic_0.20.0+lifeline2_amd64.deb "$work/runtime-context/restic-transfer/"
           mv "$work/qualified-venv" "$work/runtime-context/qualified-venv"
           docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-patched-runtime -t lifeline-ubuntu-runtime:qualification "$work/runtime-context"
           # Derive one disposable combined image. Keep the rebuilt application
@@ -175,6 +193,8 @@ jobs:
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_desk.py:/probe/desk.py:ro" -v "$out/node-bench-evidence:/probe/evidence:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/desk.py /probe/evidence > "$out/integrated-desk.json" || desk_probe_rc=$?
           media_rc=0
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_media.py:/probe/media.py:ro" -v "$out/opencv-transfer-verification.json:/probe/expected.json:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/media.py /probe/expected.json > "$out/integrated-media.json" || media_rc=$?
+          esbuild_rc=0
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_esbuild.py:/probe/esbuild.py:ro" -v "$out/node-bench-evidence/esbuild-replacement.json:/probe/expected.json:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/esbuild.py /probe/expected.json > "$out/integrated-esbuild.json" || esbuild_rc=$?
           # Keep both scanners' evidence even if application media fails.
           scan_rc=0
           bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image" || scan_rc=$?
@@ -184,7 +204,7 @@ jobs:
           bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" || native_rc=$?
           browser_rc=0
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
-          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0
+          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0
       - name: Hash metadata evidence
         if: always()
         run: |

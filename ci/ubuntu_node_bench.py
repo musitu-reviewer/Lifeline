@@ -124,6 +124,9 @@ def build():
     e["PATH"]=str(wrapper)+":"+e["PATH"]
     for i,p in enumerate(DIRS):
         run(f"yarn-offline-{i}",["yarn","install","--offline","--frozen-lockfile","--force","--non-interactive","--production=false"],p,e,timeout=1200)
+    if os.environ.get("LIFELINE_ESBUILD_REPLACEMENT")=="1":
+        run("esbuild-verified-replacement",[sys.executable,"/probe/install_esbuild_replacement.py","/work/qualified-esbuild-transfer",str(BENCH),str(OUT/"esbuild-replacement.json")],env=e)
+
     # Reproduce frappe.bundler.generate_assets_map: the public asset tree
     # must expose the same locally installed, frozen Node dependency tree.
     # Use relative links inside the scratch bench; no upstream source edits.
