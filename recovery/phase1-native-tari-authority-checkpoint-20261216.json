@@ -1,0 +1,29 @@
+{
+  "classification": "SCOPED_NATIVE_TARI_GATEWAY_READBACK_PASS_CONSOLIDATION_FAIL_NOT_RELEASE",
+  "run": 49865114470,
+  "job": 153660076527,
+  "artifact": 17030644203,
+  "artifact_digest": "sha256:dcef1631ad8af5bb7fba5c4ad4cea1e1631e9fbaef92c8ee78310171dab0b231",
+  "source_commit": "69e408c60eb0206b922627d55eebe39c1d129fb5bda6efa7d2828aa9d9cef513",
+  "native_authority": "PASS",
+  "startup_ms": 6593.563,
+  "request_ms": [
+    1522.287,
+    1369.976,
+    1558.963,
+    1421.837,
+    1382.898
+  ],
+  "financial_mutations": 0,
+  "unsupported_denials": 3,
+  "unauthorized_actors_denied": [
+    "Guest",
+    "Administrator"
+  ],
+  "persisted_state_unchanged": true,
+  "workflow_conclusion": "failure",
+  "failure": "JSONDecodeError: Extra data from two legitimate JSONL records",
+  "physical_audio": "NOT_RUN",
+  "same_combined_image": "NOT_RUN",
+  "release_authorized": false
+}

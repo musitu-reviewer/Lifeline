@@ -10,6 +10,7 @@ on:
       - 'ci/tari-gateway-sidecar.sh'
       - 'ci/native-tari-gateway.sh'
       - 'ci/native_tari_gateway.py'
+      - 'ci/verify_native_tari_gateway.py'
       - 'lifeline_hospitality/lifeline_hospitality/local_model.py'
   workflow_dispatch:
 permissions:
@@ -64,16 +65,9 @@ jobs:
           rc=$(docker inspect --format '{{.State.ExitCode}}' "$appcid")
           sudo chown -R "$(id -u):$(id -g)" gateway-evidence/native
           test "$rc" = 0
-          python3 - <<'PY'
-          import json,pathlib
-          root=pathlib.Path("gateway-evidence")
-          model=json.loads((root/"gateway-model-build.json").read_text())
-          native=json.loads((root/"native/native-tari-gateway.json").read_text())
-          assert native["authorized_readback"]=="PASS" and native["persisted_state_unchanged"] is True
-          report={"classification":"ISOLATED_ACTUAL_MODEL_NATIVE_AUTHORITY","model_sha256":model["model_sha256"],"server_sha256":model["server_sha256"],"model_network":"none","application_network":"none","only_shared_interface":"synthetic Unix socket","native_authority":"PASS","physical_audio":"NOT_RUN","same_combined_image":"NOT_RUN","release_authorized":False}
-          (root/"report.json").write_text(json.dumps(report,indent=2)+"\n")
-          print(json.dumps(report))
-          PY
+          (cd gateway-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          python3 ci/verify_native_tari_gateway.py gateway-evidence "$work/gateway-report.json"
+          mv "$work/gateway-report.json" gateway-evidence/report.json
       - name: Hash bounded qualification evidence
         if: always()
         run: |
