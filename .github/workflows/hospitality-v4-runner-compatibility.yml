@@ -1,0 +1,32 @@
+name: Hospitality V4 standard runner compatibility probe
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-runner-compatibility.yml'
+      - 'ci/runner_compatibility.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner_compatibility:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Probe stock runner without changing its security policy
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p runner-evidence
+          python3 ci/runner_compatibility.py | tee runner-evidence/report.json
+          (cd runner-evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: runner-compatibility-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runner-evidence/
+          if-no-files-found: error
+          retention-days: 14
