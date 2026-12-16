@@ -6,6 +6,10 @@ on:
       - '.github/workflows/hospitality-v4-tari-models.yml'
       - 'ci/Dockerfile.tari-models'
       - 'ci/tari_models.py'
+      - 'hardware/offline_voice_probe.py'
+      - 'ci/evaluate_tari_intents.py'
+      - 'specification/tari-intent-evaluation-v1.json'
+      - 'lifeline_hospitality/lifeline_hospitality/local_model.py'
   workflow_dispatch:
 permissions:
   contents: read

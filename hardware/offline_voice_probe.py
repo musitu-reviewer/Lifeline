@@ -2,6 +2,7 @@
 No model or binary acquisition; operator supplies locally pinned files. No live mic.
 """
 import argparse, hashlib, json, pathlib, subprocess, tempfile, wave, time, os
+STAGE="manifest"
 def verify(path,expected):
     p=pathlib.Path(path)
     if p.is_symlink() or not p.is_file() or not isinstance(expected,str) or len(expected)!=64:
@@ -16,6 +17,7 @@ def run(args,env,inp=None):
                     env=env,timeout=30,check=True)
     return round(time.monotonic()-t,3)
 def main():
+    global STAGE
     p=argparse.ArgumentParser()
     p.add_argument("manifest",type=pathlib.Path)
     p.add_argument("--synthetic-isolated-host",action="store_true",required=True)
@@ -29,15 +31,31 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lifeline-voice-synthetic-") as d:
         root=pathlib.Path(d); wav=root/"speech.wav"; pcm=root/"pcm.wav"; stem=root/"transcript"
         env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","HOME":d,"TMPDIR":d}
-        tts=run([files["piper_cli"],"-m",files["piper_voice"],"-f",str(wav)],env,b"Room seven is due.\n")
+        STAGE="tts"
+        # The pinned Piper 1.9.2 CLI documents positional text after --.
+        # Use the same fixed synthetic sentence; do not admit arbitrary input.
+        tts=run([files["piper_cli"],"-m",files["piper_voice"],"-f",str(wav),"--","Room seven is due."],env)
+        STAGE="tts_wave"
         with wave.open(str(wav)) as w:
             if not 0<w.getnframes()/w.getframerate()<15: raise ValueError("Unexpected synthetic speech")
+        STAGE="conversion"
         convert=run([files["ffmpeg"],"-nostdin","-y","-i",str(wav),"-ar","16000","-ac","1","-c:a","pcm_s16le",str(pcm)],env)
+        STAGE="asr"
         asr=run([files["whisper_cli"],"-m",files["whisper_model"],"-f",str(pcm),"-l","en","-otxt","-of",str(stem)],env)
+        STAGE="transcript"
         text=(stem.with_suffix(".txt")).read_text().strip()
         if len(text)>256: raise ValueError("Unexpected transcription length")
         # Preserve synthetic probe facts only; no raw audio or transcript files remain.
         print(json.dumps({"classification":"SYNTHETIC","tts_seconds":tts,"conversion_seconds":convert,
             "asr_seconds":asr,"transcript":text,"exact_expected":text.lower().rstrip(".")=="room seven is due",
             "host_isolation":"OPERATOR_ATTESTED_NOT_MEASURED","mic_speaker":"NOT_RUN"}))
-if __name__=="__main__": main()
+if __name__=="__main__":
+    try:
+        main()
+    except (OSError,ValueError,subprocess.SubprocessError,RuntimeError,wave.Error,KeyError,TypeError) as exc:
+        # Do not log arbitrary subprocess output or environment. Stage and
+        # exception class are sufficient to select the next corrective test.
+        print(json.dumps({"classification":"SYNTHETIC","exact_expected":False,
+                          "probe_error":True,"failed_stage":STAGE,
+                          "exception_type":type(exc).__name__,"mic_speaker":"NOT_RUN"}))
+        raise SystemExit(1) from None

@@ -116,13 +116,14 @@ def test():
             "network_isolation":"DOCKER_NETWORK_NONE","probe_error":True}
     voice=subprocess.run([sys.executable,"/probe/voice.py",str(p),"--synthetic-isolated-host"],
                          cwd=ROOT,capture_output=True,text=True,timeout=120)
-    if voice.returncode==0:
-        try:
-            speech=json.loads(voice.stdout)
-            require(speech.get("classification")=="SYNTHETIC","Unexpected speech evidence")
-            speech["probe_error"]=False
-        except (ValueError,RuntimeError):
-            speech={"classification":"SYNTHETIC","exact_expected":False,"probe_error":True}
+    try:
+        speech=json.loads(voice.stdout)
+        require(isinstance(speech,dict) and speech.get("classification")=="SYNTHETIC","Unexpected speech evidence")
+        speech["probe_error"]=voice.returncode!=0 or speech.get("probe_error") is True
+        if speech["probe_error"]:speech["exact_expected"]=False
+    except (ValueError,RuntimeError,TypeError):
+        speech={"classification":"SYNTHETIC","exact_expected":False,"probe_error":True,"failed_stage":"unreadable_probe_result"}
+    speech["process_exit"]=voice.returncode
     speech["physical_audio"]="NOT_RUN";speech["network_isolation"]="DOCKER_NETWORK_NONE"
     (OUT/"speech-report.json").write_text(json.dumps(speech,indent=2))
     server=ROOT/"llama.cpp/build/bin/llama-server"
@@ -136,10 +137,11 @@ def test():
             "whisper_binary_sha256":manifest["whisper_cli"]["sha256"],
             "speech_roundtrip":"PASS" if speech.get("exact_expected") is True else "FAIL",
             "representative_intent_100":"NOT_RUN","application_gateway_selector":"NOT_RUN",
-            "physical_audio":"NOT_RUN","network":"none","release_authorized":False}
+            "physical_audio":"NOT_RUN","network":"none","reasoning_mode":"off",
+            "selector_timeout_seconds":5,"release_authorized":False}
     with (OUT/"llm-server-synthetic.log").open("w") as log:
         proc=subprocess.Popen([str(server),"-m",str(model),"--host","127.0.0.1","--port","8088",
-                               "-c","2048","-t","2","--parallel","1"],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
+                               "-c","2048","-t","2","--parallel","1","--reasoning","off","--reasoning-budget","0"],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
         try:
             ready=False;deadline=time.monotonic()+180
             while proc.poll() is None and time.monotonic()<deadline:

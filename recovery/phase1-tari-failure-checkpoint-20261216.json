@@ -1,0 +1,24 @@
+{
+  "classification": "SCOPED_TARI_FAILURE_CHECKPOINT_NOT_RELEASE",
+  "source_run": 49786145202,
+  "source_job": 153381610418,
+  "source_artifact": 16996051537,
+  "artifact_digest": "sha256:05d7ee1f8eafe2baa23ae649878467ae2903047709629f1fd5fa94a653153a0e",
+  "server_ready": true,
+  "speech_roundtrip": "FAIL",
+  "correct_supported": 0,
+  "correct_abstentions": 0,
+  "selector_errors": 120,
+  "selector_p95_ms": 5005.611,
+  "physical_audio": "NOT_RUN",
+  "corrective_candidate": {
+    "pinned_llama_source": "7b923e60af99239b876f33c192b736623ab573cf",
+    "reasoning": "off",
+    "reasoning_budget": 0,
+    "selector_timeout_seconds": 5,
+    "same_model_and_corpus": true,
+    "piper_positional_text": "Documented in pinned v1.9.2 CLI",
+    "speech_failure_stage_reporting": true
+  },
+  "release_authorized": false
+}
