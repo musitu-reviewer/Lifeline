@@ -1,38 +1,53 @@
-name: Hospitality V4 npm archive dependency qualification
+name: Hospitality V4 npm tar dependency qualification
 on:
   push:
     branches: [integration/hospitality-v4-github-20261216]
     paths:
       - '.github/workflows/hospitality-v4-npm-tar.yml'
-      - 'ci/qualify_npm_tar.py'
+      - 'ci/npm_tar_component.py'
+      - 'ci/npm_tar_compatibility.sh'
+      - 'ci/verify_npm_tar_component.py'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  npm_tar:
+  tar_component:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Acquire public same-range release and verify offline npm parity
+      - name: Verify genuine compatible dependency bytes and offline package manager operations
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           work=$(mktemp -d)
           trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
-          mkdir -p npm-tar-evidence
-          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-npm-tar:qualification ci
-          docker image inspect --format '{{.Id}}' lifeline-npm-tar:qualification > npm-tar-evidence/builder-image-id.txt
-          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/qualify_npm_tar.py:/probe.py:ro" -w /work --entrypoint /usr/bin/python3.14)
-          rc=0
-          docker run "${common[@]}" lifeline-npm-tar:qualification /probe.py acquire || rc=$?
-          if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-npm-tar:qualification /probe.py qualify || rc=$?; fi
-          if [ -d "$work/npm-tar-evidence" ]; then cp -a "$work/npm-tar-evidence/." npm-tar-evidence/; fi
-          if [ "$rc" = 0 ]; then cp -a "$work/npm-tar-transfer" npm-tar-transfer; (cd npm-tar-transfer && sha256sum -c SHA256SUMS); fi
-          exit "$rc"
+          mkdir npm-tar-evidence
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-tar:qualification ci
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/npm_tar_component.py:/probe.py:ro" -v "$PWD/ci/npm_tar_compatibility.sh:/compat.sh:ro" -w /work)
+          docker run "${common[@]}" --entrypoint /usr/bin/python3.14 lifeline-node-tar:qualification /probe.py prepare
+          docker run --network none "${common[@]}" --entrypoint /bin/bash lifeline-node-tar:qualification /compat.sh
+          cp -a "$work/npm-tar-evidence/." npm-tar-evidence/
+          trivy='docker.io/aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c'
+          syft='docker.io/anchore/syft@sha256:9c2563b5fb56e9f5e9cb5b6cf10b9ab0dc6a6d1c1b1e24165bcdf9c8c85a9584'
+          grype='docker.io/anchore/grype@sha256:f51a9094a94d5842328a89f11175dfbec7ca7cf148c7fdd0030d1747cff7df7f'
+          mkdir "$work/trivy" "$work/grype" "$work/tmp"
+          for scanner in "$trivy" "$syft" "$grype"; do docker pull --platform linux/amd64 "$scanner"; done
+          scan=(docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/tmp:/tmp:rw" -e HOME=/tmp -e TMPDIR=/tmp)
+          "${scan[@]}" -v "$work/node:/input:ro" -v "$work/trivy:/cache" "$trivy" --cache-dir /cache fs --scanners vuln --list-all-pkgs --ignorefile /dev/null --format json /input > npm-tar-evidence/trivy.json
+          "${scan[@]}" -v "$work/node:/input:ro" "$syft" scan dir:/input -o syft-json > npm-tar-evidence/syft.json
+          "${scan[@]}" -v "$PWD/npm-tar-evidence:/reports:ro" -v "$work/grype:/cache" -e GRYPE_DB_CACHE_DIR=/cache "$grype" sbom:/reports/syft.json -o json > npm-tar-evidence/grype.json
+          python3 ci/verify_npm_tar_component.py npm-tar-evidence
+          cp -a "$work/npm-tar-transfer" npm-tar-transfer
+          cp npm-tar-evidence/report.json npm-tar-evidence/compatibility.json npm-tar-evidence/replacement.json npm-tar-transfer/
+          (cd npm-tar-transfer && sha256sum *.tgz *.json > SHA256SUMS)
+      - name: Hash component evidence
+        if: always()
+        run: |
+          if [ -d npm-tar-evidence ]; then (cd npm-tar-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS); fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
