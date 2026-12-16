@@ -26,11 +26,12 @@ async function metadata(name,version){
   if(cache.has(key))return cache.get(key);
   const url="https://registry.npmjs.org/"+encodeURIComponent(name)+"/"+version;
   const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(60000)});
-  if(r.status===404){cache.set(key,null);return null}
+  if(r.status===404){cache.set(key,null);console.log(JSON.stringify({package:key,status:"TARGET_NOT_PUBLISHED"}));return null}
   requireOk(r.ok,"Registry metadata unavailable");
   const raw=await r.text();requireOk(Buffer.byteLength(raw)<=8*1024*1024,"Metadata size");
   const m=JSON.parse(raw);
-  requireOk(m.name===name && m.version===version && !m.deprecated,"Unexpected or deprecated target package");
+  requireOk(m.name===name && m.version===version,"Unexpected target identity: "+key);
+  if(m.deprecated){cache.set(key,null);console.log(JSON.stringify({package:key,status:"DEPRECATED_TARGET_NOT_ADMITTED"}));return null;}
   const d=m.dist; const u=new URL(d.tarball);
   requireOk(u.origin==="https://registry.npmjs.org" && !u.username && !u.password && !u.search && !u.hash,"Unexpected registry tarball");
   requireOk(/^sha512-[A-Za-z0-9+/=]+$/.test(d.integrity)&&Buffer.from(d.integrity.slice(7),"base64").length===64&&/^[a-f0-9]{40}$/.test(d.shasum),"Unbound registry target");
@@ -79,7 +80,7 @@ async function main(){
         evidence.unresolved.push({...row,reason:"PARENT_OR_SYNCHRONIZED_FAMILY_UPGRADE_REQUIRED"});continue;
       }
       const next=await metadata(name,target);
-      if(!next){evidence.unresolved.push({...row,reason:"FIXED_VERSION_NOT_AVAILABLE_FROM_REGISTRY"});continue;}
+      if(!next){evidence.unresolved.push({...row,reason:"FIXED_VERSION_UNAVAILABLE_OR_DEPRECATED"});continue;}
       entries[key]=next;evidence.changes.push({...row,integrity:next.integrity});changed=true;
     }
     if(changed){
