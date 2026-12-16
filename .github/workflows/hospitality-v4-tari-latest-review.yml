@@ -1,0 +1,66 @@
+name: Hospitality V4 latest Tari diagnostic reconciliation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-tari-latest-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: '5b5958e633e5edbfdf207cbe60e5e6a88f5ca5e7282aadb84f3e4ee9f9b3f5e3'
+          persist-credentials: false
+      - name: Check exact artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17024754333 | jq -e '.workflow_run.id==49851630028 and .expired==false and .digest=="sha256:3a77505cf8aebaa1d3ed2adf893dbcb44e504e15dbce2a9c34c83f52f0dd0c8c"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49851630028
+          name: tari-model-evidence-49851630028-1
+          path: preserved
+      - name: Reconcile exact benchmark against its unchanged synthetic corpus
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostic
+          python3 - <<'PY'
+          import sys,json,pathlib,hashlib
+          sys.path.insert(0,"ci")
+          from collect_release_dossier import inventory
+          from evaluate_tari_intents import validate_corpus
+          root=pathlib.Path("preserved")
+          inventory(root)
+          corpus=pathlib.Path("specification/tari-intent-evaluation-v1.json")
+          cases={r["id"]:r for r in validate_corpus(json.loads(corpus.read_text()))}
+          report=json.loads((root/"intent-evaluation.json").read_text())
+          assert report["classification"]=="SCOPED_TARI_LOCAL_TEXT_INTENT_EVALUATION" and report["release_authorized"] is False
+          rows=report["case_results"]
+          assert len(rows)==120 and len({r["id"] for r in rows})==120 and set(cases)=={r["id"] for r in rows}
+          assert all(r["expected"]==cases[r["id"]]["expected"] for r in rows)
+          supported=sum(r["match"] for r in rows if r["expected"]!="abstain")
+          abstained=sum(r["match"] for r in rows if r["expected"]=="abstain")
+          assert supported==95 and abstained==16 and not any(r["selector_error"] for r in rows)
+          failed=[{"id":r["id"],"utterance":cases[r["id"]]["utterance"],"expected":r["expected"],"observed":r["observed"]} for r in rows if not r["match"]]
+          result={"classification":"SYNTHETIC_TARI_FAILURE_RECONCILIATION","corpus_sha256":hashlib.sha256(corpus.read_bytes()).hexdigest(),"supported_correct":supported,"abstentions_correct":abstained,"failures":failed,"release_authorized":False}
+          pathlib.Path("diagnostic/report.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          PY
+          (cd diagnostic && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tari-latest-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: diagnostic/
+          if-no-files-found: error
+          retention-days: 14
