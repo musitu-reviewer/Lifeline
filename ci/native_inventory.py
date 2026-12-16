@@ -17,7 +17,10 @@ def main():
     p.add_argument("--bench",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     args=p.parse_args()
-    if os.environ.get("CI")!="true" or os.environ.get("CI_PROJECT_ID")!="90373863":
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        from github_qualification_context import validate
+        validate(os.environ,"native_erpnext_baseline")
+    elif os.environ.get("CI")!="true" or os.environ.get("CI_PROJECT_ID")!="90373863":
         raise ValueError("Authorized disposable runner required")
     bench=args.bench.resolve();out=args.out.resolve()
     if bench!=Path("/home/frappe/frappe-bench") or out.name!="publisher-inventory":
