@@ -1,0 +1,200 @@
+"""Native Frappe integration candidate. Hard-locked to a disposable site.
+No financial posting, printer dispatch, external provider, or AI execution."""
+import datetime as dt
+import json
+import re
+import hashlib
+import frappe
+from . import policy
+
+RECEPTION = {"Lifeline Reception", "Lifeline Manager"}
+MANAGERS = {"Lifeline Manager"}
+
+def _gate():
+    if (frappe.local.site != "lifeline-v4.test" or
+        frappe.conf.get("lifeline_synthetic_demo") != 1 or
+        frappe.db.get_single_value("System Settings", "time_zone") != "UTC"):
+        frappe.throw("Synthetic qualification site required", frappe.PermissionError)
+
+def _authorize(roles=RECEPTION):
+    _gate()
+    actor = frappe.session.user
+    if actor in ("Guest", "Administrator") or not roles.intersection(frappe.get_roles(actor)):
+        frappe.throw("LIFELINE role required", frappe.PermissionError)
+    return actor
+
+def _now():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds").replace("+00:00","Z")
+
+def _db_time(s):
+    return dt.datetime.fromisoformat(policy.stamp(s).replace("Z","+00:00")).replace(tzinfo=None)
+
+def _api_time(s):
+    if isinstance(s,str): s=dt.datetime.fromisoformat(s)
+    if s.tzinfo is None: s=s.replace(tzinfo=dt.timezone.utc)
+    return s.astimezone(dt.timezone.utc).isoformat().replace("+00:00","Z")
+
+def _stay(doc):
+    return dict(room=doc.room,state=doc.state,revision=doc.revision,
+                started_at=_api_time(doc.started_at),due_at=_api_time(doc.due_at))
+
+def _key(v):
+    if not isinstance(v,str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}",v):
+        frappe.throw("Invalid identifier")
+    return v
+
+def _revision(v):
+    return policy.parse_revision(v)
+
+def _command(operation, request_id, payload, actor, action):
+    # A unique name enforces database uniqueness. Concurrent first-use races
+    # fail/roll back one whole transaction; caller may read back using same key.
+    # Never catch duplicate errors or commit within this boundary.
+    cid=policy.fingerprint(operation,{"key":_key(request_id)})
+    phash=policy.fingerprint(operation,payload)
+    prior=frappe.db.sql("""SELECT actor,payload_sha256,result_json
+        FROM `tabLifeline Command` WHERE name=%s FOR UPDATE""",(cid,),as_dict=True)
+    if prior:
+        if prior[0].actor!=actor or prior[0].payload_sha256!=phash:
+            frappe.throw("Command identifier conflict")
+        return json.loads(prior[0].result_json)
+    # No external side effects are permitted inside action.
+    result=action()
+    frappe.get_doc(dict(doctype="Lifeline Command",command_id=cid,
+        operation=operation,payload_sha256=phash,actor=actor,
+        result_json=json.dumps(result,sort_keys=True))).insert(ignore_permissions=True)
+    return result
+
+def _locked_room(code):
+    return frappe.get_doc("Lifeline Room",_key(code),for_update=True)
+
+def _locked_active(room):
+    if room.readiness!="OCCUPIED" or not room.active_stay:
+        frappe.throw("No active occupancy")
+    stay=frappe.get_doc("Lifeline Stay",room.active_stay,for_update=True)
+    if stay.room!=room.name or stay.state!="ACTIVE":
+        frappe.throw("Occupancy invariant violation")
+    return stay
+
+def _response(stay):
+    r=_stay(stay)
+    r["stay_id"]=stay.name
+    if stay.checked_out_at: r["checked_out_at"]=_api_time(stay.checked_out_at)
+    return r
+
+@frappe.whitelist(methods=["POST"])
+def check_in(room, due_at, request_id):
+    actor=_authorize(); code=_key(room); due=policy.stamp(due_at)
+    def action():
+        r=_locked_room(code)
+        if r.readiness!="READY" or r.active_stay: frappe.throw("Room not ready")
+        s=policy.check_in(code,due,_now())
+        stay=frappe.get_doc(dict(doctype="Lifeline Stay",room=code,
+              state=s["state"],revision=s["revision"],started_at=_db_time(s["started_at"]),
+              due_at=_db_time(s["due_at"]),actor=actor)).insert(ignore_permissions=True)
+        r.active_stay=stay.name; r.readiness="OCCUPIED"
+        r.save(ignore_permissions=True)
+        return _response(stay)
+    return _command("CHECK_IN",request_id,{"room":code,"due_at":due},actor,action)
+
+@frappe.whitelist(methods=["POST"])
+def extend(room, stay_id, revision, due_at, request_id):
+    actor=_authorize(); code=_key(room); rev=_revision(revision); expected=_key(stay_id); due=policy.stamp(due_at)
+    def action():
+        r=_locked_room(code); stay=_locked_active(r)
+        policy.require_unbilled_extension(stay.sales_invoice)
+        s=policy.extend(policy.require_current_stay({**_stay(stay),"stay_id":stay.name},expected,rev),rev,due,_now())
+        stay.revision=s["revision"]; stay.due_at=_db_time(s["due_at"]); stay.save(ignore_permissions=True)
+        return _response(stay)
+    return _command("EXTEND",request_id,{"room":code,"stay_id":expected,"revision":rev,"due_at":due},actor,action)
+
+@frappe.whitelist(methods=["POST"])
+def checkout(room, stay_id, revision, request_id):
+    actor=_authorize(); code=_key(room); rev=_revision(revision); expected=_key(stay_id)
+    def action():
+        r=_locked_room(code); stay=_locked_active(r)
+        if not stay.sales_invoice: policy.require_settled_checkout(False,0,"0")
+        inv=frappe.get_doc("Sales Invoice",stay.sales_invoice,for_update=True)
+        inv.check_permission("read")
+        from .accounting import _config, _verify_invoice, _billed_rate
+        cfg=_config()
+        _verify_invoice(inv,cfg,_billed_rate(stay))
+        policy.require_settled_checkout(True,inv.docstatus,inv.outstanding_amount)
+        s=policy.checkout(policy.require_current_stay({**_stay(stay),"stay_id":stay.name},expected,rev),rev,_now())
+        stay.state=s["state"]; stay.revision=s["revision"]; stay.checked_out_at=_db_time(s["checked_out_at"])
+        stay.save(ignore_permissions=True)
+        r.active_stay=None; r.readiness="DIRTY"; r.save(ignore_permissions=True)
+        return _response(stay)
+    return _command("CHECKOUT",request_id,{"room":code,"stay_id":expected,"revision":rev},actor,action)
+
+@frappe.whitelist(methods=["POST"])
+def housekeeping(room, target, request_id):
+    actor=_authorize(MANAGERS); code=_key(room)
+    if target not in ("CLEANING","INSPECTION","READY"): frappe.throw("Invalid housekeeping state")
+    def action():
+        r=_locked_room(code)
+        if r.active_stay or {"DIRTY":"CLEANING","CLEANING":"INSPECTION","INSPECTION":"READY"}.get(r.readiness)!=target:
+            frappe.throw("Housekeeping transition denied")
+        r.readiness=target; r.save(ignore_permissions=True)
+        return {"room":code,"readiness":target}
+    return _command("HOUSEKEEPING",request_id,{"room":code,"target":target},actor,action)
+
+def scan_due():
+    # Native Frappe scheduler. Redis transports a job only. Database state is
+    # authoritative. This first candidate uses minute cadence, not V4's 5s SLO.
+    _gate()
+    rows=frappe.db.sql("""SELECT s.name,s.room FROM `tabLifeline Stay` s
+        WHERE s.state='ACTIVE' AND s.due_at<=%s AND NOT EXISTS
+        (SELECT 1 FROM `tabLifeline Alert` a WHERE a.stay=s.name AND a.revision=s.revision
+         AND a.kind='OVERDUE')
+        ORDER BY s.room,s.name LIMIT 100""",(_db_time(_now()),),as_dict=True)
+    for row in rows:
+        room=_locked_room(row.room)
+        if room.active_stay!=row.name or room.readiness!="OCCUPIED": continue
+        stay=_locked_active(room)
+        occurrence=policy.alert(_stay(stay),_now())
+        if occurrence is None: continue
+        oid=policy.fingerprint("ALERT",{"stay":stay.name,**occurrence})
+        if frappe.db.sql("SELECT name FROM `tabLifeline Alert` WHERE name=%s FOR UPDATE",(oid,)): continue
+        frappe.get_doc(dict(doctype="Lifeline Alert",occurrence_id=oid,stay=stay.name,
+            room=room.name,revision=occurrence["revision"],kind=occurrence["kind"],
+            due_at=_db_time(occurrence["due_at"]))).insert(ignore_permissions=True)
+
+@frappe.whitelist(methods=["GET"])
+def room_board():
+    _authorize()
+    rows=frappe.db.sql("""SELECT r.name AS room,r.room_label,r.capacity,r.readiness,
+        s.name AS stay_id,s.state,s.revision,s.started_at,s.due_at,s.sales_invoice
+        FROM `tabLifeline Room` r LEFT JOIN `tabLifeline Stay` s ON s.name=r.active_stay
+        ORDER BY r.name LIMIT 101""",as_dict=True)
+    if len(rows)>100: frappe.throw("Synthetic board capacity exceeded")
+    now=_now()
+    for row in rows:
+        if row.stay_id:
+            row.started_at=_api_time(row.started_at); row.due_at=_api_time(row.due_at)
+            row.overdue=bool(policy.alert(dict(row),now))
+        else: row.overdue=False
+    return {"server_utc":now,"rooms":rows,"classification":"SYNTHETIC","financial_posting_enabled":False,"synthetic_cash_candidate":True}
+
+@frappe.whitelist(methods=["GET"])
+def current_alerts():
+    _authorize()
+    return frappe.db.sql("""SELECT a.name AS occurrence_id,a.room,a.revision,a.kind,a.due_at
+        FROM `tabLifeline Alert` a JOIN `tabLifeline Stay` s ON a.stay=s.name
+        JOIN `tabLifeline Room` r ON r.name=s.room AND r.active_stay=s.name
+        WHERE a.acknowledged=0 AND s.state='ACTIVE' AND s.revision=a.revision
+        ORDER BY a.due_at,a.name LIMIT 100""",as_dict=True)
+
+@frappe.whitelist(methods=["POST"])
+def acknowledge(room, occurrence_id, request_id):
+    actor=_authorize(); code=_key(room); oid=_key(occurrence_id)
+    def action():
+        r=_locked_room(code); stay=_locked_active(r)
+        a=frappe.get_doc("Lifeline Alert",oid,for_update=True)
+        if a.stay!=stay.name or a.revision!=stay.revision or a.room!=code:
+            frappe.throw("Stale occurrence")
+        if not a.acknowledged:
+            a.acknowledged=1; a.acknowledged_by=actor; a.acknowledged_at=_db_time(_now())
+            a.save(ignore_permissions=True)
+        return {"occurrence_id":oid,"acknowledged":True}
+    return _command("ACKNOWLEDGE",request_id,{"room":code,"occurrence_id":oid},actor,action)
