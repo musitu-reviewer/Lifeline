@@ -23,6 +23,8 @@ on:
       - 'ci/yarn_security_overlay.cjs'
       - 'ci/yarn-critical-security-plan.json'
       - 'ci/yarn-remaining-security-plan.json'
+      - 'ci/yarn-ws-parent-security-plan.json'
+      - 'ci/ubuntu_node_bench_ws_parent_trial.py'
       - 'ci/qualify_final_runtime_package.sh'
       - 'ci/verify_ubuntu_runtime_image.py'
       - 'ci/verify_combined_evidence.py'
@@ -103,6 +105,13 @@ jobs:
           run-id: 49787638696
           name: opencv-qualified-wheel-49787638696-1
           path: qualified-opencv-transfer
+      - name: Require successful scoped WebSocket parent qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49870016708 | jq -e '.head_sha=="645a069d47ea7df6440cb6689ef272133b1f62f24f74791c8c726418e5ff18b9" and .head_branch=="integration/hospitality-v4-github-20261216" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17034336081 | jq -e '.workflow_run.id==49870016708 and .name=="ubuntu-ws-parent-repair-49870016708-1" and .expired==false and .digest=="sha256:ea9de9fed13d34e13c67d0c641c0f8c461ea57c211cc3e33b6deb82bfc3b0b7a"' >/dev/null
       - name: Acquire exact public inputs and integrate without network
         shell: bash
         run: |
@@ -173,11 +182,11 @@ jobs:
           docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           cp -a qualified-esbuild-transfer "$work/"
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/yarn-remaining-security-plan.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/yarn-ws-parent-security-plan.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
           desk_rc=0
-          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_obsolete_trial.py acquire || desk_rc=$?
+          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_ws_parent_trial.py acquire || desk_rc=$?
           if [ "$desk_rc" = 0 ]; then
-            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_obsolete_trial.py build || desk_rc=$?
+            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_ws_parent_trial.py build || desk_rc=$?
           fi
           if [ -d "$work/node-bench-evidence" ]; then
             mkdir "$out/node-bench-evidence"
