@@ -150,4 +150,6 @@ for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/db/mysql.soc
 mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent
 printf '{"previous_pid":%s,"restarted_pid":%s,"shutdown":"CLEAN","database_ready":true}\n' "$old_db_pid" "$db_pid" > "$out/database-restart.json"
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/durability-replay.json"
+cp "$repo/ci/native_concurrency.py" "$tmp/native_concurrency.py"; chmod 644 "$tmp/native_concurrency.py"
+as_frappe env/bin/python "$tmp/native_concurrency.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/native-concurrency.json"
 printf '%s\n' '{"classification":"SCOPED_NATIVE_SYNTHETIC_BASELINE","release_authorized":false,"independent_scanners":"NOT_RUN","full_browser":"NOT_RUN"}' > "$out/scope.json"
