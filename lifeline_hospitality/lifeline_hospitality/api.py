@@ -62,23 +62,15 @@ def _revision(v):
     return policy.parse_revision(v)
 
 def _command(operation, request_id, payload, actor, action):
-    # A unique name enforces database uniqueness. Concurrent first-use races
-    # fail/roll back one whole transaction; caller may read back using same key.
-    # Never catch duplicate errors or commit within this boundary.
+    from .command_claim import execute
     cid=policy.fingerprint(operation,{"key":_key(request_id)})
     phash=policy.fingerprint(operation,payload)
-    prior=frappe.db.sql("""SELECT actor,payload_sha256,result_json
-        FROM `tabLifeline Command` WHERE name=%s FOR UPDATE""",(cid,),as_dict=True)
-    if prior:
-        if prior[0].actor!=actor or prior[0].payload_sha256!=phash:
-            frappe.throw("Command identifier conflict")
-        return json.loads(prior[0].result_json)
-    # No external side effects are permitted inside action.
-    result=action()
-    frappe.get_doc(dict(doctype="Lifeline Command",command_id=cid,
-        operation=operation,payload_sha256=phash,actor=actor,
-        result_json=json.dumps(result,sort_keys=True))).insert(ignore_permissions=True)
-    return result
+    # Only our synthetic operational command DocType is claimed here; native
+    # accounting postings remain standard ERPNext documents in this transaction.
+    try:
+        return execute(frappe.db, cid, operation, phash, actor, action)
+    except policy.Conflict as exc:
+        frappe.throw(str(exc))
 
 def _locked_room(code):
     return frappe.get_doc("Lifeline Room",_key(code),for_update=True)

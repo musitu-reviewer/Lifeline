@@ -1,0 +1,47 @@
+"""Transaction-local unique claim for the app-owned command table.
+
+No commits, rollback, lock retry, accounting SQL or external effects here.
+Caller owns the request transaction; a pending record is never a success.
+"""
+import json
+import uuid
+from . import policy
+
+
+def execute(db, cid, operation, phash, actor, action):
+    marker=json.dumps({"_pending_claim":uuid.uuid4().hex},sort_keys=True)
+    # An atomic unique-key insertion obtains an exclusive row lock, avoiding
+    # the absent-row SELECT FOR UPDATE gap-lock/insert conversion race.
+    # Duplicate path is a no-op: never overwrite the original actor/payload.
+    db.sql("""INSERT INTO `tabLifeline Command`
+        (name,command_id,operation,payload_sha256,actor,result_json,owner,modified_by,creation,modified,docstatus,idx)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),0,0)
+        ON DUPLICATE KEY UPDATE name=name""",
+        (cid,cid,operation,phash,actor,marker,actor,actor))
+    rows=db.sql("""SELECT command_id,operation,actor,payload_sha256,result_json
+        FROM `tabLifeline Command` WHERE name=%s FOR UPDATE""",(cid,),as_dict=True)
+    if len(rows)!=1: raise policy.Conflict("Command claim unavailable")
+    row=rows[0]
+    if (row["command_id"]!=cid or row["operation"]!=operation or
+        row["actor"]!=actor or row["payload_sha256"]!=phash):
+        raise policy.Conflict("Command identifier conflict")
+    raw=row["result_json"]
+    if raw!=marker:
+        prior=json.loads(raw)
+        if not isinstance(prior,dict) or "_pending_claim" in prior:
+            raise policy.Conflict("Unresolved command claim; reconcile before retry")
+        return prior
+    result=action()
+    if not isinstance(result,dict) or "_pending_claim" in result:
+        raise policy.Conflict("Invalid command result")
+    encoded=json.dumps(result,sort_keys=True,allow_nan=False)
+    # Same transaction, same locked row. Only the exact claim may finish.
+    db.sql("""UPDATE `tabLifeline Command` SET result_json=%s,
+        modified=UTC_TIMESTAMP(6),modified_by=%s
+        WHERE name=%s AND actor=%s AND payload_sha256=%s AND result_json=%s""",
+        (encoded,actor,cid,actor,phash,marker))
+    final=db.sql("""SELECT result_json FROM `tabLifeline Command`
+        WHERE name=%s FOR UPDATE""",(cid,),as_dict=True)
+    if len(final)!=1 or final[0]["result_json"]!=encoded:
+        raise policy.Conflict("Command result not recorded")
+    return result
