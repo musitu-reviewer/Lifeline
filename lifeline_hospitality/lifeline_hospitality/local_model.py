@@ -30,19 +30,13 @@ def select(text):
         if len(data)>16384: raise policy.Invalid("Oversized local model response")
         parsed=json.loads(data)
         raw=parsed["choices"][0]["message"]["content"]
-        if not isinstance(raw,str) or len(raw)>256:return None
-        # The compact response is preferred. A previously qualified local
-        # server may still return the old object schema during migration.
-        # Use the original strict validator on the raw JSON (including its
-        # duplicate-key rejection); never infer a callable from a dictionary.
+        if not isinstance(raw,str) or len(raw)>32:return None
+        # Only the compact label protocol is admitted. Reject all objects,
+        # including legacy read-only objects, and every other JSON type.
         try: label=json.loads(raw)
         except ValueError:return None
-        if isinstance(label,str):
-            return {"A":"rooms.list_available","D":"stays.list_due"}.get(label)
-        if isinstance(label,dict):
-            try:return policy.read_intent(raw)
-            except policy.Invalid:return None
-        return None
+        if not isinstance(label,str):return None
+        return {"A":"rooms.list_available","D":"stays.list_due"}.get(label)
     except (OSError,ValueError,KeyError,IndexError,TypeError,http.client.HTTPException):
         raise policy.Invalid("Local model output unavailable") from None
     finally:
