@@ -54,40 +54,57 @@ jobs:
           assert settings['vcs.revision']=='f036f355de3580c85ce04b30d4cf284e928b8afb' and settings['vcs.modified']=='false'
           pathlib.Path(sys.argv[2]).write_text(json.dumps({'source_image':r['source_image'],'module':row['name'],'version':row['version'],'revision':settings['vcs.revision'],'old_go':m['goCompiledVersion'],'release_authorized':False})+'\n')
           PY
-          docker build --platform linux/amd64 -f ci/Dockerfile.pebble-rebuild -t lifeline-pebble:qualification ci
-          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e GOTOOLCHAIN=local -e GOSUMDB=sum.golang.org -e GOPROXY=https://proxy.golang.org -e GOMODCACHE=/work/modules -e CGO_ENABLED=0 -v "$work:/work:rw" -w /work --entrypoint /bin/bash lifeline-pebble:qualification)
-          docker run "${common[@]}" -ec '
-            set -o pipefail
-            module=$(python3.14 -c "import json; d=json.load(open(\"evidence/input.json\")); print(d[\"module\"]+\"@\"+d[\"version\"])")
+          # Public Go archive acquisition uses the GitHub runner directly.
+          # No Docker registry credentials, privileged container, or private source is needed.
+          mkdir "$work/toolchain" "$work/home" "$work/cache-a" "$work/cache-b" "$work/repeat"
+          curl --proto '=https' --tlsv1.2 -fsSL 'https://go.dev/dl/?mode=json&include=all' -o "$work/go-releases.json"
+          python3 - "$work" <<'PY'
+          import json,pathlib,sys
+          root=pathlib.Path(sys.argv[1]); rows=[f for r in json.loads((root/'go-releases.json').read_text()) if r['version']=='go1.27.5' and r['stable'] for f in r['files'] if f['filename']=='go1.27.5.linux-amd64.tar.gz']
+          assert len(rows)==1 and rows[0]['kind']=='archive' and len(rows[0]['sha256'])==64
+          f=rows[0]; (root/'evidence/go-archive.json').write_text(json.dumps(f)+'\n'); (root/'go.sha256').write_text(f['sha256']+'  '+f['filename']+'\n')
+          PY
+          curl --proto '=https' --tlsv1.2 -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$work/go1.27.5.linux-amd64.tar.gz"
+          test "$(stat -c %s "$work/go1.27.5.linux-amd64.tar.gz")" = "$(jq -r .size "$work/evidence/go-archive.json")"
+          (cd "$work" && sha256sum -c go.sha256 && tar -xzf go1.27.5.linux-amd64.tar.gz -C toolchain)
+          export PATH="$work/toolchain/go/bin:/usr/bin:/bin" HOME="$work/home" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org GOMODCACHE="$work/modules" GOCACHE="$work/cache-a" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off
+          go version | grep -Fx 'go version go1.27.5 linux/amd64'
+          (
+            cd "$work"
+            module=$(python3 -c 'import json; d=json.load(open("evidence/input.json")); print(d["module"]+"@"+d["version"])')
             go mod download -json "$module" > evidence/module.json
-            python3.14 -c "import json,shutil; m=json.load(open(\"evidence/module.json\")); d=json.load(open(\"evidence/input.json\")); assert m[\"Path\"]==d[\"module\"] and m[\"Version\"]==d[\"version\"] and m[\"Sum\"].startswith(\"h1:\") and m[\"GoModSum\"].startswith(\"h1:\"); origin=m.get(\"Origin\",{}); assert not origin.get(\"Hash\") or origin[\"Hash\"]==d[\"revision\"]; shutil.copytree(m[\"Dir\"],\"source\")"
-            git init -q /work/source-revision
-            git -C /work/source-revision fetch --depth=1 https://github.com/canonical/pebble.git f036f355de3580c85ce04b30d4cf284e928b8afb
-            test "$(git -C /work/source-revision rev-parse FETCH_HEAD)" = f036f355de3580c85ce04b30d4cf284e928b8afb
-            git -C /work/source-revision show FETCH_HEAD:go.mod | cmp - source/go.mod
-            git -C /work/source-revision show FETCH_HEAD:go.sum | cmp - source/go.sum
+            python3 -c 'import json,shutil; m=json.load(open("evidence/module.json")); d=json.load(open("evidence/input.json")); assert m["Path"]==d["module"] and m["Version"]==d["version"] and m["Sum"].startswith("h1:") and m["GoModSum"].startswith("h1:"); origin=m.get("Origin",{}); assert not origin.get("Hash") or origin["Hash"]==d["revision"]; shutil.copytree(m["Dir"],"source")'
+            git init -q source-revision
+            git -C source-revision fetch --depth=1 https://github.com/canonical/pebble.git f036f355de3580c85ce04b30d4cf284e928b8afb
+            test "$(git -C source-revision rev-parse FETCH_HEAD)" = f036f355de3580c85ce04b30d4cf284e928b8afb
+            git -C source-revision show FETCH_HEAD:go.mod | cmp - source/go.mod
+            git -C source-revision show FETCH_HEAD:go.sum | cmp - source/go.sum
             cd source
             go mod download
-            go mod verify | tee /work/evidence/module-verification.txt
-            sha256sum go.mod go.sum > /work/evidence/lock.sha256
-            go list -mod=readonly -f "{{.Name}} {{.ImportPath}}" ./cmd/pebble | grep -Fx "main github.com/canonical/pebble/cmd/pebble"
-          '
-          docker run --network none "${common[@]}" -ec '
+            go mod verify | tee "$work/evidence/module-verification.txt"
+            sha256sum go.mod go.sum > "$work/evidence/lock.sha256"
+            go list -mod=readonly -f '{{.Name}} {{.ImportPath}}' ./cmd/pebble | grep -Fx 'main github.com/canonical/pebble/cmd/pebble'
+            go list -mod=readonly -deps ./cmd/pebble >/dev/null
+          )
+          # Standard isolated Linux network namespace, with the actual build
+          # process running as the existing nonroot runner UID and no groups/capabilities.
+          # If the runner cannot provide isolation, fail rather than weakening the gate.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$HOME" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=off GOMODCACHE="$GOMODCACHE" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off WORK="$work" /bin/bash -ec '
             set -o pipefail
-            export GOPROXY=off
-            cd source
-            sha256sum -c /work/evidence/lock.sha256
-            go mod verify
-            GOCACHE=/work/cache-a go build -trimpath -buildvcs=false -mod=readonly -o /work/evidence/pebble ./cmd/pebble
-            GOCACHE=/work/cache-b go build -trimpath -buildvcs=false -mod=readonly -o /work/pebble-repeat ./cmd/pebble
-            cmp /work/evidence/pebble /work/pebble-repeat
-            go version -m /work/evidence/pebble | tee /work/evidence/candidate-go-build-info.txt
-            grep -E "go1[.]27[.]5$" /work/evidence/candidate-go-build-info.txt
-            grep -F github.com/canonical/pebble /work/evidence/candidate-go-build-info.txt
-            /work/evidence/pebble --help > /work/evidence/help.txt
-            sha256sum -c /work/evidence/lock.sha256
-            cd /work/evidence; sha256sum pebble > binary.sha256
-            printf "%s\n" "{\"classification\":\"SCOPED_EXACT_OWNER_PEBBLE_REBUILD\",\"patched_go\":\"1.27.5\",\"offline_build\":\"PASS\",\"repeat_build\":\"PASS\",\"full_runtime_scan\":\"NOT_RUN\",\"release_authorized\":false}" > report.json
+            cd "$WORK/source"; sha256sum -c "$WORK/evidence/lock.sha256"; go mod verify
+            # Version-suffixed install preserves the actual module identity in the executable.
+            cd "$WORK"
+            target=github.com/canonical/pebble/cmd/pebble@v1.33.3-0.20261021134118-f036f355de35
+            GOCACHE="$WORK/cache-a" GOBIN="$WORK/evidence" go install -trimpath "$target"
+            GOCACHE="$WORK/cache-b" GOBIN="$WORK/repeat" go install -trimpath "$target"
+            cmp "$WORK/evidence/pebble" "$WORK/repeat/pebble"
+            go version -m "$WORK/evidence/pebble" | tee "$WORK/evidence/candidate-go-build-info.txt"
+            grep -E "go1[.]27[.]5$" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -E "mod[[:space:]]+github[.]com/canonical/pebble[[:space:]]+v1[.]33[.]3-0[.]20261021134118-f036f355de35[[:space:]]+h1:" "$WORK/evidence/candidate-go-build-info.txt"
+            "$WORK/evidence/pebble" --help > "$WORK/evidence/help.txt"
+            cd "$WORK/source"; sha256sum -c "$WORK/evidence/lock.sha256"
+            cd "$WORK/evidence"; sha256sum pebble > binary.sha256
+            printf "%s\n" "{\"classification\":\"SCOPED_EXACT_OWNER_PEBBLE_REBUILD\",\"patched_go\":\"1.27.5\",\"offline_build\":\"PASS\",\"repeat_build\":\"PASS\",\"module_identity_preserved\":true,\"full_runtime_scan\":\"NOT_RUN\",\"release_authorized\":false}" > report.json
           '
           (cd "$work/evidence" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
