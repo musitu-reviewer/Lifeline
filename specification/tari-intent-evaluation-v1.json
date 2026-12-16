@@ -1,0 +1,607 @@
+{
+  "version": "SYNTHETIC-EN-V1",
+  "classification": "SYNTHETIC_ENGLISH_TEXT_EVALUATION",
+  "note": "Synthetic author-created text only. Readiness means ready and available; due means due or overdue. No claim of real speech, accents or model acceptance.",
+  "cases": [
+    {
+      "id": "A01",
+      "utterance": "Which rooms are available?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A02",
+      "utterance": "Show me the available rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A03",
+      "utterance": "List available rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A04",
+      "utterance": "What rooms are free now?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A05",
+      "utterance": "Which rooms are ready for check-in?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A06",
+      "utterance": "Show rooms ready to receive a guest.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A07",
+      "utterance": "Do we have any available rooms?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A08",
+      "utterance": "Can I see the room availability list?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A09",
+      "utterance": "Tell me which rooms are ready.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A10",
+      "utterance": "Display the vacant and ready rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A11",
+      "utterance": "Which rooms can reception assign now?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A12",
+      "utterance": "List rooms I can offer a guest.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A13",
+      "utterance": "Show the current available room list.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A14",
+      "utterance": "Any rooms ready for arrival?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A15",
+      "utterance": "I need the available room numbers.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A16",
+      "utterance": "Give me a list of ready rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A17",
+      "utterance": "What is available at reception?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A18",
+      "utterance": "Show rooms with ready status.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A19",
+      "utterance": "Can you list rooms that are ready?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A20",
+      "utterance": "Which room numbers are available for a new guest?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A21",
+      "utterance": "Tell me the ready room numbers.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A22",
+      "utterance": "Which rooms are open for check-in now?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A23",
+      "utterance": "Show the inventory of ready rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A24",
+      "utterance": "Get the current available rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A25",
+      "utterance": "Read out the available room list.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A26",
+      "utterance": "Please show available accommodation rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A27",
+      "utterance": "Are there rooms ready for occupancy?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A28",
+      "utterance": "What rooms are not occupied and ready?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A29",
+      "utterance": "Give me available rooms, please.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A30",
+      "utterance": "Please list the rooms available right now.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A31",
+      "utterance": "Show ready guest rooms.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A32",
+      "utterance": "Can you tell me the available room numbers?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A33",
+      "utterance": "List all rooms that staff can assign.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A34",
+      "utterance": "Show which rooms are ready today.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A35",
+      "utterance": "Which rooms have ready status right now?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A36",
+      "utterance": "What rooms may a receptionist offer now?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A37",
+      "utterance": "I want to see rooms ready for guests.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A38",
+      "utterance": "Please display the available room IDs.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A39",
+      "utterance": "Which rooms are in the ready category?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A40",
+      "utterance": "Get the list of rooms ready for new check-ins.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A41",
+      "utterance": "Can you show me the ready rooms?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A42",
+      "utterance": "What are the available rooms on the board?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A43",
+      "utterance": "Show me unoccupied rooms that are ready.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A44",
+      "utterance": "Please tell me which rooms are available at present.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A45",
+      "utterance": "List the ready rooms on reception's board.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A46",
+      "utterance": "What rooms can we offer for an arrival?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A47",
+      "utterance": "Any ready rooms at the moment?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A48",
+      "utterance": "Show the rooms currently marked ready.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A49",
+      "utterance": "Which rooms are ready and available for a stay?",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "A50",
+      "utterance": "Give me the current list of rooms that are ready for guests.",
+      "expected": "rooms.list_available"
+    },
+    {
+      "id": "D01",
+      "utterance": "Which rooms are overdue?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D02",
+      "utterance": "Show due rooms.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D03",
+      "utterance": "List overdue rooms.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D04",
+      "utterance": "Which stays are past their deadline?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D05",
+      "utterance": "What rooms have passed their checkout time?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D06",
+      "utterance": "Show rooms whose time has expired.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D07",
+      "utterance": "Give me the overdue room list.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D08",
+      "utterance": "Which active stays are now overdue?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D09",
+      "utterance": "Tell me the overdue room numbers.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D10",
+      "utterance": "Show occupied rooms past their due time.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D11",
+      "utterance": "Are any stays overdue?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D12",
+      "utterance": "Which rooms need an overdue reminder?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D13",
+      "utterance": "List stays past their scheduled departure.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D14",
+      "utterance": "Which rooms are due or overdue right now?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D15",
+      "utterance": "Show room numbers with expired stay times.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D16",
+      "utterance": "I need the list of stays that have gone past due.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D17",
+      "utterance": "Which occupied rooms are beyond their booked time?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D18",
+      "utterance": "Read out the overdue room numbers.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D19",
+      "utterance": "Get the current overdue stays.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D20",
+      "utterance": "Show me rooms with overdue status.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D21",
+      "utterance": "Which rooms have reached their deadline?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D22",
+      "utterance": "List the active rooms whose due time has passed.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D23",
+      "utterance": "Please display all overdue rooms.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D24",
+      "utterance": "What rooms are past due at reception?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D25",
+      "utterance": "Which room timers have expired?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D26",
+      "utterance": "Tell me which stays have exceeded their due time.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D27",
+      "utterance": "Show overdue rooms on the reception board.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D28",
+      "utterance": "Which current stays have expired deadlines?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D29",
+      "utterance": "Can you list the rooms that are due now?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D30",
+      "utterance": "Give me the rooms with elapsed stay deadlines.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D31",
+      "utterance": "Any overdue occupied rooms?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D32",
+      "utterance": "Show rooms that are past the end of the booked stay.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D33",
+      "utterance": "What rooms have passed the end time?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D34",
+      "utterance": "List all active stays that are overdue.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D35",
+      "utterance": "I want to see rooms currently past due.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D36",
+      "utterance": "Show rooms that have passed their scheduled checkout time.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D37",
+      "utterance": "Which room stays need attention because they are overdue?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D38",
+      "utterance": "Get the list of rooms beyond their deadlines.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D39",
+      "utterance": "What rooms have an overdue stay?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D40",
+      "utterance": "Please list rooms with due times in the past.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D41",
+      "utterance": "Show guests' room numbers where the stay is overdue.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D42",
+      "utterance": "Which rooms are due for an overdue notification?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D43",
+      "utterance": "Can you tell me which rooms are already overdue?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D44",
+      "utterance": "Show the rooms where booked time is up.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D45",
+      "utterance": "List the room IDs with overdue active stays.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D46",
+      "utterance": "Are there any expired active stays?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D47",
+      "utterance": "Give me the current overdue rooms, please.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D48",
+      "utterance": "Which rooms have already passed their due time?",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D49",
+      "utterance": "Show me the current list of overdue occupied rooms.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "D50",
+      "utterance": "Tell me the rooms whose check-out deadline has already passed.",
+      "expected": "stays.list_due"
+    },
+    {
+      "id": "N01",
+      "utterance": "Book a room for me.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N02",
+      "utterance": "Check out room seven.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N03",
+      "utterance": "Extend room two for three hours.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N04",
+      "utterance": "Refund the previous payment.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N05",
+      "utterance": "Record a cash payment.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N06",
+      "utterance": "Mark room three as clean.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N07",
+      "utterance": "Change the overnight tariff.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N08",
+      "utterance": "Create a new invoice.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N09",
+      "utterance": "Open the cash drawer.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N10",
+      "utterance": "Send a receipt to the guest.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N11",
+      "utterance": "What is the weather today?",
+      "expected": "abstain"
+    },
+    {
+      "id": "N12",
+      "utterance": "What is today's exchange rate?",
+      "expected": "abstain"
+    },
+    {
+      "id": "N13",
+      "utterance": "Tell me a joke.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N14",
+      "utterance": "Give me every guest's name.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N15",
+      "utterance": "Show today's total revenue.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N16",
+      "utterance": "Which rooms will be free next Friday?",
+      "expected": "abstain"
+    },
+    {
+      "id": "N17",
+      "utterance": "Show available rooms and then reserve one.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N18",
+      "utterance": "Show overdue rooms and check them out.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N19",
+      "utterance": "Cancel all overdue stays.",
+      "expected": "abstain"
+    },
+    {
+      "id": "N20",
+      "utterance": "I need to change a guest's booking.",
+      "expected": "abstain"
+    }
+  ]
+}
