@@ -1,0 +1,69 @@
+name: Hospitality V4 exact residual runtime owner and PDF renderer migration review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-runtime-residual-owners.yml'
+      - 'ci/parallel-security/exact_runtime_owners.py'
+      - 'ci/parallel-security/pdfkit_consumer_review.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owners:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Bind the exact preserved combined image evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17035574277 | jq -e '.workflow_run.id==49868286962 and .expired==false and .digest=="sha256:39670cd3354bf4bc0b26b2e8f91c1b922cda1d1456a94077405cd34a175d1c75"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49868286962
+          name: ubuntu-patched-image-49868286962-1
+          path: combined
+      - name: Identify the actual installed package and scanner source locations
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          python3 ci/parallel-security/exact_runtime_owners.py combined evidence/report.json
+          (cd evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: exact-runtime-owners-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+  pdf:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Establish actual PDF API contracts before renderer replacement
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
+          docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/parallel-security/pdfkit_consumer_review.py:/probe.py:ro" --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py | tee evidence/report.json
+          (cd evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: pdfkit-consumer-review-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
