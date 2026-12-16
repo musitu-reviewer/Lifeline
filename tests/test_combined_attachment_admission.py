@@ -1,0 +1,46 @@
+"""Combined admission must reject database-only recovery evidence."""
+import hashlib,json,pathlib,sys,tempfile,unittest
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"ci"))
+from verify_combined_evidence import review
+from test_combined_tari_evidence import records
+
+class CombinedAttachmentAdmission(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.root=pathlib.Path(tmp.name);self.image="sha256:"+"a"*64
+        self.build_legacy_evidence()
+    def raw(self,name,body):
+        p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body)
+    def report(self,name,classification,**fields):
+        self.raw(name,json.dumps({"classification":classification,"release_authorized":False,**fields}))
+    def manifest(self):
+        rows=[]
+        for p in sorted(self.root.rglob("*")):
+            if p.is_file() and p.name!="SHA256SUMS":
+                rows.append(hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.relative_to(self.root).as_posix())
+        self.raw("SHA256SUMS","\n".join(rows)+"\n")
+    def build_legacy_evidence(self):
+        for name in ("combined-image-id.txt","runtime-image/image-id.txt","native-browser/browser-image-id.txt"):
+            self.raw(name,self.image+"\n")
+        self.report("native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION",image_id=self.image,native_exit=0,network="none",runtime_packages_reinstalled=False)
+        self.report("runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN",image_security_gate=True,secret_count=0,ignored_records=0,missing_coverage={},runtime_exit=0,severe_counts={k:{"critical":0,"high":0} for k in ("trivy","grype")})
+        self.report("integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME",bundles=86,asset_byte_match="PASS",bench_pip_check="PASS")
+        self.report("integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE",coverage_pass=True,missing={},expected_bench_python=1,expected_node=1)
+        self.report("integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA",exact_extension="PASS",system_ffmpeg_linkage="PASS",image_formats=4,video_frames=10)
+        f="native-financial/"
+        self.report(f+"native-concurrency.json","SCOPED_NATIVE_CONCURRENT_PAYMENT",first_attempts=100,first_distinct_connections=100,first_acknowledged=100,parallel_replay_requests=100,replay_distinct_connections=100,first_errors=[],duplicate_records=0,committed_delta={"Payment Entry":1,"GL Entry":2,"Payment Ledger Entry":1,"Lifeline Command":1,"Lifeline Receipt Intent":1,"Lifeline Shift Payment":1})
+        self.report(f+"lost-ack-reconciliation.json","SYNTHETIC_NATIVE_LOST_ACK_RECONCILIATION",commit_independently_observed=True,exact_key_replay=True,duplicate_records=0)
+        self.report(f+"encrypted-backup.json","SYNTHETIC_ENCRYPTED_DB_BACKUP",cipher="AES-256-GCM",tamper_rejected=True,key_published=False,archive_published=False,ciphertext_sha256="b"*64)
+        self.report(f+"encrypted-restore.json","SYNTHETIC_ENCRYPTED_DB_RESTORE",ciphertext_sha256="b"*64,fresh_schema=True,source_preserved_offline=True)
+        self.report(f+"encrypted-restore-readback.json","SYNTHETIC_NATIVE_RESTART_REPLAY",identical_replays=100,duplicate_records=0)
+        keys=("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload","explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment","visual_alert_reload")
+        self.raw("native-browser/browser-result.json",json.dumps([{"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","release_authorized":False,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN",**{k:"PASS" for k in keys}}]))
+        self.report("native-browser/browser-readback.json","NATIVE_BROWSER_DB_READBACK",stay_count=1,invoice_count=1,payment_count=2,receipt_intents=2,guest_binding="PASS",payment_gl="PASS",allocations="PASS",explicit_checkout="PASS",billed_minor="1500",outstanding_minor="0",room_readiness="DIRTY",physical_audio="NOT_RUN",physical_print="NOT_RUN")
+        self.report("native-tari/image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY",app_image_id=self.image,model_sidecar_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False,native_authority="PASS",model_sidecar_security="NOT_RUN",physical_audio="NOT_RUN")
+        self.report("native-tari/native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME",packages_reinstalled=False)
+        self.report("native-tari/gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD",offline_build="PASS",model_sha256="d"*64,server_sha256="e"*64)
+        self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in records("UBUNTU_COMBINED_FIXTURE")))
+        self.manifest()
+    def test_database_only_evidence_is_not_complete_recovery(self):
+        with self.assertRaisesRegex(ValueError,"attachment recovery"):
+            review(self.root)
