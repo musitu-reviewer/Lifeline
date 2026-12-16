@@ -57,6 +57,34 @@ build)
   "$old" -r "$work/repository" check --read-data > "$out/old-check-new.log"
   "$old" -r "$work/repository" restore latest --target "$work/restored-old" > "$out/old-restore-new.log"
   cmp "$work/input/folio.txt" "$work/restored-old$work/input/folio.txt"
+  # Produce a genuine replacement Debian package from the tested binary.
+  # The original Ubuntu binary is not copied or masked in the candidate.
+  pkg=/work/restic-package
+  mkdir -p "$pkg"/{DEBIAN,usr/bin,usr/share/doc/restic,usr/share/man/man1,usr/share/bash-completion/completions,usr/share/fish/vendor_completions.d,usr/share/zsh/vendor-completions}
+  install -m 755 "$new" "$pkg/usr/bin/restic"
+  install -m 644 /work/restic-src/LICENSE "$pkg/usr/share/doc/restic/copyright"
+  install -m 644 /work/restic-src/README.md "$pkg/usr/share/doc/restic/README.md"
+  "$new" generate --man "$pkg/usr/share/man/man1" --bash-completion "$pkg/usr/share/bash-completion/completions/restic" --fish-completion "$pkg/usr/share/fish/vendor_completions.d/restic.fish" --zsh-completion "$pkg/usr/share/zsh/vendor-completions/_restic"
+  find "$pkg/usr/share/man/man1" -type f -name '*.1' -exec gzip -n -9 {} +
+  cat > "$pkg/DEBIAN/control" <<'CONTROL'
+Package: restic
+Version: 0.20.0+lifeline1
+Architecture: amd64
+Maintainer: MUSITU Engineering
+Section: utils
+Priority: optional
+Description: Restic upstream 0.20.0, independently rebuilt for qualification
+ Rebuilt from the pinned upstream release using Go 1.27.5.
+ Not an official Ubuntu or upstream Restic binary package.
+CONTROL
+  (cd "$pkg" && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+  mkdir /work/restic-transfer
+  dpkg-deb --root-owner-group --build "$pkg" /work/restic-transfer/restic_0.20.0+lifeline1_amd64.deb
+  dpkg-deb -f /work/restic-transfer/restic_0.20.0+lifeline1_amd64.deb Package Version Architecture > "$out/replacement-package-identity.txt"
+  (cd /work/restic-transfer && sha256sum *.deb > SHA256SUMS)
+  cp "$out/restic-binary.sha256" /work/restic-transfer/
+  cp "$out/source-commit.txt" /work/restic-transfer/
+  cp "$out/go-release-sha256.txt" /work/restic-transfer/
   printf '%s\n' '{"classification":"SCOPED_RESTIC_PATCHED_GO_REBUILD","go":"1.27.5","restic":"0.20.0","previous_repository_restore":"PASS","new_backup_previous_reader":"PASS","full_candidate_scan":"NOT_RUN","release_authorized":false}' | tee "$out/report.json"
   ;;
 *) exit 2;;
