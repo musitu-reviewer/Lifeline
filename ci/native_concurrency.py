@@ -6,6 +6,8 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 import time
+import traceback
+from collections import Counter
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -80,8 +82,19 @@ def connect(sites):
     return frappe
 
 
+def error_location(exc):
+    # Only code identifiers and line numbers; no exception message, locals,
+    # SQL arguments, credentials, or full filesystem paths in evidence.
+    frames = traceback.extract_tb(exc.__traceback__)
+    selected = [f for f in frames if Path(f.filename).name in {
+        'native_concurrency.py', 'accounting.py', 'api.py', 'shifts.py',
+        'document.py', 'database.py', 'receipts.py', 'payment_entry.py'}]
+    return [{'file':Path(f.filename).name,'function':f.name,'line':f.lineno}
+            for f in selected[-12:]]
+
+
 def worker(index,sites,args,attempts,barrier,queue):
-    report={'worker':index,'results':[],'errors':[]}; frappe=None
+    report={'worker':index,'results':[],'errors':[],'error_locations':[]}; frappe=None
     try:
         frappe=connect(sites)
         from lifeline_hospitality import accounting
@@ -96,6 +109,7 @@ def worker(index,sites,args,attempts,barrier,queue):
                 frappe.db.rollback()
                 # An error before commit can be classified only after rollback.
                 report['errors'].append(type(exc).__name__)
+                report['error_locations'].append(error_location(exc))
                 continue
             # A commit exception is an uncertain outcome, not a known rollback.
             # Do not retry it or classify it as a transaction conflict here.
@@ -103,6 +117,7 @@ def worker(index,sites,args,attempts,barrier,queue):
             report['results'].append(result)
     except Exception as exc:
         report['setup_failed']=type(exc).__name__
+        report['error_locations'].append(error_location(exc))
     finally:
         if frappe is not None:
             frappe.db.rollback();frappe.destroy()
@@ -176,13 +191,23 @@ def main():
     # A successful replay must not mask a first-use transaction failure.
     first=run_wave(str(a.sites_path),args,1)
     print(json.dumps({'classification':'NATIVE_FIRST_USE_WAVE','workers':WORKERS,'acknowledged':sum(len(r['results']) for r in first),'errors':[e for r in first for e in r['errors']],'release_authorized':False}),flush=True)
-    result=validate_wave(first,WORKERS,1,False)
+    locations=Counter(json.dumps(loc,sort_keys=True) for r in first for loc in r['error_locations'])
+    print(json.dumps({'classification':'NATIVE_FIRST_USE_FAILURE_LOCATIONS',
+                      'locations':[{'frames':json.loads(k),'count':v} for k,v in locations.most_common(10)],
+                      'release_authorized':False}),flush=True)
+    # Read back any acknowledged transaction before enforcing the stricter
+    # responsiveness gate. This is diagnostic evidence, never an acceptance waiver.
+    result=validate_wave(first,WORKERS,1,True)
     frappe=connect(a.sites_path)
     try:
         after=count(frappe);delta=verify_delta(before,after)
         evidence=verify_native(frappe,result,invoice['invoice_id'],shift)
     finally:
         frappe.db.rollback();frappe.destroy()
+    print(json.dumps({'classification':'NATIVE_FIRST_USE_INDEPENDENT_READBACK',
+                      'committed_delta':delta,'native_readback':evidence,
+                      'release_authorized':False}),flush=True)
+    validate_wave(first,WORKERS,1,False)
     repeated=run_wave(str(a.sites_path),args,1)
     validate_wave(repeated,WORKERS,1,False,result)
     frappe=connect(a.sites_path)

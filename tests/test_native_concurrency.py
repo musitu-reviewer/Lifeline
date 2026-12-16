@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'ci'))
-from native_concurrency import validate_wave, verify_delta, verify_connections
+from native_concurrency import validate_wave, verify_delta, verify_connections, error_location
 
 class ConcurrencyOracle(unittest.TestCase):
     def setUp(self):
@@ -37,3 +37,10 @@ class ConcurrencyOracle(unittest.TestCase):
             validate_wave([self.ok,dict(self.lost,errors=['ConnectionError'])],2,1,True)
         with self.assertRaises(ValueError):
             validate_wave([self.ok,dict(self.lost,setup_failed='QueryDeadlockError')],2,1,True)
+    def test_diagnostic_does_not_include_exception_message_or_locals(self):
+        try:
+            raise ValueError('private fixture value')
+        except ValueError as exc:
+            diagnostic=error_location(exc)
+        self.assertNotIn('private fixture value',str(diagnostic))
+        self.assertTrue(all(set(f)=={'file','function','line'} for f in diagnostic))
