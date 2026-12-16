@@ -8,13 +8,30 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
+  publisher_admission:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify successful immutable publisher admission before container initialization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49906517996 | jq -e '.head_sha=="028fe5470204c050ce55331de510278911f8e0dba67f68ad926c16cadaa082e5" and .head_branch=="integration/hospitality-v4-github-20261216" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17049868302 | jq -e '.workflow_run.id==49906517996 and .name=="registry-admission-49906517996-1" and .expired==false and .digest=="sha256:740d99a29e2a5e9c5ed717ef068781a729e63b73b32ff4ec89f7cee5f5027dc9"' >/dev/null
   native_erpnext_baseline:
+    needs: publisher_admission
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
       image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      credentials:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
       options: --user 0
     env:
       LIFELINE_RUNTIME_MODE: publisher
