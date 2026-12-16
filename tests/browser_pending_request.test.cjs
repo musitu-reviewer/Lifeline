@@ -20,24 +20,25 @@ function storage(failWrite=false){
   return {map,getItem:k=>map.get(k)??null,setItem:(k,v)=>{if(failWrite)throw Error("Storage blocked");map.set(k,v);},removeItem:k=>map.delete(k)};
 }
 async function flush(){for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));}
-async function loadPage(store,post,actor="reception@example.test"){
+async function loadPage(store,post,actor="reception@example.test",board=null){
+  let tick;
   const root=new Element("main");
   const document={createElement:tag=>new Element(tag),hidden:false};
   const window={confirm:()=>true,sessionStorage:store,location:{origin:"https://lifeline-v4.test"}};
   const frappe={pages:{"lifeline-reception":{}},session:{user:actor},ui:{make_app_page:()=>({main:[root]})},user:{has_role:()=>false},set_route:()=>{},call:async({method,args,type})=>{
     if(type==="POST")return post(method,args);
-    if(method.endsWith(".room_board"))return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",guest_choices:[{id:"LIFELINE SYNTHETIC GUEST",label:"Synthetic guest"}],rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};
+    if(method.endsWith(".room_board")){if(board)return {message:await board()};return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",guest_choices:[{id:"LIFELINE SYNTHETIC GUEST",label:"Synthetic guest"}],rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};}
     if(method.endsWith(".current_shift"))return {message:null};
     return {message:[]};
   }};
-  const context=vm.createContext({frappe,document,window,sessionStorage:store,crypto,Intl,Date,JSON,Set,setInterval:()=>1,clearInterval:()=>{}});
+  const context=vm.createContext({frappe,document,window,sessionStorage:store,crypto,Intl,Date,JSON,Set,setInterval:fn=>{tick=fn;return 1;},clearInterval:()=>{}});
   vm.runInContext(source,context);
   frappe.pages["lifeline-reception"].on_page_load({});
   await flush();
   const find=(tag,label)=>descendants(root).find(x=>x.tagName===tag&&(label===undefined||x.textContent===label));
   async function start(){const input=descendants(root).find(x=>x.tagName==="input"&&x.type==="datetime-local");assert.ok(input,"Actual room deadline input");input.value="2026-12-16T12:00";const guest=find("select");if(guest)guest.value="LIFELINE SYNTHETIC GUEST";const b=find("button","Start stay");assert.ok(b,"Actual start-stay control");b.click();await flush();}
   async function retry(){const b=find("button","Retry unresolved request");assert.ok(b,"Actual retry control");b.click();await flush();}
-  return {root,start,retry};
+  return {root,start,retry,tick:async()=>{tick();await flush();}};
 }
 
 test("a failed request survives page reload and retry preserves its exact key and payload",async()=>{
@@ -83,4 +84,19 @@ test("reception binds an explicitly selected native synthetic guest to a check-i
   assert.equal(calls.length,1);
   assert.equal(calls[0][0],"lifeline_hospitality.api.check_in");
   assert.equal(calls[0][1].customer,"LIFELINE SYNTHETIC GUEST");
+});
+
+
+test("occupied room countdown uses server time, refreshes without mutation, and refuses stale identity",async()=>{
+  let now="2026-12-16T06:00:00Z",revision=1,unavailable=false;
+  const calls=[];
+  const board=()=>{if(unavailable)throw Error("Read unavailable");return {classification:"SYNTHETIC",server_utc:now,rooms:[{room:"TEST-02",room_label:"Fixture",readiness:"OCCUPIED",stay_id:"SYNTH-02",revision,due_at:"2026-12-16T06:01:05Z",overdue:now>="2026-12-16T06:01:05Z"}]};};
+  const page=await loadPage(storage(),async(...args)=>{calls.push(args);throw Error("Read-only");},"reception@example.test",board);
+  const countdown=()=>descendants(page.root).find(x=>x.attributes["aria-label"]==="Room time remaining")?.textContent;
+  assert.equal(countdown(),"Remaining: 00:01:05");
+  now="2026-12-16T06:00:02Z";await page.tick();assert.equal(countdown(),"Remaining: 00:01:03");
+  now="2026-12-16T06:01:06Z";await page.tick();assert.equal(countdown(),"Overdue by 00:00:01 — still occupied");
+  unavailable=true;await page.tick();assert.equal(countdown(),"Countdown unavailable — refresh room board");
+  unavailable=false;revision=2;await page.tick();assert.equal(countdown(),"Stay changed — refresh room board");
+  assert.equal(calls.length,0,"Countdown never performs financial or stay mutations");
 });

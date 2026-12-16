@@ -149,11 +149,45 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
         i.type="text";i.inputMode="numeric";i.id="cash-"+crypto.randomUUID();l.htmlFor=i.id;
         return ()=> /^(0|[1-9][0-9]{0,12})$/.test(i.value)?i.value:null;
     }
+    // Countdown is read-only and anchored to the authoritative server snapshot.
+    // Never infer occupancy or perform a stay/financial mutation from the clock.
+    let countdowns=new Map(), countdownBusy=false;
+    function countdownText(room,serverUtc){
+        if(typeof room.due_at!=="string"||typeof serverUtc!=="string")return "Countdown unavailable — refresh room board";
+        const delta=Date.parse(room.due_at)-Date.parse(serverUtc);
+        if(!Number.isFinite(delta))return "Countdown unavailable — refresh room board";
+        const seconds=delta>0?Math.ceil(delta/1000):Math.floor(-delta/1000);
+        const hh=String(Math.floor(seconds/3600)).padStart(2,"0");
+        const mm=String(Math.floor(seconds/60)%60).padStart(2,"0");
+        const ss=String(seconds%60).padStart(2,"0");
+        const duration=hh+":"+mm+":"+ss;
+        return delta>0?"Remaining: "+duration:"Overdue by "+duration+" — still occupied";
+    }
+    async function pollCountdowns(){
+        if(countdownBusy||busy||!root.isConnected||document.hidden||!countdowns.size)return;
+        countdownBusy=true;
+        const displayed=countdowns;
+        try{
+            const data=await call("room_board");
+            if(displayed!==countdowns)return;
+            if(data?.classification!=="SYNTHETIC"||!Array.isArray(data.rooms))throw Error("Room board unavailable");
+            const current=new Map(data.rooms.map(r=>[r.room,r]));
+            for(const [code,record] of displayed){
+                const room=current.get(code);
+                if(record.changed||!room||room.readiness!=="OCCUPIED"||room.stay_id!==record.stay||room.revision!==record.revision){
+                    record.changed=true;record.node.textContent="Stay changed — refresh room board";
+                }else record.node.textContent=countdownText(room,data.server_utc);
+            }
+        }catch(e){
+            if(displayed===countdowns)for(const record of displayed.values())if(!record.changed)record.node.textContent="Countdown unavailable — refresh room board";
+        }finally{countdownBusy=false;}
+    }
     async function refresh(){
         try{
             const [data,raised,shift,intents]=await Promise.all([call("room_board"),call("current_alerts"),call("shifts.current_shift"),call("receipts.list_intents")]);
             activeShift=shift;
             if (!data || data.classification!=="SYNTHETIC") throw Error("Site not admitted");
+            countdowns=new Map();
             table.replaceChildren(); alerts.replaceChildren();shiftPanel.replaceChildren();
             el("h3","USD cashier shift — synthetic",shiftPanel);
             if(!shift){
@@ -176,6 +210,11 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
                 el("p",room.readiness+(room.overdue?" · OVERDUE (still occupied)":""),box);
                 if(room.stay_id) {
                     el("p","Deadline: "+cat(room.due_at)+" · Revision "+room.revision,box);
+                    if(room.readiness==="OCCUPIED"){
+                        const node=el("p",countdownText(room,data.server_utc),box);
+                        node.setAttribute("aria-label","Room time remaining");
+                        countdowns.set(room.room,{node,stay:room.stay_id,revision:room.revision,changed:false});
+                    }
                     el("p",room.guest_customer?"Guest: "+room.guest_customer:"Guest binding absent — reconcile before billing.",box);
                 }
                 if(room.readiness==="READY"||room.readiness==="OCCUPIED"){
@@ -241,7 +280,7 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
             if(pending.value||pending.blocked)pendingStatus();
             else status.textContent="Connected to synthetic site. Last read: "+cat(data.server_utc);
         } catch(e){
-            activeShift=null;table.replaceChildren();alerts.replaceChildren();shiftPanel.replaceChildren();printPanel.replaceChildren();
+            activeShift=null;countdowns=new Map();table.replaceChildren();alerts.replaceChildren();shiftPanel.replaceChildren();printPanel.replaceChildren();
             if(pending.value||pending.blocked)pendingStatus();
             else status.textContent="Site unavailable or access denied. No local financial fallback.";
         }
@@ -287,6 +326,7 @@ frappe.pages["lifeline-reception"].on_page_load = function (wrapper) {
     const pollHandle=setInterval(()=>{
         if(!root.isConnected){clearInterval(pollHandle);if(audioContext)audioContext.close();return;}
         pollAlerts();
+        pollCountdowns();
     },2000);
     refresh();
 };
