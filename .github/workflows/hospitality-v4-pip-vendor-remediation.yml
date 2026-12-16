@@ -31,8 +31,9 @@ jobs:
           python -c 'import sys; assert sys.version_info[:2] == (3,14)'
           git -C "$work/source" init -q
           git -C "$work/source" fetch --depth=1 https://github.com/pypa/pip.git refs/tags/26.3.1
-          test "$(git -C "$work/source" rev-parse FETCH_HEAD)" = b95c41a579e8dd1cbe06fd2ecd290599acd77d08
-          git -C "$work/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$work/source" rev-parse FETCH_HEAD)" = 7b0e13d664f1b40168d70186b2aefe890b333ae0
+          test "$(git -C "$work/source" rev-parse 'FETCH_HEAD^{commit}')" = b95c41a579e8dd1cbe06fd2ecd290599acd77d08
+          git -C "$work/source" checkout --detach 'FETCH_HEAD^{commit}'
           test -z "$(git -C "$work/source" status --porcelain)"
           git -C "$work/source" rev-parse HEAD > "$out/source-revision.txt"
           git -C "$work/source" ls-tree -r HEAD > "$out/source-tree.txt"
