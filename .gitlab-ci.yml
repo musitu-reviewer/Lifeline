@@ -2,9 +2,9 @@ workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
-stages: [inspect]
-flow_publisher_build_inputs:
-  stage: inspect
+stages: [recovery, build]
+flow_source_recovery:
+  stage: recovery
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
     entrypoint: [""]
@@ -13,8 +13,24 @@ flow_publisher_build_inputs:
       user: root
   timeout: 8m
   script:
-    - /home/frappe/frappe-bench/env/bin/python ci/inspect_flow_inputs.py
+    - /home/frappe/frappe-bench/env/bin/python ci/recover_publisher_inputs.py
+    - test -s publisher-lock/apps/frappe-flow/ui/package-lock.json
   artifacts:
-    paths: [flow-evidence/]
+    paths: [publisher-lock/apps/frappe-flow/, publisher-lock/apps-manifest.json]
+    expire_in: 30 days
+flow_offline_wheel:
+  stage: build
+  image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+  timeout: 15m
+  needs:
+    - job: flow_source_recovery
+      artifacts: true
+  script:
+    - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+    - apt-get -y --no-remove upgrade
+    - apt-get -y --no-remove --no-install-recommends install python3.14 python3-pip python3-hatchling python3-packaging nodejs npm util-linux ca-certificates
+    - python3.14 ci/flow_offline_build.py
+  artifacts:
     when: always
+    paths: [flow-build-evidence/]
     expire_in: 30 days

@@ -1,7 +1,7 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-flow-build-inputs-20261216",
-  "source_commit": "5f1746634e4a0d09d569082bb6bb1a2659c659c8",
+  "source_branch": "qualification/hospitality-v4-flow-offline-build-20261216",
+  "source_commit": "0e95b0eafc2fa2e335fc4bb33e6779ab0584fe64",
   "source_files": 100,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
