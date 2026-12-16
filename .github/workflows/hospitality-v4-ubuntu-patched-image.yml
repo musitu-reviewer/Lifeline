@@ -8,6 +8,10 @@ on:
       - 'ci/verify_restic_transfer.py'
       - 'ci/verify_opencv_transfer.py'
       - 'ci/verify_integrated_media.py'
+      - 'ci/native-browser-host.sh'
+      - 'ci/native-browser-smoke.sh'
+      - 'ci/native_browser_acceptance.py'
+      - 'ci/github_browser_context.py'
       - 'ci/verify_integrated_desk.py'
       - 'ci/verify_integrated_desk_coverage.py'
       - 'ci/Dockerfile.ubuntu-desk-runtime'
@@ -178,7 +182,9 @@ jobs:
           python3 ci/verify_integrated_desk_coverage.py "$out/integrated-desk.json" "$out/runtime-image" > "$out/integrated-desk-coverage.json" || coverage_rc=$?
           native_rc=0
           bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" || native_rc=$?
-          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0
+          browser_rc=0
+          LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
+          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0
       - name: Hash metadata evidence
         if: always()
         run: |

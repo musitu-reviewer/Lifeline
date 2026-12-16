@@ -1,0 +1,27 @@
+{
+  "classification": "SCOPED_PATCHED_SERVICE_SECURITY_PASS_MEDIA_FAIL_NOT_RELEASE",
+  "run": 49789671671,
+  "job": 153393719323,
+  "artifact": 16998070377,
+  "artifact_digest": "sha256:0b5a3c9d04bbb20dbf5c1821e858fb064ab6bcc8b84228e5a8f944a395b1085a",
+  "source_commit": "b52b020bb77a0c99d24833e2d8c9a96e45225932ed30849413e0297d1da04973",
+  "trivy": {
+    "critical": 0,
+    "high": 29
+  },
+  "grype": {
+    "critical": 0,
+    "high": 29
+  },
+  "secret_count": 0,
+  "ignored_records": 0,
+  "os_packages": 549,
+  "python_distributions": 227,
+  "missing_coverage": 0,
+  "image_security_gate": true,
+  "media": "FAIL_MISSING_LIBWEBPDEMUX_SO_2",
+  "workflow_conclusion": "failure",
+  "corrective_commit": "42a15dfb5949175deeae7e115636f62ac01a422432d7f63bf4b8e9b6b559ef63",
+  "combined_runtime": "NOT_ESTABLISHED",
+  "release_authorized": false
+}

@@ -7,7 +7,19 @@ python3 ci/github_browser_context.py
 test "$(id -u)" != 0
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 repo="$PWD"
+runtime_mode="${LIFELINE_RUNTIME_MODE:-publisher}"
+image=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
 out="$repo/native-evidence"
+if [ "$runtime_mode" = ubuntu-combined ]; then
+  test "$#" = 2
+  image="$1"
+  test "$image" = "$(docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification)"
+  [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+  out=$(realpath "$2")
+  test "$out" = "$repo/python-integration-evidence/native-browser"
+else
+  test "$runtime_mode" = publisher && test "$#" = 0
+fi
 mkdir -p "$out"
 work=$(mktemp -d /tmp/lifeline-host-browser.XXXXXXXX)
 name="lifeline-browser-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -23,15 +35,19 @@ sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnaut
 sudo apt-get -y --no-remove --no-install-recommends install python3-selenium libnss3-tools
 command -v google-chrome
 docker network create "$network" >/dev/null
-docker run -d --name "$name" --network "$network" --publish 127.0.0.1:18080:18080 --user 0 --entrypoint /bin/sleep docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41 infinity >/dev/null
+docker run -d --name "$name" --network "$network" --publish 127.0.0.1:18080:18080 --user 0 --security-opt no-new-privileges --entrypoint /bin/sleep "$image" infinity >/dev/null
+if [ "$runtime_mode" = ubuntu-combined ]; then
+  test "$(docker inspect --format '{{.Image}}' "$name")" = "$image"
+  printf '%s\n' "$image" > "$out/browser-image-id.txt"
+fi
 test "$(docker port "$name" 18080/tcp)" = "127.0.0.1:18080"
 docker exec "$name" mkdir /qualification
 git archive HEAD | docker exec -i "$name" tar -x -C /qualification
 context=()
-for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
+for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_WORKFLOW GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
   context+=(-e "$key=${!key}")
 done
-docker exec "${context[@]}" -e LIFELINE_BROWSER_MODE=host -w /qualification "$name" bash ci/native-browser-smoke.sh > "$work/server-output.log" 2>&1 & fixture_pid=$!
+docker exec "${context[@]}" -e LIFELINE_BROWSER_MODE=host -e "LIFELINE_RUNTIME_MODE=$runtime_mode" -w /qualification "$name" bash ci/native-browser-smoke.sh > "$work/server-output.log" 2>&1 & fixture_pid=$!
 ready=0
 for _ in $(seq 1 900); do
   if docker exec "$name" test -f /tmp/lifeline-browser-handoff/ready; then ready=1; break; fi

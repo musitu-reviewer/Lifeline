@@ -10,9 +10,10 @@ def require(v,msg):
 
 def configure(args):
     from github_browser_context import validate
-    validate(os.environ)
+    context=validate(os.environ)
     require(os.getuid()!=0,"Non-root application process required")
-    require(args.bench.resolve()==pathlib.Path("/home/frappe/frappe-bench"),"Exact publisher bench")
+    bench="/work/bench" if context["runtime_mode"]=="ubuntu-combined" else "/home/frappe/frappe-bench"
+    require(args.bench.resolve()==pathlib.Path(bench),"Exact qualified bench")
     require(args.work.name=="browser" and args.work.parent.name.startswith("lifeline-native."),"Disposable work path")
     cfg=json.loads((args.bench/"sites"/SITE/"site_config.json").read_text())
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1,"Synthetic admission")
