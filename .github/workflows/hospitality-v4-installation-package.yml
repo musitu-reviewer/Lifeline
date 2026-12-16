@@ -1,0 +1,46 @@
+name: Hospitality V4 verified application installation package
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-installation-package.yml'
+      - 'ci/qualify_application_package.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact native rehearsal provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49854072319 | jq -e '.head_sha=="21159bd8766bf88dc4e7363dab78b8f7685f369863e4360170a8e35554a4baff" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17026743820 | jq -e '.workflow_run.id==49854072319 and .expired==false and .digest=="sha256:8c5dabb151edb9b251205ae6e5d94c6d1ddd6e4527a1a29b61bb3f874a68ee33"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49854072319
+          name: installation-rehearsal-NOT-RELEASE-49854072319-1
+          path: preserved-installation
+      - name: Package unchanged tested wheels and verify normal offline hash-required install
+        run: |
+          set -euo pipefail
+          python3 ci/qualify_application_package.py preserved-installation qualified-application-NOT-RELEASE
+          (cd qualified-application-NOT-RELEASE && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: application-installation-package-NOT-RELEASE-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qualified-application-NOT-RELEASE/
+          if-no-files-found: error
+          retention-days: 14
