@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-ubuntu-python-install-20261216",
-  "source_commit": "fade08a3129531ad6378addaf23d8ab7b8942b0c",
-  "source_files": 103,
+  "source_branch": "qualification/hospitality-v4-flow-build-inputs-20261216",
+  "source_commit": "5f1746634e4a0d09d569082bb6bb1a2659c659c8",
+  "source_files": 100,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",

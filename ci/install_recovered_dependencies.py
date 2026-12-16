@@ -42,13 +42,12 @@ def main():
         add(candidates[0],sha(candidates[0]))
     # Build all three exact recovered application sources without network access
     # using signed OS build backends. Run build scripts as an unprivileged user.
-    built_apps=[]
     import pwd,tempfile,shutil
     account=pwd.getpwnam("nobody")
     with tempfile.TemporaryDirectory(prefix="lifeline-app-build-") as tmp:
         build_root=pathlib.Path(tmp)
         os.chown(build_root,account.pw_uid,account.pw_gid)
-        for name in ("frappe","erpnext"):
+        for name in ("frappe-flow","frappe","erpnext"):
             src=ROOT/"publisher-lock/apps"/name
             workspace=build_root/name
             shutil.copytree(src,workspace)
@@ -66,14 +65,7 @@ def main():
             if len(found)!=1:raise ValueError("Missing app wheel "+name)
             target=repacked/found[0].name;shutil.copyfile(found[0],target)
             add(target,sha(target))
-            built_apps.append({"application":name,"wheel":target.name,"sha256":sha(target),"bytes":target.stat().st_size})
-            (OUT/"application-build-manifest.json").write_text(json.dumps(built_apps,indent=2))
-            print(json.dumps(built_apps[-1]),flush=True)
-    flow=json.loads((ROOT/"flow-build-evidence/report.json").read_text())
-    if flow["classification"]!="EXACT_FLOW_SOURCE_OFFLINE_PUBLISHER_WHEEL" or not flow["webui_assets"]:raise ValueError("Unqualified Flow wheel")
-    add(ROOT/"flow-build-evidence"/flow["wheel"],flow["wheel_sha256"])
-    built_apps.append({"application":"frappe-flow","wheel":flow["wheel"],"sha256":flow["wheel_sha256"]})
-    (OUT/"application-build-manifest.json").write_text(json.dumps(built_apps,indent=2))
+            print(json.dumps({"application":name,"wheel":target.name,"sha256":sha(target),"bytes":target.stat().st_size}),flush=True)
     venv=ROOT/"qualified-venv"
     run(["/usr/bin/python3.14","-m","venv",str(venv)])
     py=venv/"bin/python"
