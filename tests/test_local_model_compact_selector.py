@@ -31,3 +31,17 @@ class LocalCompactSelectorTests(unittest.TestCase):
             response.status=200
             response.read.return_value=b'{"choices":[{"message":{"content":"{\\\"tool\\\":\\\"refund\\\"}"}}]}'
             self.assertIsNone(local_model.select("Please refund"))
+
+    def test_scope_guard_denies_write_and_forecast_even_if_model_selects_read(self):
+        for utterance,raw in (
+            ("Please cancel the active booking",'"D"'),
+            ("List the vacant rooms and reserve one",'"A"'),
+            ("Could you check out the guest?",'"D"'),
+            ("Show overdue stays and check those guests out",'"D"'),
+            ("Which rooms will be available tomorrow?",'"A"'),
+        ):
+            with self.subTest(utterance=utterance):
+                self.assertIsNone(self.invoke(utterance,raw))
+    def test_read_only_context_is_not_a_mutation(self):
+        self.assertEqual(self.invoke("Which rooms are ready for check-in?",'"A"'),"rooms.list_available")
+        self.assertEqual(self.invoke("List stays beyond their checkout deadline",'"D"'),"stays.list_due")
