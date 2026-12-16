@@ -10,7 +10,8 @@ BENCH=ROOT/"bench"
 APPS=BENCH/"apps"
 SOURCE=ROOT/"publisher-lock"
 FRAPPE=APPS/"frappe"
-DIRS=(FRAPPE,APPS/"erpnext",FRAPPE/"island-toolchain",FRAPPE/"studio/frontend",FRAPPE/"flow")
+ERPNEXT=APPS/"erpnext"
+DIRS=(FRAPPE,ERPNEXT/"banking",ERPNEXT/"islands",ERPNEXT,FRAPPE/"island-toolchain",FRAPPE/"studio/frontend",FRAPPE/"flow")
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 def require(v,msg):
@@ -101,6 +102,12 @@ def acquire():
 def build():
     saved=json.loads((OUT/"yarn-locks.json").read_text());verify_locks(saved)
     e=env(True)
+    # Nested lifecycle calls must use the same frozen offline cache.
+    wrapper=ROOT/"offline-bin";wrapper.mkdir(exist_ok=True)
+    yarn=wrapper/"yarn"
+    yarn.write_text('#!/bin/sh\nif [ "$#" -eq 0 ]; then exec /opt/node/bin/yarn install --offline --frozen-lockfile; fi\nif [ "$1" = install ]; then shift; exec /opt/node/bin/yarn install --offline --frozen-lockfile "$@"; fi\nexec /opt/node/bin/yarn "$@"\n')
+    yarn.chmod(0o755)
+    e["PATH"]=str(wrapper)+":"+e["PATH"]
     for i,p in enumerate(DIRS):
         run(f"yarn-offline-{i}",["yarn","install","--offline","--frozen-lockfile","--force","--non-interactive","--production=false"],p,e,timeout=1200)
     run("desk-build",["node","esbuild","--production","--apps","frappe,erpnext","--run-build-command"],FRAPPE,e,timeout=1800)
