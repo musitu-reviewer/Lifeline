@@ -1,0 +1,120 @@
+{
+  "as_of": "2026-12-16T08:09Z",
+  "release_authorized": false,
+  "integration_head": "44ee02d0dbececffef90baa7a4e6844ef4b5d090",
+  "previous_checkpoint": "975451bcc0b5d8e2ea5ae2d85ae9009b26daeb1c",
+  "evidence": {
+    "integration": {
+      "pipeline": 3206227911,
+      "status": "7/7 success",
+      "native_job": 19026442877
+    },
+    "ubuntu": {
+      "pipeline": 3206136129,
+      "job": 19025783293,
+      "scope": "OS package metadata and Restic binary; native functionality checks",
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 6
+      }
+    },
+    "receivables": {
+      "pipeline": 3206219116,
+      "status": "7/7 success",
+      "job": 19025945562
+    },
+    "python": {
+      "pipeline": 3206159386,
+      "job": 19025940516,
+      "installed": 226,
+      "expected": 226,
+      "pip_check": 0,
+      "secrets": 0,
+      "trivy": {
+        "critical": 25,
+        "high": 420
+      },
+      "grype": {
+        "critical": 2,
+        "high": 52
+      },
+      "modified_or_ignored_records": 1895,
+      "release_gate": "FAIL"
+    },
+    "runtime_separation": {
+      "pipeline": 3206225598,
+      "job": 19026427909,
+      "status": "RUNNING at checkpoint",
+      "source_recovery_and_build": "PASS",
+      "installed_exact": 226,
+      "pip_check": 0,
+      "scope": "physical build-only dependency removal; scan pending"
+    },
+    "concurrency": {
+      "pipeline": 3206234791,
+      "job": 19026491595,
+      "clients": 100,
+      "distinct_db_connections": 100,
+      "identical_responses": 100,
+      "payments": 1,
+      "receipts": 1,
+      "confirmed_conflicts_retried": 99,
+      "scope": "synthetic database caller; HTTP and throughput unqualified"
+    },
+    "atomic_tender": {
+      "pipeline": 3206247822,
+      "job": 19026583116,
+      "status": "PASS",
+      "partial_payment_records": 0,
+      "partial_receipt_records": 0,
+      "rollback_outstanding_minor": 1500,
+      "same_key_requests": 100,
+      "final_outstanding_minor": 0
+    },
+    "pdf": {
+      "pipeline": 3206236246,
+      "job": 19026502357,
+      "strict_parity": "1/3",
+      "invoice": "text mismatch",
+      "payment": "1 reference page vs 2 candidate pages; text mismatch",
+      "receipt": "PASS",
+      "native_chromium": "3 reference documents generated",
+      "pdfkit_contract_job": 19026653993,
+      "pdfkit_removal": "NOT_RUN"
+    },
+    "browser": {
+      "pipeline": 3206239269,
+      "job": 19026523384,
+      "authentication": "PASS",
+      "room_board_api": "HTTP 200",
+      "workspace": "FAIL",
+      "diagnosis": "redirect to /desk/setup-wizard; page get 403; socket.io 404; investigate supported synthetic site setup completion; do not weaken permissions"
+    },
+    "node": {
+      "pipeline": 3206243600,
+      "job": 19026553667,
+      "status": "FAIL",
+      "diagnosis": "missing socketio_port in raw common config",
+      "fix_commit": "96a228c6e043c55dcd8e6fcd965f1687c526b546",
+      "rerun_pipeline": 3206263077,
+      "rerun_job": 19026677996,
+      "rerun_status": "ci_quota_exceeded",
+      "css_exact_vector_parity": "FAIL; do not suppress"
+    }
+  },
+  "external_blocker": "GitLab CI quota exhausted; no new paid capacity authorized; no quota bypass",
+  "next": [
+    "Read remaining runtime job status and preserve scanner results",
+    "Restore authorized runner capacity",
+    "Retry Node rebuild at recorded fix commit",
+    "Qualify supported site setup completion then repeat native browser and HTTP workflow",
+    "Replace PDF dependency only after full parity and dependency contract checks",
+    "Integrate native concurrency recovery and qualify HTTP same-key retries",
+    "Reconcile final full runtime scans; zero critical, <=47 high, zero secrets; no suppressions",
+    "Complete hardware, fiscal, payment, license and customer approval gates"
+  ]
+}
