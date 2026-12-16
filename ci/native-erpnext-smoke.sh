@@ -25,7 +25,13 @@ fi
 repo=$(pwd)
 out="$repo/native-evidence"; mkdir -p "$out"
 export DEBIAN_FRONTEND=noninteractive
-if [ "$runtime_mode" = publisher ]; then
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = tari-gateway ]; then
+  test "$runtime_mode" = publisher
+  test "$GITHUB_WORKFLOW" = 'Hospitality V4 isolated native Tari gateway'
+  test "$GITHUB_REPOSITORY_ID" = 1498891738
+  for executable in mariadb-install-db mariadbd mariadb mariadb-admin redis-server redis-cli setpriv pgrep socat; do command -v "$executable"; done
+  /usr/bin/python3 -c 'import setuptools,wheel'
+elif [ "$runtime_mode" = publisher ]; then
 apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
 if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi
 apt-get -y --no-remove --no-install-recommends install mariadb-server redis-server ca-certificates util-linux procps
@@ -39,6 +45,7 @@ if pgrep -x mariadbd || pgrep -x redis-server; then echo "Unexpected pre-existin
 # All listeners bind to loopback; no shared database or production credentials.
 tmp=$(mktemp -d /tmp/lifeline-native.XXXXXXXX)
 cleanup() {
+  if [ -n "${tari_proxy_pid:-}" ]; then kill "$tari_proxy_pid" 2>/dev/null || true; wait "$tari_proxy_pid" 2>/dev/null || true; fi
   if [ -n "${due_trigger_pid:-}" ]; then kill "$due_trigger_pid" 2>/dev/null || true; wait "$due_trigger_pid" 2>/dev/null || true; fi
   if [ -n "${rq_worker_pid:-}" ]; then kill "$rq_worker_pid" 2>/dev/null || true; wait "$rq_worker_pid" 2>/dev/null || true; fi
   if [ -n "${redis_pid:-}" ]; then kill "$redis_pid" 2>/dev/null || true; fi
@@ -138,7 +145,9 @@ as_frappe yarn --version > "$out/publisher-inventory/yarn-version.txt"
 
 # The publisher venv intentionally lacks setuptools. Build a local wheel with
 # signed Debian build tools in a separate environment, preserving the app venv.
-apt-get -y --no-remove --no-install-recommends install python3-setuptools python3-wheel python3-pip
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" != tari-gateway ]; then
+  apt-get -y --no-remove --no-install-recommends install python3-setuptools python3-wheel python3-pip
+fi
 /usr/bin/python3 -c 'import setuptools, wheel; print("setuptools",setuptools.__version__,"wheel",wheel.__version__)' | tee "$out/build-tools.txt"
 mkdir "$tmp/wheels"; chown "$frappe_uid:$frappe_gid" "$tmp/wheels"
 as_frappe /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/wheels" apps/lifeline_hospitality
@@ -182,6 +191,10 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = tari-gateway ]; then
+  source "$repo/ci/native-tari-gateway.sh"
+  exit 0
+fi
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = installation-rehearsal ]; then
   source "$repo/ci/native-installation-rehearsal.sh"
   exit 0

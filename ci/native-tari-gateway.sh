@@ -1,0 +1,16 @@
+# Sourced only by the guarded disposable native application harness.
+test "$runtime_mode" = publisher
+test "${LIFELINE_QUALIFICATION_MODE:-}" = tari-gateway
+test "$GITHUB_WORKFLOW" = 'Hospitality V4 isolated native Tari gateway'
+test "$GITHUB_REPOSITORY_ID" = 1498891738
+test -S /bridge/llama.sock
+[[ "$LIFELINE_BRIDGE_UID" =~ ^[1-9][0-9]*$ ]]
+[[ "$LIFELINE_BRIDGE_GID" =~ ^[1-9][0-9]*$ ]]
+test "$LIFELINE_BRIDGE_UID" -ge 1000 && test "$LIFELINE_BRIDGE_GID" -ge 1000
+# No host network or published port; only the fixed isolated Unix socket.
+setpriv --reuid="$LIFELINE_BRIDGE_UID" --regid="$LIFELINE_BRIDGE_GID" --clear-groups --no-new-privs env -i HOME=/tmp PATH=/usr/bin:/bin socat TCP-LISTEN:8088,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/bridge/llama.sock > "$tmp/tari-proxy.log" 2>&1 &
+tari_proxy_pid=$!
+cp "$repo/ci/native_tari_gateway.py" "$repo/ci/github_qualification_context.py" "$tmp/"
+chmod 644 "$tmp/native_tari_gateway.py" "$tmp/github_qualification_context.py"
+as_frappe env/bin/python "$tmp/native_tari_gateway.py" --sites-path "$bench_dir/sites" | tee "$out/native-tari-gateway.json"
+kill -TERM "$tari_proxy_pid"; wait "$tari_proxy_pid" || true; tari_proxy_pid=

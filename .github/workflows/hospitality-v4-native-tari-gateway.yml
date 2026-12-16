@@ -1,0 +1,88 @@
+name: Hospitality V4 isolated native Tari gateway
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-native-tari-gateway.yml'
+      - 'ci/Dockerfile.native-tari-fixture'
+      - 'ci/Dockerfile.tari-gateway-model'
+      - 'ci/tari_gateway_model.py'
+      - 'ci/tari-gateway-sidecar.sh'
+      - 'ci/native-tari-gateway.sh'
+      - 'ci/native_tari_gateway.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native_erpnext_baseline:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build isolated model and native authority, then run actual read gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          modelcid=
+          trap 'if [ -n "$modelcid" ]; then docker rm -f "$modelcid" >/dev/null 2>&1 || true; fi; chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          mkdir -p gateway-evidence "$work/model-work" "$work/source"
+          mkdir -m 700 "$work/bridge"
+          docker build --platform linux/amd64 -f ci/Dockerfile.tari-models -t lifeline-tari-models:qualification ci
+          docker build --platform linux/amd64 -f ci/Dockerfile.tari-gateway-model -t lifeline-tari-gateway-model:qualification ci
+          docker build --platform linux/amd64 -f ci/Dockerfile.native-tari-fixture -t lifeline-native-tari:qualification ci
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work/model-work:/work:rw" -v "$PWD/ci/tari_models.py:/probe/tari_models.py:ro" -v "$PWD/ci/tari_gateway_model.py:/probe/model.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          rc=0
+          docker run "${common[@]}" lifeline-tari-gateway-model:qualification /probe/model.py acquire || rc=$?
+          if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-tari-gateway-model:qualification /probe/model.py build || rc=$?; fi
+          if [ -d "$work/model-work/evidence" ]; then cp -a "$work/model-work/evidence/." gateway-evidence/; fi
+          test "$rc" = 0
+          modelcid=$(docker run -d --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec --memory 6g --cpus 2 --pids-limit 256 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/model-work/llama.cpp/build/bin/llama-server:/opt/llama-server:ro" -v "$work/model-work/models/Qwen3.5-4B-Q4_K_M.gguf:/model.gguf:ro" -v "$work/bridge:/bridge:rw" -v "$PWD/ci/tari-gateway-sidecar.sh:/sidecar.sh:ro" --entrypoint /bin/bash lifeline-tari-gateway-model:qualification /sidecar.sh)
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$modelcid")" = none
+          test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$modelcid")" = true
+          test "$(docker inspect --format '{{.HostConfig.Privileged}}' "$modelcid")" = false
+          for _ in $(seq 1 180); do
+            test "$(docker inspect --format '{{.State.Running}}' "$modelcid")" = true
+            [ -S "$work/bridge/llama.sock" ] && break
+            sleep 1
+          done
+          test -S "$work/bridge/llama.sock"
+          git archive "$GITHUB_SHA" | tar -x -C "$work/source"
+          mkdir "$work/source/native-evidence" gateway-evidence/native
+          context=()
+          for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_WORKFLOW GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do context+=(-e "$key=${!key}"); done
+          appcid=$(docker create --network none --user 0 --security-opt no-new-privileges --memory 5g --cpus 2 "${context[@]}" -e LIFELINE_RUNTIME_MODE=publisher -e LIFELINE_QUALIFICATION_MODE=tari-gateway -e LIFELINE_BRIDGE_UID="$(id -u)" -e LIFELINE_BRIDGE_GID="$(id -g)" --mount "type=bind,src=$work/source,dst=/qualification,readonly" --mount "type=bind,src=$PWD/gateway-evidence/native,dst=/qualification/native-evidence" --mount "type=bind,src=$work/bridge,dst=/bridge,readonly" --workdir /qualification --entrypoint /bin/bash lifeline-native-tari:qualification ci/native-erpnext-smoke.sh)
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$appcid")" = none
+          test "$(docker inspect --format '{{.HostConfig.Privileged}}' "$appcid")" = false
+          trap 'docker rm -f "$appcid" "$modelcid" >/dev/null 2>&1 || true; chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          docker start -a "$appcid" || true
+          rc=$(docker inspect --format '{{.State.ExitCode}}' "$appcid")
+          sudo chown -R "$(id -u):$(id -g)" gateway-evidence/native
+          test "$rc" = 0
+          python3 - <<'PY'
+          import json,pathlib
+          root=pathlib.Path("gateway-evidence")
+          model=json.loads((root/"gateway-model-build.json").read_text())
+          native=json.loads((root/"native/native-tari-gateway.json").read_text())
+          assert native["authorized_readback"]=="PASS" and native["persisted_state_unchanged"] is True
+          report={"classification":"ISOLATED_ACTUAL_MODEL_NATIVE_AUTHORITY","model_sha256":model["model_sha256"],"server_sha256":model["server_sha256"],"model_network":"none","application_network":"none","only_shared_interface":"synthetic Unix socket","native_authority":"PASS","physical_audio":"NOT_RUN","same_combined_image":"NOT_RUN","release_authorized":False}
+          (root/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+      - name: Hash bounded qualification evidence
+        if: always()
+        run: |
+          if [ -d gateway-evidence ]; then
+            (cd gateway-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: isolated-native-tari-gateway-${{ github.run_id }}-${{ github.run_attempt }}
+          path: gateway-evidence/
+          if-no-files-found: error
+          retention-days: 14

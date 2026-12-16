@@ -1,0 +1,11 @@
+# Synthetic native gateway fixture only. Not a customer runtime or release.
+FROM docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+USER root
+RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+    if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi; \
+    ok=0; for n in 1 2 3; do \
+      rm -rf /var/lib/apt/lists/*; \
+      if apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; then ok=1; break; fi; sleep 15; \
+    done; test "$ok" = 1; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install mariadb-server redis-server ca-certificates util-linux procps python3-setuptools python3-wheel python3-pip socat; \
+    apt-get check; test -z "$(dpkg --audit)"; rm -rf /var/lib/apt/lists/*
