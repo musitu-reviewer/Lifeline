@@ -1,0 +1,47 @@
+name: Hospitality V4 combined runtime zero-severity ownership review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-zero-severity-review.yml'
+      - 'ci/zero_severity_review.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ownership:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact combined scanner archive identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49792819758 | jq -e '.head_sha=="5d7bbca6617baf36669043bc016b2ab8f66223bdf48225e2cd6e127c9134edcb" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/16996479327 | jq -e '.workflow_run.id==49792819758 and .name=="ubuntu-patched-image-49792819758-1" and .expired==false and .digest=="sha256:21377c55260c5fdcf13b3eddae87091ecc7508f1f627dac1213f68b453810752"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49792819758
+          name: ubuntu-patched-image-49792819758-1
+          path: preserved-zero-target-input
+      - name: Reconcile all severe package owners
+        run: |
+          set -euo pipefail
+          mkdir zero-target-evidence
+          python3 ci/zero_severity_review.py preserved-zero-target-input zero-target-evidence/report.json
+          (cd zero-target-evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: zero-target-owner-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: zero-target-evidence/
+          if-no-files-found: error
+          retention-days: 14

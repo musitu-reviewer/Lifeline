@@ -3,7 +3,7 @@ import collections,hashlib,json,pathlib,re,sys
 def load_bound(root,files,name):
     if name not in files:raise ValueError("Unbound report: "+name)
     return json.loads((root/name).read_text())
-def main(root,out):
+def main(root,out,source_run=49785449942,source_artifact=16994066300,guest_path=None):
     files=set()
     for line in (root/"SHA256SUMS").read_text().splitlines():
         digest,name=line.split("  ",1);rel=pathlib.PurePosixPath(name)
@@ -62,14 +62,14 @@ def main(root,out):
         row[sev.lower()]+=1
     owners=sorted(binary_owners.values(),key=lambda row:(-row["critical"],-row["high"],row["package"]))
     print(json.dumps({"binary_ownership":owners},sort_keys=True))
-    result={"classification":"DEFENSIVE_UBUNTU_IMAGE_FINDING_OWNERSHIP","source_run":49785449942,"source_artifact":16994066300,"manifest_sha256":hashlib.sha256((root/"SHA256SUMS").read_bytes()).hexdigest(),"os_packages":summary["os_packages"],"python_distributions":summary["python_distributions"],"secret_count":summary["secret_count"],"scanners":report,"binary_ownership":owners,"release_authorized":False}
+    result={"classification":"DEFENSIVE_UBUNTU_IMAGE_FINDING_OWNERSHIP","source_run":source_run,"source_artifact":source_artifact,"manifest_sha256":hashlib.sha256((root/"SHA256SUMS").read_bytes()).hexdigest(),"os_packages":summary["os_packages"],"python_distributions":summary["python_distributions"],"secret_count":summary["secret_count"],"scanners":report,"binary_ownership":owners,"release_authorized":False}
     py=read("python-inventory.json")
     selected={name:version for name,version in py.items() if re.sub(r"[-_.]+","-",name).lower() in {"opencv-python-headless","opencv-python","numpy","setuptools","pdfkit","scikit-build","cmake","ninja"}}
     if not any(re.sub(r"[-_.]+","-",name).lower()=="opencv-python-headless" for name in selected):raise ValueError("OpenCV wheel owner missing")
     result["selected_python_versions"]=selected
     print(json.dumps({"selected_python_versions":selected},sort_keys=True))
-    if len(sys.argv)>3:
-        guest=pathlib.Path(sys.argv[3]);verified=set()
+    if guest_path is not None:
+        guest=pathlib.Path(guest_path);verified=set()
         for line in (guest/"SHA256SUMS").read_text().splitlines():
             digest,name=line.split("  ",1);rel=pathlib.PurePosixPath(name);path=guest/rel
             if rel.is_absolute() or ".." in rel.parts or not path.is_file() or path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError("Guest evidence mismatch")
@@ -103,4 +103,4 @@ def main(root,out):
     out.write_text(json.dumps(result,indent=2)+"\n")
     for scanner,data in report.items():
         print(json.dumps({"scanner":scanner,"counts":data["counts"],"groups":data["groups"]},sort_keys=True))
-if __name__=="__main__":main(pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]))
+if __name__=="__main__":main(pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]),guest_path=sys.argv[3] if len(sys.argv)>3 else None)
