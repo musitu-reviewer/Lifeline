@@ -94,8 +94,17 @@ def error_location(exc):
             for f in selected[-12:]]
 
 
+def native_error_code(exc):
+    # Frappe maps both MariaDB LOCK_DEADLOCK and CHECKREAD to the same class.
+    # Capture only numeric driver errno, never the query or error message.
+    cause=exc.__cause__
+    if cause is not None and cause.args and type(cause.args[0]) is int:
+        return cause.args[0]
+    return None
+
+
 def worker(index,sites,args,attempts,barrier,queue):
-    report={'worker':index,'results':[],'errors':[],'error_locations':[]}; frappe=None
+    report={'worker':index,'results':[],'errors':[],'error_locations':[],'native_error_codes':[]}; frappe=None
     try:
         frappe=connect(sites)
         from lifeline_hospitality import accounting
@@ -110,6 +119,7 @@ def worker(index,sites,args,attempts,barrier,queue):
                 frappe.db.rollback()
                 # An error before commit can be classified only after rollback.
                 report['errors'].append(type(exc).__name__)
+                report['native_error_codes'].append(native_error_code(exc))
                 report['error_locations'].append(error_location(exc))
                 continue
             # A commit exception is an uncertain outcome, not a known rollback.
@@ -198,6 +208,7 @@ def main():
     locations=Counter(json.dumps(loc,sort_keys=True) for r in first for loc in r['error_locations'])
     print(json.dumps({'classification':'NATIVE_FIRST_USE_FAILURE_LOCATIONS',
                       'locations':[{'frames':json.loads(k),'count':v} for k,v in locations.most_common(10)],
+                      'driver_errno_counts':dict(Counter(str(code) for r in first for code in r.get('native_error_codes',[]))),
                       'release_authorized':False}),flush=True)
     # Read back any acknowledged transaction before enforcing the stricter
     # responsiveness gate. This is diagnostic evidence, never an acceptance waiver.

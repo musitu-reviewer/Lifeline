@@ -18,6 +18,28 @@ def require_held(db):
     return connection
 
 
+def refresh_clean_snapshot(db):
+    """Refresh only a read-only-to-date, callback-free synthetic transaction.
+
+    Frappe's MariaDB adapter also maps CHECKREAD (stale snapshot) to
+    QueryDeadlockError. Waiting for a session advisory lock does not refresh
+    a prior consistent-read snapshot. Do not change isolation or discard any
+    caller writes, callbacks or transaction-control restrictions.
+    """
+    if getattr(db,"transaction_writes",None)!=0 or getattr(db,"in_read_only_transaction",True) or getattr(db,"_disable_transaction_control",True):
+        return False
+    hooks=[getattr(db,k,None) for k in ("before_commit","after_commit","before_rollback","after_rollback")]
+    if any(h is None or not hasattr(h,"__len__") or len(h)!=0 for h in hooks):
+        return False
+    if not callable(getattr(db,"rollback",None)):
+        return False
+    db.rollback()
+    if db.transaction_writes!=0:
+        raise policy.Conflict("Clean finance snapshot reset not established")
+    require_held(db)  # named lock is session-scoped, not transaction-scoped
+    return True
+
+
 def acquire(db,site):
     if site!="lifeline-v4.test":
         raise policy.Conflict("Synthetic finance lock scope required")
@@ -36,6 +58,7 @@ def acquire(db,site):
         if released!=1:
             raise policy.Conflict("Finance connection lock release not established")
     try:
+        refresh_clean_snapshot(db)
         db.after_commit.add(release)
         db.after_rollback.add(release)
         require_held(db)
