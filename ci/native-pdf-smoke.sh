@@ -142,7 +142,23 @@ for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/db/mysql.soc
 mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent
 printf '{"previous_pid":%s,"restarted_pid":%s,"shutdown":"CLEAN","database_ready":true}\n' "$old_db_pid" "$db_pid" > "$out/database-restart.json"
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/durability-replay.json"
-cp "$repo/ci/native_concurrent_payment.py" "$tmp/native_concurrent_payment.py"; chmod 644 "$tmp/native_concurrent_payment.py"
-mkdir "$tmp/race"; chown "$frappe_uid:$frappe_gid" "$tmp/race"; chmod 700 "$tmp/race"
-as_frappe env/bin/python "$tmp/native_concurrent_payment.py" --sites-path "$bench_dir/sites" --work "$tmp/race" | tee "$out/concurrent-first-write.json"
+# Real native print HTML and legacy PDF, then independently installed candidate.
+apt-get -y --no-remove --no-install-recommends install weasyprint poppler-utils chromium-headless-shell
+# Use signed distribution Chromium rather than a stale implicit download.
+chromium_path=/usr/bin/chromium-headless-shell
+test -x "$chromium_path"
+as_frappe "$chromium_path" --version | tee "$out/chromium-version.txt"
+as_frappe bench set-config -g chromium_path "$chromium_path"
+# Require actual publisher asset manifest, as in native browser qualification.
+python3 "$repo/ci/link_publisher_assets.py" --bench "$bench_dir" --work "$tmp" | tee "$out/publisher-assets.json"
+/usr/bin/python3 -c 'import weasyprint; print(weasyprint.__version__)' | tee "$out/weasyprint-version.txt"
+cp "$repo/ci/native_pdf_parity.py" "$tmp/native_pdf_parity.py"; chmod 644 "$tmp/native_pdf_parity.py"
+cp "$repo/ci/verify_financial_pdf.py" "$tmp/verify_financial_pdf.py"; chmod 644 "$tmp/verify_financial_pdf.py"
+mkdir "$tmp/pdf"; chown "$frappe_uid:$frappe_gid" "$tmp/pdf"; chmod 700 "$tmp/pdf"
+as_frappe env/bin/python "$tmp/native_pdf_parity.py" extract --bench "$bench_dir" --work "$tmp/pdf" --state "$tmp/durable/durability-state.json"
+# No remote asset requests and no network access for the candidate renderer.
+unshare --net -- setpriv --reuid="$frappe_uid" --regid="$frappe_gid" --clear-groups --no-new-privs env -i HOME=/home/frappe PATH=/usr/bin:/bin CI="$CI" CI_PROJECT_ID="$CI_PROJECT_ID" /usr/bin/python3 "$tmp/native_pdf_parity.py" render --bench "$bench_dir" --work "$tmp/pdf" --state "$tmp/durable/durability-state.json"
+mkdir "$out/native-pdf"
+cp "$tmp/pdf/"*.pdf "$tmp/pdf/manifest.json" "$out/native-pdf/"
+python3 "$tmp/native_pdf_parity.py" compare --bench "$bench_dir" --work "$tmp/pdf" --state "$tmp/durable/durability-state.json" | tee "$out/native-pdf/comparison.json"
 printf '%s\n' '{"classification":"SCOPED_NATIVE_SYNTHETIC_BASELINE","release_authorized":false,"independent_scanners":"NOT_RUN","full_browser":"NOT_RUN"}' > "$out/scope.json"

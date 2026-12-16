@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-native-concurrent-payment-20261216",
-  "source_commit": "c5895ff05c13d342f6a28baf221cb7351f40b67d",
-  "source_files": 100,
+  "source_branch": "qualification/hospitality-v4-native-pdf-parity-20261216",
+  "source_commit": "67e0c623c1c2a598482e5dd01f3a799ee9c116a2",
+  "source_files": 101,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",

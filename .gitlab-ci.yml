@@ -3,7 +3,7 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
 stages: [qualification]
-native_concurrent_payment:
+native_pdf_parity:
   stage: qualification
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
@@ -14,8 +14,8 @@ native_concurrent_payment:
   timeout: 20m
   interruptible: true
   script:
-    - bash -n ci/native-concurrent-smoke.sh
-    - bash ci/native-concurrent-smoke.sh
+    - bash -n ci/native-pdf-smoke.sh
+    - bash ci/native-pdf-smoke.sh
   artifacts:
     when: always
     paths: [native-evidence/]
