@@ -1,0 +1,44 @@
+{
+  "classification": "LATEST_SCOPED_RUNTIME_AND_TARI_CHECKPOINT_NOT_RELEASE",
+  "combined": {
+    "run": 49855987857,
+    "job": 153632972477,
+    "artifact": 17029477335,
+    "artifact_digest": "sha256:bcf976f2cd81e5448baaa41eedfb3e46545349e368428c40ca817e87985b183e",
+    "source_commit": "d99ad40f91d8bc8743ceccee962b4923d161ddf1346c5fb17e2347ff2fbf1f78",
+    "image_id": "sha256:c29720e9c7420b1f5e17285365aaa65a1e509657ca47fac37ae71e010c6dfd90",
+    "trivy": {
+      "critical": 1,
+      "high": 109
+    },
+    "grype": {
+      "critical": 1,
+      "high": 108
+    },
+    "secret_count": 0,
+    "ignored_records": 0,
+    "native_exit": 1,
+    "native_last_executable": "mariadb-install-db",
+    "browser": "TLS_HANDOFF_NOT_REACHED"
+  },
+  "tari": {
+    "run": 49855755107,
+    "artifact": 17029585666,
+    "speech": "PASS",
+    "supported": 96,
+    "abstentions": 20,
+    "raw_supported": 96,
+    "raw_abstentions": 20,
+    "errors": 1,
+    "p95_ms": 1477.32,
+    "authoritative_gateway_run": 49856867927,
+    "authoritative_gateway": "FAIL_LOCAL_MODEL_OUTPUT_UNAVAILABLE",
+    "physical_audio": "NOT_RUN"
+  },
+  "npm": {
+    "run": 49856123118,
+    "artifact": 17025939821,
+    "compatible_official_release_count": 0
+  },
+  "release_authorized": false
+}

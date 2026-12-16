@@ -24,14 +24,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          gh api repos/musitu-reviewer/Lifeline/actions/runs/49799494476 | jq -e '.head_sha=="ac0f464a1286a47e2b86647556d615446dafc59c09b40d1057ba2107fbf56c3d" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
-          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17002018615 | jq -e '.workflow_run.id==49799494476 and .name=="ubuntu-patched-image-49799494476-1" and .expired==false and .digest=="sha256:20af4bd1d385ac7b3eebba96bf17bccccccccb7e294eb6026a352f75dd26ec42"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49855987857 | jq -e '.head_sha=="d99ad40f91d8bc8743ceccee962b4923d161ddf1346c5fb17e2347ff2fbf1f78" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17029477335 | jq -e '.workflow_run.id==49855987857 and .name=="ubuntu-patched-image-49855987857-1" and .expired==false and .digest=="sha256:bcf976f2cd81e5448baaa41eedfb3e46545349e368428c40ca817e87985b183e"' >/dev/null
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49799494476
-          name: ubuntu-patched-image-49799494476-1
+          run-id: 49855987857
+          name: ubuntu-patched-image-49855987857-1
           path: preserved-zero-target-input
       - name: Reconcile all severe package owners
         run: |
