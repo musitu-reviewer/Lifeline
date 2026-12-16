@@ -149,7 +149,11 @@ jobs:
           printf '%s  %s\n' 8982c427a40a2f402a7c5ab1a5d5f2277b57372c976b554f5a2f90280738227f pebble | sha256sum -c -
           jq -e '.classification=="SCOPED_UPSTREAM_PEBBLE_GIT_REVISION_REBUILD" and .revision=="bad280dd3d3142a913ab8ce009a31992f4bfcd1c" and .patched_go=="1.27.5" and .offline_build=="PASS" and .repeat_build=="PASS" and .vcs_metadata_verified==true and .release_authorized==false' report.json >/dev/null
           go version -m pebble | tee /tmp/lifeline-pebble-build-info.txt
-          grep -E 'go1[.]27[.]5
+          grep -E 'go1[.]27[.]5$' /tmp/lifeline-pebble-build-info.txt
+          grep -F 'vcs.revision=bad280dd3d3142a913ab8ce009a31992f4bfcd1c' /tmp/lifeline-pebble-build-info.txt
+          grep -E 'mod[[:space:]]+github[.]com/canonical/pebble[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
+          grep -E 'dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
+      - name: Acquire exact public inputs and integrate without network
         shell: bash
         run: |
           set -euo pipefail
@@ -310,138 +314,6 @@ jobs:
           tari_rc=0
           bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
           test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
-          # Export rehearsal runs only after ALL current-image gates pass.
-          (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
-          bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
-      - name: Hash metadata evidence
-        if: always()
-        run: |
-          if [ -d python-integration-evidence ]; then
-            (cd python-integration-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
-          fi
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: ubuntu-patched-image-${{ github.run_id }}-${{ github.run_attempt }}
-          path: python-integration-evidence/
-          if-no-files-found: error
-          retention-days: 14
- /tmp/lifeline-pebble-build-info.txt
-          grep -F 'vcs.revision=bad280dd3d3142a913ab8ce009a31992f4bfcd1c' /tmp/lifeline-pebble-build-info.txt
-          grep -E 'mod[[:space:]]+github[.]com/canonical/pebble[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
-          grep -E 'dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
-      - name: Acquire exact public inputs and integrate without network
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          work=$(mktemp -d)
-          out="$PWD/python-integration-evidence"
-          mkdir -p "$out"
-          trap 'rm -rf "$work"' EXIT
-          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
-          docker pull --platform linux/amd64 "$base"
-          user=$(docker image inspect --format '{{.Config.User}}' "$base")
-          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
-          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_inputs.py:/probe/recover_publisher_inputs.py:ro" -v "$PWD/ci/publisher_lock.py:/probe/publisher_lock.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe/recover_publisher_inputs.py)
-          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
-          docker start -a "$cid"
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
-          docker cp "$cid:/tmp/publisher-lock" "$work/"
-          docker rm "$cid" >/dev/null
-          trap 'rm -rf "$work"' EXIT
-          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-python-builder -t lifeline-ubuntu-python:qualification ci
-          docker image inspect --format '{{.Id}}' lifeline-ubuntu-python:qualification > "$out/builder-image-id.txt"
-          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e PYTHONNOUSERSITE=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -v "$PWD/ci/ubuntu_offline_source_build.py:/probe/ubuntu_offline_source_build.py:ro" -v "$PWD/ci/ubuntu_python_integration.py:/probe/ubuntu_python_integration.py:ro" -w /work --entrypoint /usr/bin/python3.14)
-          docker run "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_wheel_resolution.py
-          docker run "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_offline_source_build.py acquire
-          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_offline_source_build.py build
-          docker run "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_python_integration.py acquire
-          rc=0
-          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification /probe/ubuntu_python_integration.py integrate || rc=$?
-          if [ -d "$work/integration-evidence" ]; then cp -a "$work/integration-evidence/." "$out/"; fi
-          if [ "$rc" != 0 ]; then exit "$rc"; fi
-          # Build LIFELINE itself offline, then construct a separate runtime-only
-          # image from the exact verified venv. No build tools or source caches copied.
-          cp -a lifeline_hospitality "$work/lifeline-app"
-          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification -c '
-          import pathlib,subprocess,sys
-          root=pathlib.Path("/work")
-          dst=root/"lifeline-wheel";dst.mkdir()
-          subprocess.run([sys.executable,"-m","pip","--isolated","wheel","--no-deps","--no-index","--no-build-isolation","--wheel-dir",str(dst),str(root/"lifeline-app")],check=True)
-          wheels=list(dst.glob("*.whl"));assert len(wheels)==1
-          subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","--isolated","install","--no-index","--no-deps",str(wheels[0])],check=True)
-          subprocess.run([str(root/"qualified-venv/bin/python"),"-m","pip","check"],check=True)
-          '
-          python3 ci/verify_restic_xnet_transfer.py qualified-restic-transfer > "$out/restic-transfer-verification.json"
-          python3 ci/verify_opencv_transfer.py qualified-opencv-transfer > "$out/opencv-transfer-verification.json"
-          # The verified replacement has exactly the same distribution and
-          # version as the recovered lock. Do not change unrelated packages.
-          cp -a qualified-opencv-transfer "$work/"
-          docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification -c '
-          import json,pathlib,subprocess
-          root=pathlib.Path("/work")
-          report=json.loads((root/"qualified-opencv-transfer/report.json").read_text())
-          wheel=root/"qualified-opencv-transfer"/report["wheel"]
-          py=str(root/"qualified-venv/bin/python")
-          subprocess.run([py,"-m","pip","--isolated","install","--no-index","--no-deps","--force-reinstall",str(wheel)],check=True)
-          subprocess.run([py,"-m","pip","check"],check=True)
-          '
-          # Reconstruct Bench and every Desk bundle in the same build session.
-          # Neither prior metadata-only artifacts nor unrelated image tags are
-          # substitutes for the actual rebuilt bytes.
-          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_node.py:/probe.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py)
-          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
-          docker start -a "$cid"
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
-          docker cp "$cid:/tmp/node-recovery-evidence/assets.json" "$work/publisher-assets.json"
-          docker rm "$cid" >/dev/null
-          trap 'rm -rf "$work"' EXIT
-          docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
-          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
-          cp -a qualified-esbuild-transfer "$work/"
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/yarn-ws-parent-security-plan.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
-          desk_rc=0
-          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_ws_parent_trial.py acquire || desk_rc=$?
-          if [ "$desk_rc" = 0 ]; then
-            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_ws_parent_trial.py build || desk_rc=$?
-          fi
-          if [ -d "$work/node-bench-evidence" ]; then
-            mkdir "$out/node-bench-evidence"
-            cp -a "$work/node-bench-evidence/." "$out/node-bench-evidence/"
-          fi
-          test "$desk_rc" = 0
-          mkdir "$work/runtime-context"
-          mkdir "$work/runtime-context/restic-transfer"
-          cp qualified-restic-transfer/restic_0.20.0+lifeline2_amd64.deb "$work/runtime-context/restic-transfer/"
-          mv "$work/qualified-venv" "$work/runtime-context/qualified-venv"
-          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-patched-runtime -t lifeline-ubuntu-runtime:qualification "$work/runtime-context"
-          # Derive one disposable combined image. Keep the rebuilt application
-          # and dependency trees visible to scanners; do not prune findings.
-          docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/service-image-id.txt"
-          docker tag lifeline-ubuntu-runtime:qualification lifeline-ubuntu-service:qualification
-          mkdir "$work/desk-runtime-context"
-          mv "$work/bench" "$work/bench-venv" "$work/desk-runtime-context/"
-          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-desk-runtime -t lifeline-ubuntu-runtime:qualification "$work/desk-runtime-context"
-          docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/combined-image-id.txt"
-          desk_probe_rc=0
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_desk.py:/probe/desk.py:ro" -v "$out/node-bench-evidence:/probe/evidence:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/desk.py /probe/evidence > "$out/integrated-desk.json" || desk_probe_rc=$?
-          media_rc=0
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_media.py:/probe/media.py:ro" -v "$out/opencv-transfer-verification.json:/probe/expected.json:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/media.py /probe/expected.json > "$out/integrated-media.json" || media_rc=$?
-          esbuild_rc=0
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_esbuild.py:/probe/esbuild.py:ro" -v "$out/node-bench-evidence/esbuild-replacement.json:/probe/expected.json:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/esbuild.py /probe/expected.json > "$out/integrated-esbuild.json" || esbuild_rc=$?
-          # Keep both scanners' evidence even if application media fails.
-          scan_rc=0
-          bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image" || scan_rc=$?
-          coverage_rc=0
-          python3 ci/verify_integrated_desk_coverage.py "$out/integrated-desk.json" "$out/runtime-image" > "$out/integrated-desk-coverage.json" || coverage_rc=$?
-          native_rc=0
-          bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" || native_rc=$?
-          browser_rc=0
-          LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
-          tari_rc=0
-          bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
-          test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
           bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
