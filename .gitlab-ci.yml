@@ -2,19 +2,19 @@ workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
-stages: [inspect]
-publisher_node_dependency_contract:
-  stage: inspect
+stages: [qualification]
+node_dependency_candidate:
+  stage: qualification
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
     entrypoint: [""]
     docker:
       platform: linux/amd64
       user: root
-  timeout: 8m
+  timeout: 15m
   script:
-    - /home/frappe/frappe-bench/env/bin/python ci/node_dependency_contract.py
+    - bash ci/node_remediation.sh
   artifacts:
-    paths: [node-contract-evidence/]
     when: always
+    paths: [node-remediation-evidence/]
     expire_in: 30 days

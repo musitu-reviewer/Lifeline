@@ -1,5 +1,5 @@
 # GitLab branch-head preservation snapshot
 
-Source: `qualification/hospitality-v4-node-dependency-contract-20261216` at `b305252a2e7f937af3172bbddeeee5e8f039ad5b`.
+Source: `qualification/hospitality-v4-node-remediation-20261216` at `86505ee40ee5d0379cd117328770e6a3c488ad96`.
 
 Public snapshot, not original Git history or fresh qualification. No CI or release authorization.
