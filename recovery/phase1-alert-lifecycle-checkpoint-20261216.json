@@ -1,0 +1,23 @@
+{
+  "classification": "SCOPED_RECOVERED_NATIVE_ALERT_EVIDENCE",
+  "commit": "4df7b6bfeb2e1987feb26c38665315924ffba77968d3ab5084b523977d6a5e34",
+  "run": 49777148105,
+  "job": 153351279549,
+  "artifact": 16988236823,
+  "artifact_digest": "sha256:19393c0e3125718154534e1503e8f24aff526bd1bc765283500ff50eea4078f7",
+  "workflow": "FAIL_CONCURRENCY",
+  "direct_alert_lifecycle": {
+    "premature_alert": "DENIED",
+    "distinct_revision_occurrences": 2,
+    "duplicate_occurrences": 0,
+    "stale_acknowledgment": "DENIED",
+    "ack_replay": "PASS",
+    "overdue_remains_occupied": true,
+    "offline_read": "PASS",
+    "offline_mutation": "DENIED"
+  },
+  "worker_delivery": "NOT_MEASURED",
+  "ui_delivery": "NOT_MEASURED",
+  "physical_audio": "NOT_MEASURED",
+  "release_authorized": false
+}

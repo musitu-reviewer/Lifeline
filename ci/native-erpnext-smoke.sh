@@ -25,6 +25,8 @@ if pgrep -x mariadbd || pgrep -x redis-server; then echo "Unexpected pre-existin
 # All listeners bind to loopback; no shared database or production credentials.
 tmp=$(mktemp -d /tmp/lifeline-native.XXXXXXXX)
 cleanup() {
+  if [ -n "${due_trigger_pid:-}" ]; then kill "$due_trigger_pid" 2>/dev/null || true; wait "$due_trigger_pid" 2>/dev/null || true; fi
+  if [ -n "${rq_worker_pid:-}" ]; then kill "$rq_worker_pid" 2>/dev/null || true; wait "$rq_worker_pid" 2>/dev/null || true; fi
   if [ -n "${redis_pid:-}" ]; then kill "$redis_pid" 2>/dev/null || true; fi
   if [ -n "${db_pid:-}" ]; then kill "$db_pid" 2>/dev/null || true; wait "$db_pid" 2>/dev/null || true; fi
 }
@@ -124,6 +126,23 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = rq-alert ]; then
+  test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 native RQ alert qualification'
+  test "${GITHUB_ACTIONS:-}" = true
+  cp "$repo/ci/native_rq_alert.py" "$tmp/native_rq_alert.py"
+  cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"
+  chmod 644 "$tmp/native_rq_alert.py" "$tmp/github_qualification_context.py"
+  as_frappe bench worker --queue short > "$tmp/rq-worker.log" 2>&1 & rq_worker_pid=$!
+  sleep 2
+  kill -0 "$rq_worker_pid"
+  as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.due_trigger.run --kwargs '{"seconds":35}' > "$tmp/rq-trigger.log" 2>&1 & due_trigger_pid=$!
+  as_frappe env/bin/python "$tmp/native_rq_alert.py" --sites-path "$bench_dir/sites" | tee "$out/rq-alert-delivery.json"
+  wait "$due_trigger_pid"; due_trigger_pid=
+  kill -0 "$rq_worker_pid"
+  printf '%s\n' '{"classification":"NATIVE_RQ_ALERT_FIXTURE_ONLY","ui_delivery":"NOT_RUN","audio":"NOT_RUN","release_authorized":false}' > "$out/scope.json"
+  exit 0
+fi
+test "${LIFELINE_QUALIFICATION_MODE:-financial}" = financial
 counts() { as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase counts; }
 counts | tee "$out/before-counts.json"
 run_rollback_case() {
