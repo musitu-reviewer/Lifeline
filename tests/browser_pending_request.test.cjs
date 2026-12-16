@@ -1,0 +1,70 @@
+"use strict";
+// Actual recovered page code; DOM, session storage and RPC are boundary doubles.
+// No claim of native browser, server authorization or financial acceptance.
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"), path=require("node:path"), vm=require("node:vm"), crypto=require("node:crypto");
+const source=fs.readFileSync(path.join(__dirname,"../lifeline_hospitality/lifeline_hospitality/lifeline_hospitality/page/lifeline_reception/lifeline_reception.js"),"utf8");
+
+class Element {
+  constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.listeners={};this.textContent="";this.value="";this.isConnected=true;}
+  appendChild(n){this.children.push(n);return n;}
+  replaceChildren(...n){this.children=n;}
+  setAttribute(k,v){this.attributes[k]=v;}
+  addEventListener(k,f){this.listeners[k]=f;}
+  click(){return this.listeners.click?.();}
+}
+function descendants(n){return [n,...n.children.flatMap(descendants)];}
+function storage(failWrite=false){
+  const map=new Map();
+  return {map,getItem:k=>map.get(k)??null,setItem:(k,v)=>{if(failWrite)throw Error("Storage blocked");map.set(k,v);},removeItem:k=>map.delete(k)};
+}
+async function flush(){for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));}
+async function loadPage(store,post,actor="reception@example.test"){
+  const root=new Element("main");
+  const document={createElement:tag=>new Element(tag),hidden:false};
+  const window={confirm:()=>true,sessionStorage:store,location:{origin:"https://lifeline-v4.test"}};
+  const frappe={pages:{"lifeline-reception":{}},session:{user:actor},ui:{make_app_page:()=>({main:[root]})},user:{has_role:()=>false},set_route:()=>{},call:async({method,args,type})=>{
+    if(type==="POST")return post(method,args);
+    if(method.endsWith(".room_board"))return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};
+    if(method.endsWith(".current_shift"))return {message:null};
+    return {message:[]};
+  }};
+  const context=vm.createContext({frappe,document,window,sessionStorage:store,crypto,Intl,Date,JSON,Set,setInterval:()=>1,clearInterval:()=>{}});
+  vm.runInContext(source,context);
+  frappe.pages["lifeline-reception"].on_page_load({});
+  await flush();
+  const find=(tag,label)=>descendants(root).find(x=>x.tagName===tag&&(label===undefined||x.textContent===label));
+  async function start(){const input=descendants(root).find(x=>x.tagName==="input"&&x.type==="datetime-local");assert.ok(input,"Actual room deadline input");input.value="2026-12-16T12:00";const b=find("button","Start stay");assert.ok(b,"Actual start-stay control");b.click();await flush();}
+  async function retry(){const b=find("button","Retry unresolved request");assert.ok(b,"Actual retry control");b.click();await flush();}
+  return {root,start,retry};
+}
+
+test("a failed request survives page reload and retry preserves its exact key and payload",async()=>{
+  const store=storage(),calls=[];
+  const reject=async(method,args)=>{calls.push([method,JSON.stringify(args)]);throw Error("Authority unavailable");};
+  let page=await loadPage(store,reject);await page.start();
+  assert.equal(calls.length,1);
+  const initial=calls[0];
+  page=await loadPage(store,reject);
+  await page.start();
+  assert.equal(calls.length,1,"Reload must block a new command while the original outcome is unknown");
+  await page.retry();
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1],initial,"Retry must use the exact original method, key and payload");
+});
+test("storage failure prevents a new mutation rather than losing its idempotency key",async()=>{
+  const store=storage(true),calls=[];
+  const page=await loadPage(store,async(method,args)=>{calls.push([method,args]);throw Error("Authority unavailable");});
+  await page.start();
+  assert.equal(calls.length,0,"A command must not be sent if its pending state cannot be preserved");
+});
+test("authoritative success clears pending state and admits a later new command",async()=>{
+  const store=storage(),calls=[];
+  const post=async(method,args)=>{calls.push([method,JSON.stringify(args)]);return {message:{room:"TEST-01",stay_id:"SYNTH-01",revision:1,state:"ACTIVE"}};};
+  let page=await loadPage(store,post);await page.start();
+  assert.equal(calls.length,1);
+  page=await loadPage(store,post);await page.start();
+  assert.equal(calls.length,2);
+  assert.notEqual(calls[1][1],calls[0][1],"New command after definitive success uses a fresh key");
+});
