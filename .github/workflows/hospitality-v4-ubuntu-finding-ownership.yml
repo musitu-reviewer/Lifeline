@@ -25,12 +25,19 @@ jobs:
           run-id: 49778491111
           name: ubuntu-python-integration-49778491111-1
           path: preserved-image-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49781329170
+          name: ubuntu-guest-mount-49781329170-1
+          path: preserved-mount-evidence
       - name: Reconcile package ownership from immutable scanner evidence
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p image-finding-review
-          python3 ci/review_ubuntu_image_findings.py preserved-image-evidence image-finding-review/report.json
+          python3 ci/review_ubuntu_image_findings.py preserved-image-evidence image-finding-review/report.json preserved-mount-evidence
           (cd image-finding-review && sha256sum report.json > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

@@ -63,6 +63,27 @@ def main(root,out):
     owners=sorted(binary_owners.values(),key=lambda row:(-row["critical"],-row["high"],row["package"]))
     print(json.dumps({"binary_ownership":owners},sort_keys=True))
     result={"classification":"DEFENSIVE_UBUNTU_IMAGE_FINDING_OWNERSHIP","source_run":49778491111,"source_artifact":16992670177,"manifest_sha256":hashlib.sha256((root/"SHA256SUMS").read_bytes()).hexdigest(),"os_packages":summary["os_packages"],"python_distributions":summary["python_distributions"],"secret_count":summary["secret_count"],"scanners":report,"binary_ownership":owners,"release_authorized":False}
+    py=read("python-inventory.json")
+    selected={name:version for name,version in py.items() if re.sub(r"[-_.]+","-",name).lower() in {"opencv-python-headless","opencv-python","numpy","setuptools","pdfkit","scikit-build","cmake","ninja"}}
+    if not any(re.sub(r"[-_.]+","-",name).lower()=="opencv-python-headless" for name in selected):raise ValueError("OpenCV wheel owner missing")
+    result["selected_python_versions"]=selected
+    print(json.dumps({"selected_python_versions":selected},sort_keys=True))
+    if len(sys.argv)>3:
+        guest=pathlib.Path(sys.argv[3]);verified=set()
+        for line in (guest/"SHA256SUMS").read_text().splitlines():
+            digest,name=line.split("  ",1);rel=pathlib.PurePosixPath(name);path=guest/rel
+            if rel.is_absolute() or ".." in rel.parts or not path.is_file() or path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError("Guest evidence mismatch")
+            verified.add(str(rel))
+        if not {"mount-package-versions.tsv","report.json","mount-binary-sha256.txt"}.issubset(verified):raise ValueError("Guest scope evidence missing")
+        guest_report=json.loads((guest/"report.json").read_text())
+        if guest_report.get("actual_mount")!="PASS" or guest_report.get("actual_unmount")!="PASS":raise ValueError("Guest mount not qualified")
+        if "runtime-image/dpkg.tsv" not in files:raise ValueError("Runtime package inventory unbound")
+        inv={r[0].split(":")[0]:r[1] for line in (root/"runtime-image/dpkg.tsv").read_text().splitlines() if (r:=line.split("\t"))[2]=="installed"}
+        guest_versions={r[0].split(":")[0]:r[1] for line in (guest/"mount-package-versions.tsv").read_text().splitlines() if len(r:=line.split("\t"))==2}
+        if set(guest_versions)!={"util-linux","mount","libmount1"}:raise ValueError("Guest package closure unexpected")
+        comparison={k:{"guest":v,"runtime":inv.get(k),"match":inv.get(k)==v} for k,v in guest_versions.items()}
+        result["mount_reconciliation"]={"versions":comparison,"all_versions_match":all(x["match"] for x in comparison.values()),"exact_runtime_binary_hash_match":"NOT_RUN","guest_mount":"PASS"}
+        print(json.dumps({"mount_reconciliation":result["mount_reconciliation"]},sort_keys=True))
     out.write_text(json.dumps(result,indent=2)+"\n")
     for scanner,data in report.items():
         print(json.dumps({"scanner":scanner,"counts":data["counts"],"groups":data["groups"]},sort_keys=True))
