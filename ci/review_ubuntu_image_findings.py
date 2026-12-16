@@ -42,7 +42,27 @@ def main(root,out):
         ordered=sorted(groups.values(),key=lambda x:(-x["critical"],-x["high"],x["package"]))
         for row in ordered:row["fixed_versions"]=sorted(row["fixed_versions"])
         report[scanner]={"counts":totals,"groups":ordered}
-    result={"classification":"DEFENSIVE_UBUNTU_IMAGE_FINDING_OWNERSHIP","source_run":49778491111,"source_artifact":16992670177,"manifest_sha256":hashlib.sha256((root/"SHA256SUMS").read_bytes()).hexdigest(),"os_packages":summary["os_packages"],"python_distributions":summary["python_distributions"],"secret_count":summary["secret_count"],"scanners":report,"release_authorized":False}
+    # Bind severe binary matches to their recorded SBOM locations. Only paths
+    # under known system and candidate roots are accepted; no raw match data.
+    binary_owners={}
+    for m in g["matches"]:
+        a,v=m["artifact"],m["vulnerability"]
+        sev=v.get("severity","").upper()
+        if sev not in {"CRITICAL","HIGH"} or a.get("type") not in {"go-module","binary","npm"}:continue
+        locations=sorted({loc.get("path","") for loc in a.get("locations",[]) if isinstance(loc,dict) and isinstance(loc.get("path"),str)})
+        if not locations:
+            ids={x.get("id"):x for x in s["artifacts"]}
+            locations=sorted({loc.get("path","") for loc in ids.get(a.get("id"),{}).get("locations",[]) if isinstance(loc,dict) and isinstance(loc.get("path"),str)})
+        safe=[]
+        for path in locations:
+            pp=pathlib.PurePosixPath(path)
+            if pp.is_absolute() and ".." not in pp.parts and path.startswith(("/usr/","/lib/","/opt/","/work/","/bin/","/sbin/")) and len(path)<=512:safe.append(path)
+        key=(a.get("type"),a["name"],a["version"],tuple(safe))
+        row=binary_owners.setdefault(key,{"ecosystem":key[0],"package":key[1],"version":key[2],"paths":list(key[3]),"critical":0,"high":0})
+        row[sev.lower()]+=1
+    owners=sorted(binary_owners.values(),key=lambda row:(-row["critical"],-row["high"],row["package"]))
+    print(json.dumps({"binary_ownership":owners},sort_keys=True))
+    result={"classification":"DEFENSIVE_UBUNTU_IMAGE_FINDING_OWNERSHIP","source_run":49778491111,"source_artifact":16992670177,"manifest_sha256":hashlib.sha256((root/"SHA256SUMS").read_bytes()).hexdigest(),"os_packages":summary["os_packages"],"python_distributions":summary["python_distributions"],"secret_count":summary["secret_count"],"scanners":report,"binary_ownership":owners,"release_authorized":False}
     out.write_text(json.dumps(result,indent=2)+"\n")
     for scanner,data in report.items():
         print(json.dumps({"scanner":scanner,"counts":data["counts"],"groups":data["groups"]},sort_keys=True))
