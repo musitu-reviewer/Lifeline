@@ -140,7 +140,10 @@ def folio_summary(room,stay_id,revision):
 
 @frappe.whitelist(methods=["POST"])
 def create_invoice(room,stay_id,revision,request_id):
-    actor=api._authorize(); cfg=_config(); code=api._key(room)
+    actor=api._authorize()
+    from .finance_guard import acquire
+    acquire(frappe.db,frappe.local.site)
+    cfg=_config(); code=api._key(room)
     expected=api._key(stay_id); rev=api._revision(revision)
     def action():
         r=api._locked_room(code); stay=api._locked_active(r)
@@ -207,7 +210,10 @@ def _post_leg(inv, cfg, account, mode, amount, method, reference):
     return pe,after
 
 def _receive(room,stay_id,revision,legs,request_id,shift_id,operation):
-    actor=api._authorize(); cfg=_config(); code=api._key(room)
+    actor=api._authorize()
+    from .finance_guard import acquire
+    acquire(frappe.db,frappe.local.site)
+    cfg=_config(); code=api._key(room)
     expected=api._key(stay_id); rev=api._revision(revision)
     # Validate shape and canonicalize before replay lookup; outstanding is checked under lock.
     plan,_=policy.tender_plan("1000000000000",legs)

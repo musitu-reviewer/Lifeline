@@ -88,7 +88,8 @@ def error_location(exc):
     frames = traceback.extract_tb(exc.__traceback__)
     selected = [f for f in frames if Path(f.filename).name in {
         'native_concurrency.py', 'accounting.py', 'api.py', 'shifts.py',
-        'document.py', 'database.py', 'receipts.py', 'payment_entry.py'}]
+        'document.py', 'database.py', 'receipts.py', 'payment_entry.py',
+        'command_claim.py', 'finance_guard.py'}]
     return [{'file':Path(f.filename).name,'function':f.name,'line':f.lineno}
             for f in selected[-12:]]
 
@@ -114,6 +115,9 @@ def worker(index,sites,args,attempts,barrier,queue):
             # A commit exception is an uncertain outcome, not a known rollback.
             # Do not retry it or classify it as a transaction conflict here.
             frappe.db.commit()
+            from lifeline_hospitality.finance_guard import LOCK_NAME
+            holder=frappe.db.sql('SELECT IS_USED_LOCK(%s)',(LOCK_NAME,))[0][0]
+            require(holder!=report['connection_id'],'Committed connection retained finance lock')
             report['results'].append(result)
     except Exception as exc:
         report['setup_failed']=type(exc).__name__

@@ -40,7 +40,10 @@ def locked_open(shift_id,actor,cfg):
 
 @frappe.whitelist(methods=["POST"])
 def open_shift(opening_minor,request_id):
-    actor=api._authorize(); cfg=_config(); opening=str(policy.amount(opening_minor,"USD"))
+    actor=api._authorize()
+    from .finance_guard import acquire
+    acquire(frappe.db,frappe.local.site)
+    cfg=_config(); opening=str(policy.amount(opening_minor,"USD"))
     _account_lock(cfg)
     def action():
         if frappe.db.sql("""SELECT name FROM `tabLifeline Shift` WHERE company=%s AND cash_account=%s
@@ -57,7 +60,10 @@ def link_payment(shift,payment):
 
 @frappe.whitelist(methods=["POST"])
 def close_shift(shift_id,counted_minor,request_id,reason=""):
-    actor=api._authorize(); cfg=_config(); sid=api._key(shift_id)
+    actor=api._authorize()
+    from .finance_guard import acquire
+    acquire(frappe.db,frappe.local.site)
+    cfg=_config(); sid=api._key(shift_id)
     counted=str(policy.amount(counted_minor,"USD"))
     if not isinstance(reason,str) or len(reason)>240: frappe.throw("Invalid close reason")
     # Keep payment and shift-close operations in the same lock order.
