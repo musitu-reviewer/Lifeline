@@ -88,7 +88,7 @@ def error_location(exc):
     frames = traceback.extract_tb(exc.__traceback__)
     selected = [f for f in frames if Path(f.filename).name in {
         'native_concurrency.py', 'accounting.py', 'api.py', 'shifts.py',
-        'document.py', 'database.py', 'receipts.py', 'payment_entry.py',
+        'document.py', 'database.py', 'receipts.py', 'payment_entry.py', 'command_claim.py',
         'command_claim.py', 'finance_guard.py'}]
     return [{'file':Path(f.filename).name,'function':f.name,'line':f.lineno}
             for f in selected[-12:]]

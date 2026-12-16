@@ -113,6 +113,8 @@ sha256sum "${wheels[0]}" > "$out/application-wheel.sha256"
 as_frappe env/bin/python -m pip --isolated install --no-index --no-deps "${wheels[0]}"
 as_frappe env/bin/python -m pip check
 as_frappe env/bin/python -c 'import lifeline_hospitality; print("Lifeline package import verified")'
+cp "$repo/ci/verify_native_imports.py" "$tmp/verify_native_imports.py"; chmod 644 "$tmp/verify_native_imports.py"
+as_frappe env/bin/python "$tmp/verify_native_imports.py" "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality" | tee "$out/installed-source-identity.json"
 as_frappe python3 -c 'from pathlib import Path; p=Path("sites/apps.txt"); s=p.read_text(); assert "lifeline_hospitality" not in s.splitlines(); p.write_text(s.rstrip()+"\nlifeline_hospitality\n")'
 for key in redis_cache redis_queue redis_socketio; do as_frappe bench set-config -g "$key" redis://127.0.0.1:16379; done
 as_frappe bench new-site lifeline-v4.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext
