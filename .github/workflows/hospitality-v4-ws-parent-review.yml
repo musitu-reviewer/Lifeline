@@ -1,0 +1,68 @@
+name: Hospitality V4 WebSocket parent compatibility review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-ws-parent-review.yml'
+      - 'ci/review_ws_parent_releases.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49866416669 | jq -e '.head_sha=="61691aed04f989e0e1086d3f100fa00cda275ab3454ab392d2007e0118127af3" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17032597235 | jq -e '.workflow_run.id==49866416669 and .expired==false and .digest=="sha256:312d97de819d87984ab91686360907b4bc26b37516afb4949360f647aca6272c"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49866416669
+          name: ubuntu-remaining-node-repair-49866416669-1
+          path: preserved
+      - name: Verify lock bytes and derive public compatible parent releases
+        run: |
+          set -euo pipefail
+          mkdir review
+          PYTHONPATH=ci python3 - <<'PY'
+          import pathlib
+          from collect_release_dossier import inventory
+          root=pathlib.Path("preserved")
+          files=inventory(root)
+          assert all("derived-yarn-"+str(i)+".lock" in files and "derived-package-"+str(i)+".json" in files for i in range(7))
+          PY
+          mkdir parser
+          cd parser
+          npm pack @yarnpkg/lockfile@1.1.0 --ignore-scripts --json --registry=https://registry.npmjs.org > pack.json
+          python3 - <<'PY'
+          import base64,hashlib,json,pathlib,tarfile
+          doc=json.loads(pathlib.Path("pack.json").read_text())[0]
+          expected=json.loads(pathlib.Path("../preserved/security-tool-input.json").read_text())
+          p=pathlib.Path(doc["filename"])
+          assert expected["name"]=="@yarnpkg/lockfile" and expected["version"]=="1.1.0"
+          assert "sha512-"+base64.b64encode(hashlib.sha512(p.read_bytes()).digest()).decode()==expected["sha512"]==doc["integrity"]
+          with tarfile.open(p) as t:
+              t.extractall(".",filter="data")
+          assert json.loads(pathlib.Path("package/package.json").read_text())["version"]=="1.1.0"
+          PY
+          cd ..
+          node ci/review_ws_parent_releases.cjs preserved review/report.json parser/package "$(npm root -g)/npm/package.json"
+          (cd review && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ws-parent-review-${{ github.run_id }}
+          path: review/
+          if-no-files-found: error
+          retention-days: 14
