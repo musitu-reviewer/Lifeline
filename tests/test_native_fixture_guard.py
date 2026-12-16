@@ -25,27 +25,3 @@ class NativeFixtureGuard(unittest.TestCase):
             sites=pathlib.Path(temp);site=sites/'lifeline-v4.test';site.mkdir()
             other=sites/'other.json';other.write_text('{}');(site/'site_config.json').symlink_to(other)
             with self.assertRaises(ValueError):f.config_path(sites)
-
-    def test_native_fixture_uom_is_created_and_reused_without_bypassing_validation(self):
-        from types import SimpleNamespace
-        class Native:
-            def __init__(self):
-                self.docs={}
-                self.calls=0
-                self.db=SimpleNamespace(exists=lambda kind,name: (kind,name) in self.docs)
-            def get_doc(self,*args):
-                if len(args)==2:
-                    return self.docs[args]
-                fields=args[0]
-                def insert():
-                    self.calls+=1
-                    d=SimpleNamespace(name=fields['uom_name'],must_be_whole_number=fields['must_be_whole_number'])
-                    self.docs[(fields['doctype'],d.name)]=d
-                    return d
-                return SimpleNamespace(insert=insert)
-        native=Native()
-        self.assertEqual(f.ensure_fixture_uom(native),'Nos')
-        self.assertEqual(f.ensure_fixture_uom(native),'Nos')
-        self.assertEqual(native.calls,1)
-        native.docs[('UOM','Nos')].must_be_whole_number=0
-        with self.assertRaises(ValueError): f.ensure_fixture_uom(native)

@@ -157,9 +157,7 @@ def render_read(tool,rows):
     raise Invalid("tool not admitted")
 
 def require_settled_checkout(linked,docstatus,outstanding):
-    # Native Frappe DocStatus is an int subtype. Preserve exact submitted
-    # integer semantics, rejecting booleans, strings and floats.
-    if linked is not True or not isinstance(docstatus,int) or isinstance(docstatus,bool) or int.__int__(docstatus)!=1 or native_minor(outstanding)!=0:
+    if linked is not True or type(docstatus) is not int or docstatus!=1 or native_minor(outstanding)!=0:
         raise Conflict("submitted settled invoice required for checkout")
 
 def require_unbilled_extension(invoice):
@@ -243,35 +241,3 @@ def refund_budget(original_minor, prior_refunds, requested_minor, currency):
     if any(v<=0 for v in prior) or sum(prior)+requested>original:
         raise Invalid('refund exceeds original settled amount')
     return str(original-sum(prior)-requested)
-
-
-def verify_receivable_allocations(rows, company, customer, account, invoice, invoice_minor, payments, outstanding_minor):
-    """Exact same-currency synthetic payment-ledger vector, independent of GL."""
-    total=amount(invoice_minor,"USD")
-    outstanding=amount(outstanding_minor,"USD")
-    if total<=0 or not isinstance(payments,list) or not 1<=len(payments)<=10:
-        raise Invalid("Invalid receivable fixture oracle")
-    expected={("Sales Invoice",invoice):total}
-    for payment in payments:
-        if not isinstance(payment,dict) or set(payment)!={"payment_id","amount_minor"}:
-            raise Invalid("Invalid payment oracle")
-        key=("Payment Entry",payment["payment_id"])
-        value=amount(payment["amount_minor"],"USD")
-        if key in expected or value<=0:raise Invalid("Duplicate or nonpositive payment oracle")
-        expected[key]=-value
-    if sum(expected.values())!=outstanding:raise Invalid("Inconsistent independent outstanding oracle")
-    if not isinstance(rows,list) or len(rows)!=len(expected):raise Conflict("Unexpected active allocation row count")
-    actual={}
-    for row in rows:
-        if (row["company"]!=company or row["party_type"]!="Customer" or row["party"]!=customer
-            or row["account"]!=account or row["account_type"]!="Receivable"
-            or row["account_currency"]!="USD" or row["against_voucher_type"]!="Sales Invoice"
-            or row["against_voucher_no"]!=invoice or row["delinked"]!=0):
-            raise Conflict("Native receivable scope or reference differs from oracle")
-        key=(row["voucher_type"],row["voucher_no"])
-        if key in actual or key not in expected:raise Conflict("Duplicate or unexpected native allocation")
-        value=native_minor(row["amount"])
-        if native_minor(row["amount_in_account_currency"])!=value:raise Conflict("Unexpected native allocation currency")
-        actual[key]=value
-    if actual!=expected:raise Conflict("Native payment ledger amount or allocation mismatch")
-    return {"invoice_minor":str(total),"outstanding_minor":str(outstanding),"active_allocation_rows":len(actual),"payment_count":len(payments)}

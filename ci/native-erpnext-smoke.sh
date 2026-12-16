@@ -120,15 +120,10 @@ as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
 counts() { as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase counts; }
 counts | tee "$out/before-counts.json"
-run_rollback_case() {
-  local name="$1" method="$2" args="$3" rc=0
-  as_frappe bench --site lifeline-v4.test execute "$method" --kwargs "$args" | tee "$out/$name.json" || rc=$?
-  # Independent connection readback must run even after a failed golden case.
-  counts | tee "$out/after-$name-counts.json"
-  [ "$rc" -eq 0 ] || return "$rc"
-}
-run_rollback_case native-smoke lifeline_hospitality.qualification.smoke '{"room":"TEST-01","receptionist":"reception@example.test","manager":"manager@example.test"}'
-run_rollback_case native-tenders lifeline_hospitality.qualification.smoke_tenders '{"room":"TEST-02","manager":"manager@example.test"}'
+as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.qualification.smoke --kwargs '{"room":"TEST-01","receptionist":"reception@example.test","manager":"manager@example.test"}' | tee "$out/native-smoke.json"
+counts | tee "$out/after-smoke-counts.json"
+as_frappe bench --site lifeline-v4.test execute lifeline_hospitality.qualification.smoke_tenders --kwargs '{"room":"TEST-02","manager":"manager@example.test"}' | tee "$out/native-tenders.json"
+counts | tee "$out/after-tenders-counts.json"
 # After non-persistent golden cases, exercise a real committed payment on the
 # disposable site, then restart the local database and replay from a new process.
 cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/native_durability.py"

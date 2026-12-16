@@ -7,16 +7,15 @@ mkdir -p foundation-evidence
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
 apt-get -y --no-remove upgrade
-apt-get -y --no-remove --no-install-recommends install python3.14 libxml2-16 libxml2-utils util-linux mount login libuuid1 libblkid1 libmount1 libsmartcols1 bsdutils e2fsprogs pamtester lastlog2 liblastlog2-2 libpam-lastlog2
+apt-get -y --no-remove --no-install-recommends install python3.14 libxml2-16 libxml2-utils util-linux mount login libuuid1 libblkid1 libmount1 libsmartcols1 bsdutils
 apt-get check
-bash ci/p0-native-functions.sh
 dpkg --audit > foundation-evidence/dpkg-audit.txt
 test ! -s foundation-evidence/dpkg-audit.txt
 dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${db:Status-Status}\n' > foundation-evidence/dpkg-inventory.tsv
 for p in libxml2-16 libxml2-utils; do
   dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$p")" ge '2.15.2+dfsg-0.1ubuntu0.3'
 done
-for p in util-linux mount libuuid1 libblkid1 libmount1 libsmartcols1 lastlog2 liblastlog2-2 libpam-lastlog2; do
+for p in util-linux mount libuuid1 libblkid1 libmount1 libsmartcols1; do
   dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$p")" ge '2.41.3-3ubuntu2.4'
 done
 f=$(mktemp); trap 'rm -f "$f"' EXIT
@@ -35,6 +34,6 @@ value=uuid.UUID(bytes=bytes(buf));assert value.version==4
 maps=pathlib.Path('/proc/self/maps').read_text().splitlines()
 assert any('libxml2.so.16' in x for x in maps) and any('libuuid.so.1' in x for x in maps)
 pathlib.Path('foundation-evidence/native-library-mappings.txt').write_text('\n'.join(x for x in maps if 'libxml2.so.16' in x or 'libuuid.so.1' in x)+'\n')
-r={'classification':'SCOPED_NATIVE_UBUNTU_P0_PROBE','native_xml_uuid':'PASS','filesystem_discovery':'PASS','same_candidate_system_functions':'SEE_P0_SYSTEM_REPORT','independent_scanners':'NOT_RUN','release_authorized':False}
+r={'classification':'SCOPED_NATIVE_UBUNTU_P0_PROBE','native_xml_uuid':'PASS','filesystem_discovery':'PASS','privileged_mount_pam_lastlog':'NOT_RUN','independent_scanners':'NOT_RUN','release_authorized':False}
 pathlib.Path('foundation-evidence/p0-native.json').write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r))
 PY
