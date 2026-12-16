@@ -37,6 +37,12 @@ def acquire():
     for i,p in enumerate(original.DIRS):
         if str(p.relative_to(original.BENCH)) in changed:
             original.run(f"security-yarn-resolve-{i}",["yarn","install","--ignore-scripts","--non-interactive","--production=false"],p,original.env(),timeout=1200)
+    # Preserve actual resolver output even when the strict readback rejects it.
+    # These are public recovered dependency declarations, not credentials.
+    for i,p in enumerate(original.DIRS):
+        original.lock_check(p)
+        (OUT/f"resolved-before-readback-{i}.lock").write_bytes((p/"yarn.lock").read_bytes())
+        (OUT/f"resolved-before-readback-{i}.json").write_bytes((p/"package.json").read_bytes())
     original.run("security-lock-readback",["/opt/node/bin/node","/probe/yarn_security_overlay.cjs","verify"],env=original.env(True))
     # Revalidate all registry provenance/integrity declarations in the new
     # frozen closure; the old hashes remain in security-overlay.json.

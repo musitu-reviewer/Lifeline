@@ -82,6 +82,16 @@ async function main(){
         return name===change.name&&semver.validRange(range)&&semver.satisfies(change.to,range)&&
           entry.version===change.to&&entry.integrity===change.integrity;
       }).map(([key])=>key);
+      if(references.length||!replacements.length){
+        const related=Object.entries(entries).filter(([key])=>selector(key)[0]===change.name).map(([key,entry])=>({selector:key,version:entry.version,integrity:entry.integrity||null}));
+        const incoming=[];
+        for(const [key,entry] of Object.entries(entries))for(const group of ["dependencies","optionalDependencies"]){
+          if(Object.hasOwn(entry[group]||{},change.name))incoming.push({parent:key,group,range:entry[group][change.name]});
+        }
+        const diagnostic={classification:"STRICT_LOCK_READBACK_FAILURE",directory:change.directory,selector:change.selector,approved_target:change.to,old_range_references:references,replacements,related, incoming,release_authorized:false};
+        fs.writeFileSync("/work/node-bench-evidence/lock-readback-failure.json",JSON.stringify(diagnostic,null,2)+"\n");
+        console.log(JSON.stringify(diagnostic));
+      }
       requireOk(!references.length&&replacements.length,"Missing approved selector without exact graph replacement: "+change.selector);
       retired.push({directory:change.directory,selector:change.selector,replacements:replacements.sort(),
                     version:change.to,integrity:change.integrity,remaining_references:0});
