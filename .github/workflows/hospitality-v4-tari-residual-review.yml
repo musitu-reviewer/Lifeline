@@ -23,14 +23,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/musitu-reviewer/Lifeline/actions/runs/49906718621 | jq -e '.head_sha=="07a0af2ebc0c7bd90145748c97a8fd2f8b27b3cc42c5e6337754991999bbee3c" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
-          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17049123700 | jq -e '.workflow_run.id==49906718621 and .name=="tari-runtime-security-49906718621-1" and .digest=="sha256:54905bffa7990d4c45961e75c61ea9e2a004c8d1fe66731d4aad986f3e12a838" and .expired==false' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49909619053 | jq -e '.head_sha=="cb547cc00c624e27f50214dd14737bd00676b70314c7950919ed02045b60f99a" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17051722049 | jq -e '.workflow_run.id==49909619053 and .name=="tari-runtime-security-49909619053-1" and .digest=="sha256:da97ee558778f163460810aa999847acb9fb1f5527f8483c57cd2fd9c961e5a4" and .expired==false' >/dev/null
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49906718621
-          name: tari-runtime-security-49906718621-1
+          run-id: 49909619053
+          name: tari-runtime-security-49909619053-1
           path: preserved
       - name: Reconcile exact package owner and fixed-version metadata
         run: |
