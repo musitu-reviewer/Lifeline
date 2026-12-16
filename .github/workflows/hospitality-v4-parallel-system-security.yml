@@ -1,0 +1,77 @@
+name: Hospitality V4 parallel system dependency remediation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-parallel-system-security.yml'
+      - 'ci/parallel-security/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pebble:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Rebuild exact Pebble module with patched Go in isolation
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          work=$(mktemp -d)
+          trap 'cp -a "$work/evidence/." evidence/ 2>/dev/null || true; rm -rf "$work"' EXIT
+          docker build --platform linux/amd64 -f ci/Dockerfile.restic-rebuild -t lifeline-go:qualification ci
+          printf '%s\n' 'FROM lifeline-go:qualification' 'RUN apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::Retries=3 update && apt-get -y --no-remove --no-install-recommends install pebble && rm -rf /var/lib/apt/lists/*' > "$work/Dockerfile"
+          docker build --platform linux/amd64 -t lifeline-pebble:qualification "$work"
+          rm "$work/Dockerfile"
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/work:rw" -v "$PWD/ci/parallel-security/pebble.sh:/probe.sh:ro" --entrypoint /bin/bash lifeline-pebble:qualification /probe.sh)
+          docker run "${common[@]}" acquire
+          docker run --network none "${common[@]}" build
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: pebble-parallel-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+  python:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Inspect actual publisher constraints and qualify patched setuptools wheel
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
+          docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/parallel-security/python_constraints.py:/probe.py:ro" --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py | tee evidence/constraints.json
+          python3 - <<'PY'
+          import json,urllib.request,hashlib,pathlib
+          doc=json.load(open("evidence/constraints.json"))
+          row=next(x for x in doc["packages"] if x["package"]=="setuptools")
+          assert row["compatible"],"Setuptools consumer constraint incompatible"
+          with urllib.request.urlopen("https://pypi.org/pypi/setuptools/78.1.1/json",timeout=60) as r: m=json.load(r)
+          assert m["info"]["name"]=="setuptools" and m["info"]["version"]=="78.1.1"
+          f=next(x for x in m["urls"] if x["filename"]=="setuptools-78.1.1-py3-none-any.whl" and not x["yanked"])
+          assert f["url"].startswith("https://files.pythonhosted.org/")
+          with urllib.request.urlopen(f["url"],timeout=60) as r: raw=r.read(20*1024*1024)
+          assert len(raw)==f["size"] and hashlib.sha256(raw).hexdigest()==f["digests"]["sha256"]
+          pathlib.Path("evidence",f["filename"]).write_bytes(raw)
+          pathlib.Path("evidence/requirements.txt").write_text("setuptools==78.1.1 --hash=sha256:"+f["digests"]["sha256"]+"\n")
+          PY
+          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-python-builder -t lifeline-python:qualification ci
+          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/evidence:/evidence:ro" --entrypoint /bin/bash lifeline-python:qualification -ec 'python3.14 -m venv /tmp/venv; /tmp/venv/bin/python -m pip install --no-index --find-links=/evidence --require-hashes --no-deps -r /evidence/requirements.txt; /tmp/venv/bin/python -m pip check; /tmp/venv/bin/python -c "import setuptools; assert setuptools.__version__==\"78.1.1\""' | tee evidence/offline-install.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: python-parallel-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
