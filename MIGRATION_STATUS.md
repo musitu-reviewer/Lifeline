@@ -1,5 +1,5 @@
-# GitLab branch-head preservation snapshot
+# Branch snapshot
 
-Source: `qualification/hospitality-v4-receipt-byte-correction-20261216` at `a8906db3685bdad4bf9634955e0918e38920a52d`.
+Source: qualification/hospitality-v4-reconciled-p2-receipts-20261216 at 79da26021ef79507f438d80ca247b690e8f860e8.
 
-Public snapshot, not original Git history or fresh qualification. No CI or release authorization.
+Public preservation snapshot only; no CI or release authorization.

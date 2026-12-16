@@ -7,6 +7,7 @@ stages:
   - source_integrity
   - unit_testing
   - dependency_compatibility
+  - scoped_evidence
 variables:
   GIT_DEPTH: '0'
   PYTHONDONTWRITEBYTECODE: '1'
@@ -23,21 +24,25 @@ source_integrity:
   stage: source_integrity
   script:
     - python3.14 ci/verify_recovered_source.py
+    - python3.14 ci/qualification_manifest.py create foundation-evidence
   artifacts:
     when: always
-    paths: [foundation-evidence/]
+    paths: [foundation-evidence/, qualification-manifests/]
     expire_in: 30 days
 unit_testing:
+  dependencies: []
   stage: unit_testing
   script:
     - mkdir -p foundation-evidence
     - python3.14 -m unittest discover -s tests -v > foundation-evidence/unit-test.log 2>&1 || { cat foundation-evidence/unit-test.log; exit 1; }
     - cat foundation-evidence/unit-test.log
+    - python3.14 ci/qualification_manifest.py create foundation-evidence
   artifacts:
     when: always
-    paths: [foundation-evidence/]
+    paths: [foundation-evidence/, qualification-manifests/]
     expire_in: 30 days
 ubuntu_p0_dual_scan:
+  dependencies: []
   stage: dependency_compatibility
   timeout: 20m
   script:
@@ -47,22 +52,26 @@ ubuntu_p0_dual_scan:
     - python3.14 -m unittest discover -s tests -p test_p0_scan.py -v
     - sh ci/p0-runtime.sh
     - bash ci/p0-dual-scan.sh
+    - python3.14 ci/qualification_manifest.py create foundation-evidence
   artifacts:
     when: always
-    paths: [foundation-evidence/]
+    paths: [foundation-evidence/, qualification-manifests/]
     expire_in: 30 days
 
 native_image_provenance:
+  dependencies: []
   stage: dependency_compatibility
   script:
     - apt-get -y --no-remove --no-install-recommends install ca-certificates
     - python3.14 ci/resolve_native_images.py
+    - python3.14 ci/qualification_manifest.py create foundation-evidence
   artifacts:
     when: always
-    paths: [foundation-evidence/]
+    paths: [foundation-evidence/, qualification-manifests/]
     expire_in: 30 days
 
 native_erpnext_baseline:
+  dependencies: []
   stage: dependency_compatibility
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
@@ -74,30 +83,60 @@ native_erpnext_baseline:
   timeout: 20m
   script:
     - bash ci/native-erpnext-smoke.sh
+    - python3 ci/qualification_manifest.py create native-evidence
   artifacts:
     when: always
-    paths: [native-evidence/]
+    paths: [native-evidence/, qualification-manifests/]
     expire_in: 30 days
 
 financial_pdf_extraction_regression:
+  dependencies: []
   stage: dependency_compatibility
   script:
     - apt-get -y --no-remove --no-install-recommends install poppler-utils
     - python3.14 ci/pdf_extraction_probe.py
+    - python3.14 ci/qualification_manifest.py create pdf-evidence
   artifacts:
     when: always
-    paths: [pdf-evidence/]
+    paths: [pdf-evidence/, qualification-manifests/]
     expire_in: 30 days
 
 client_pending_request_regression:
+  dependencies: []
   stage: dependency_compatibility
   script:
     - apt-get -y --no-remove --no-install-recommends install nodejs
-    - node --test tests/browser_pending_request.test.cjs
+    - mkdir -p client-evidence
+    - node --test --test-reporter=tap tests/browser_pending_request.test.cjs > client-evidence/node-test.log 2>&1 || { cat client-evidence/node-test.log; exit 1; }
+    - cat client-evidence/node-test.log
+    - python3.14 ci/qualification_manifest.py create client-evidence
+  artifacts:
+    when: always
+    paths: [client-evidence/, qualification-manifests/]
+    expire_in: 30 days
+
+scoped_candidate_evidence:
+  stage: scoped_evidence
+  needs:
+    - source_integrity
+    - unit_testing
+    - ubuntu_p0_dual_scan
+    - native_image_provenance
+    - native_erpnext_baseline
+    - financial_pdf_extraction_regression
+    - client_pending_request_regression
+  script:
+    - python3.14 ci/qualification_manifest.py verify-merged .
+    - python3.14 ci/collect_scoped_candidate.py
+  artifacts:
+    when: always
+    paths: [candidate-evidence/]
+    expire_in: 30 days
 
 # Opt-in scoped native interruption/rollback qualification. No automatic extra job.
 native_atomic_tender:
   stage: dependency_compatibility
+  dependencies: []
   rules:
     - if: '$LIFELINE_QUALIFY_ATOMIC_TENDER == "1"'
     - when: never
@@ -113,7 +152,8 @@ native_atomic_tender:
   script:
     - bash -n ci/native-atomic-tender.sh
     - bash ci/native-atomic-tender.sh
+    - python3 ci/qualification_manifest.py create native-evidence
   artifacts:
     when: always
-    paths: [native-evidence/]
+    paths: [native-evidence/, qualification-manifests/]
     expire_in: 30 days
