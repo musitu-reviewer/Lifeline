@@ -16,6 +16,8 @@ COMPANY='LIFELINE SYNTHETIC'
 ACTOR='reception@example.test'
 ROOM='TEST-02'
 TOTAL='1500'
+DISTINCT_COMMANDS=10
+PARTIAL='150'
 WORKERS=100
 GROUPS=10
 THREADS_PER_GROUP=10
@@ -40,6 +42,24 @@ def validate_wave(reports, workers, attempts, allow_initial_errors, expected=Non
     require(isinstance(reference,dict) and all(isinstance(reference.get(k),str) and reference[k] for k in ('payment_id','receipt_intent_id','invoice_id')) and reference.get('remaining_minor')=='0','Incomplete acknowledged payment')
     require(all(r==reference for r in results),'Acknowledged outcomes disagree')
     return reference
+
+
+def validate_distinct_wave(reports, workers, commands, expected=None):
+    require(workers%commands==0 and commands==DISTINCT_COMMANDS,'Unexpected distinct command grouping')
+    require(len(reports)==workers and sorted(r['worker'] for r in reports)==list(range(workers)),'Incomplete worker set')
+    groups={}
+    for report in reports:
+        require(not report.get('setup_failed') and report['errors']==[] and len(report['results'])==1,'Distinct payment acknowledgement failed')
+        result=report['results'][0]
+        require(isinstance(result,dict) and all(isinstance(result.get(k),str) and result[k] for k in ('payment_id','receipt_intent_id','invoice_id','shift_id')) and result.get('amount_minor')==PARTIAL and result.get('currency')=='USD','Incomplete distinct payment result')
+        group=report['worker']%commands
+        require(group not in groups or groups[group]==result,'Same-key distinct wave results disagree')
+        groups[group]=result
+    require(len(groups)==commands and len({v['payment_id'] for v in groups.values()})==commands and len({v['receipt_intent_id'] for v in groups.values()})==commands,'Different keys did not create distinct payment and receipt identities')
+    require(len({v['invoice_id'] for v in groups.values()})==len({v['shift_id'] for v in groups.values()})==1,'Distinct commands must settle one invoice and shift')
+    require({v['remaining_minor'] for v in groups.values()}=={str(i*int(PARTIAL)) for i in range(commands)},'Intermediate receivable history mismatch')
+    if expected is not None:require(groups==expected,'Distinct command replay changed outcomes')
+    return groups
 
 
 def verify_connections(reports, workers):
@@ -114,7 +134,7 @@ def worker(index,sites,args,attempts,barrier,queue):
         barrier.wait(timeout=120)
         for _ in range(attempts):
             try:
-                result=accounting.receive_cash(**args)
+                result=accounting.receive_cash(**(args[index] if isinstance(args,list) else args))
             except Exception as exc:
                 frappe.db.rollback()
                 # An error before commit can be classified only after rollback.
@@ -146,6 +166,7 @@ def worker_group(group, sites, args, attempts, barrier, queue):
 
 
 def run_wave(sites,args,attempts):
+    require(not isinstance(args,list) or len(args)==WORKERS,'Exact worker argument set required')
     ctx=mp.get_context('spawn')
     barrier=ctx.Barrier(WORKERS); queue=ctx.Queue()
     processes=[ctx.Process(target=worker_group,args=(i,sites,args,attempts,barrier,queue)) for i in range(GROUPS)]
@@ -177,6 +198,79 @@ def verify_native(frappe, result, invoice, shift):
     return {'invoice':verify_voucher('Sales Invoice',invoice,vector(cfg['receivable_account'],cfg['income_account']),'0'),
             'payment':verify_voucher('Payment Entry',result['payment_id'],vector(cfg['cash_account'],cfg['receivable_account'])),
             'allocations':verify_receivable(invoice,TOTAL,[{'payment_id':result['payment_id'],'amount_minor':TOTAL}],'0')}
+
+
+def distinct_payment_wave(sites,shift):
+    # Additional synthetic invoice, ten distinct partial commands, each
+    # delivered simultaneously by ten independent database connections.
+    room='TEST-03'
+    frappe=connect(sites)
+    try:
+        from lifeline_hospitality import api, accounting
+        require(not frappe.db.exists('Lifeline Room',room),'Fresh distinct-payment room required')
+        frappe.get_doc({'doctype':'Lifeline Room','code':room,'room_label':room,'capacity':2,'readiness':'READY'}).insert()
+        frappe.db.commit()
+        frappe.set_user(ACTOR)
+        due=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=3)).isoformat()
+        stay=api.check_in(room,due,uuid.uuid4().hex)
+        invoice=accounting.create_invoice(room,stay['stay_id'],stay['revision'],uuid.uuid4().hex)
+        require(invoice['amount_minor']==TOTAL and invoice['currency']=='USD','Unexpected distinct-payment invoice')
+        keys=[uuid.uuid4().hex for _ in range(DISTINCT_COMMANDS)]
+        requests=[dict(room=room,stay_id=stay['stay_id'],revision=stay['revision'],amount_minor=PARTIAL,request_id=keys[i%DISTINCT_COMMANDS],shift_id=shift) for i in range(WORKERS)]
+        frappe.db.commit();frappe.set_user('Administrator')
+        before=count(frappe)
+    finally:
+        frappe.db.rollback();frappe.destroy()
+    first=run_wave(str(sites),requests,1)
+    print(json.dumps({'classification':'NATIVE_DISTINCT_FIRST_WAVE','workers':WORKERS,'acknowledged':sum(len(r['results']) for r in first),'errors':dict(Counter(e for r in first for e in r['errors'])),'release_authorized':False}),flush=True)
+    groups=validate_distinct_wave(first,WORKERS,DISTINCT_COMMANDS)
+    def readback(frappe):
+        from lifeline_hospitality.native_financial_evidence import verify_voucher,verify_receivable
+        cfg=frappe.conf.get('lifeline_accounting_fixture')
+        def postings(debit,credit,amount):
+            return [{'account':debit,'account_currency':'USD','debit_minor':amount,'credit_minor':'0','account_debit_minor':amount,'account_credit_minor':'0'},
+                    {'account':credit,'account_currency':'USD','debit_minor':'0','credit_minor':amount,'account_debit_minor':'0','account_credit_minor':amount}]
+        after=count(frappe)
+        delta={k:v*DISTINCT_COMMANDS for k,v in DELTA.items()}
+        require(all(after[k]==before[k]+delta.get(k,0) for k in COUNTED),'Distinct native committed count mismatch')
+        invoice_check=verify_voucher('Sales Invoice',invoice['invoice_id'],postings(cfg['receivable_account'],cfg['income_account'],TOTAL),'0')
+        payments=[]
+        for result in groups.values():
+            require(result['invoice_id']==invoice['invoice_id'] and result['shift_id']==shift,'Distinct payment invoice or shift mismatch')
+            pid=result['payment_id']
+            intent=frappe.get_doc('Lifeline Receipt Intent',result['receipt_intent_id'])
+            require(intent.payment==pid and intent.copy_no==0 and intent.state=='PENDING','Distinct original receipt mismatch')
+            require(frappe.db.count('Lifeline Receipt Intent',{'payment':pid})==1 and frappe.db.count('Lifeline Shift Payment',{'payment':pid,'shift':shift})==1,'Duplicate receipt or shift linkage')
+            verify_voucher('Payment Entry',pid,postings(cfg['cash_account'],cfg['receivable_account'],PARTIAL))
+            payments.append({'payment_id':pid,'amount_minor':PARTIAL})
+        allocation=verify_receivable(invoice['invoice_id'],TOTAL,payments,'0')
+        return {'counts':after,'delta':delta,'invoice':invoice_check,'allocation':allocation}
+    frappe=connect(sites)
+    try:
+        baseline=readback(frappe)
+    finally:
+        frappe.db.rollback();frappe.destroy()
+    repeated=run_wave(str(sites),requests,1)
+    validate_distinct_wave(repeated,WORKERS,DISTINCT_COMMANDS,groups)
+    frappe=connect(sites)
+    try:
+        require(readback(frappe)==baseline,'Distinct command replay changed committed evidence')
+        from lifeline_hospitality import shifts
+        frappe.set_user(ACTOR)
+        # Initial float 1000 plus three fully settled 1500-cent invoices.
+        closed=shifts.close_shift(shift,'5500',uuid.uuid4().hex)
+        require(closed['state']=='CLOSED' and closed['expected_minor']==closed['counted_minor']=='5500' and closed['difference_minor']==closed['ledger_difference_minor']=='0','Distinct payment shift reconciliation failed')
+        frappe.db.commit()
+    finally:
+        frappe.db.rollback();frappe.destroy()
+    frappe=connect(sites)
+    try:
+        require(frappe.get_doc('Lifeline Shift',shift).state=='CLOSED','Committed shift close missing')
+        final=count(frappe)
+        require(all(final[k]==baseline['counts'][k]+(1 if k=='Lifeline Command' else 0) for k in COUNTED),'Shift close changed financial counts')
+    finally:
+        frappe.db.rollback();frappe.destroy()
+    print(json.dumps({'classification':'SCOPED_NATIVE_DISTINCT_PARTIAL_PAYMENT_WAVE','first_attempts':WORKERS,'distinct_commands':DISTINCT_COMMANDS,'copies_per_command':WORKERS//DISTINCT_COMMANDS,'acknowledged':WORKERS,'distinct_connections':verify_connections(first,WORKERS),'parallel_replays':WORKERS,'replay_connections':verify_connections(repeated,WORKERS),'committed_delta':baseline['delta'],'outstanding_minor':'0','shift_expected_minor':'5500','shift_difference_minor':'0','duplicate_records':0,'release_authorized':False}),flush=True)
 
 
 def main():
@@ -231,6 +325,8 @@ def main():
     finally:
         frappe.db.rollback();frappe.destroy()
     print(json.dumps({'classification':'SCOPED_NATIVE_CONCURRENT_PAYMENT','workers':WORKERS,'process_groups':GROUPS,'threads_per_group':THREADS_PER_GROUP,'first_attempts':WORKERS,'first_distinct_connections':verify_connections(first,WORKERS),'first_acknowledged':sum(len(r['results']) for r in first),'first_errors':[e for r in first for e in r['errors']],'parallel_replay_requests':WORKERS,'replay_distinct_connections':verify_connections(repeated,WORKERS),'committed_delta':delta,'native_readback':evidence,'duplicate_records':0,'release_authorized':False}))
+
+    if os.environ.get('GITHUB_ACTIONS')=='true':distinct_payment_wave(a.sites_path,shift)
 
 
 if __name__=='__main__':main()

@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'ci'))
-from native_concurrency import validate_wave, verify_delta, verify_connections, error_location
+from native_concurrency import validate_wave, verify_delta, verify_connections, error_location, validate_distinct_wave
 
 class ConcurrencyOracle(unittest.TestCase):
     def setUp(self):
@@ -44,3 +44,18 @@ class ConcurrencyOracle(unittest.TestCase):
             diagnostic=error_location(exc)
         self.assertNotIn('private fixture value',str(diagnostic))
         self.assertTrue(all(set(f)=={'file','function','line'} for f in diagnostic))
+    def test_distinct_command_wave_requires_ten_independent_outcomes(self):
+        reports=[]
+        for i in range(100):
+            g=i%10
+            result={'payment_id':f'P{g}','receipt_intent_id':f'R{g}','invoice_id':'I1','shift_id':'S1','amount_minor':'150','currency':'USD','remaining_minor':str(150*g)}
+            reports.append({'worker':i,'results':[result],'errors':[]})
+        expected=validate_distinct_wave(reports,100,10)
+        self.assertEqual(len(expected),10)
+        self.assertEqual(validate_distinct_wave(reports,100,10,expected),expected)
+        with self.assertRaises(ValueError):validate_distinct_wave(reports[:-1],100,10)
+        changed=[dict(r) for r in reports]
+        changed[10]['results']=[dict(changed[10]['results'][0],payment_id='WRONG')]
+        with self.assertRaises(ValueError):validate_distinct_wave(changed,100,10)
+        changed=[dict(r,results=[dict(r['results'][0],remaining_minor='0')]) for r in reports]
+        with self.assertRaises(ValueError):validate_distinct_wave(changed,100,10)
