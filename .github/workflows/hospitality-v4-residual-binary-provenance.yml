@@ -1,0 +1,47 @@
+name: Hospitality V4 residual native binary provenance
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-residual-binary-provenance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provenance:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Locate exact residual Go binary in immutable Ubuntu base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          docker pull --platform linux/amd64 "$base"
+          mkdir residual-native-evidence
+          docker image inspect --format '{{.Id}}' "$base" > residual-native-evidence/base-image-id.txt
+          docker image inspect --format '{"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}}}' "$base" > residual-native-evidence/base-startup.json
+          cid=$(docker create --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$base" -c 'true')
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          if docker cp "$cid:/usr/bin/pebble" /tmp/lifeline-base-pebble; then
+            sha256sum /tmp/lifeline-base-pebble | cut -d ' ' -f 1 > residual-native-evidence/pebble-sha256.txt
+            go version -m /tmp/lifeline-base-pebble > residual-native-evidence/pebble-go-build-info.txt
+            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$base" -c 'dpkg-query -S /usr/bin/pebble 2>/dev/null || printf "%s\n" "NO_DPKG_OWNER"' > residual-native-evidence/pebble-package-owner.txt
+            printf '%s\n' '{"classification":"RESIDUAL_PEBBLE_BASE_PROVENANCE","present_in_base":true,"replacement":"NOT_RUN","release_authorized":false}' > residual-native-evidence/report.json
+            rm -f /tmp/lifeline-base-pebble
+          else
+            printf '%s\n' '{"classification":"RESIDUAL_PEBBLE_BASE_PROVENANCE","present_in_base":false,"replacement":"NOT_RUN","release_authorized":false}' > residual-native-evidence/report.json
+          fi
+          cat residual-native-evidence/report.json residual-native-evidence/base-startup.json
+          if [ -f residual-native-evidence/pebble-go-build-info.txt ]; then cat residual-native-evidence/pebble-go-build-info.txt residual-native-evidence/pebble-package-owner.txt; fi
+          (cd residual-native-evidence && sha256sum *.json *.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: residual-native-provenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: residual-native-evidence/
+          if-no-files-found: error
+          retention-days: 14

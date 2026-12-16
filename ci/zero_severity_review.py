@@ -32,3 +32,15 @@ report=json.loads(out.read_text())
 report["residual_package_owners"]=owners;report["pebble_dpkg_rows"]=pebble
 out.write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps({"residual_package_owners":owners,"pebble_dpkg_rows":pebble}))
+
+# Distinguish real installed distributions from package metadata discovered in
+# embedded archives; retain both as open until provenance is reconciled.
+detail=[]
+for item in t["Results"]:
+    for p in item.get("Packages") or []:
+        if p.get("Name") not in {"setuptools","pdfkit"}:continue
+        allowed={k:p[k] for k in ("Name","Version","FilePath","PkgPath","Locations","ID","Identifier") if k in p}
+        detail.append(allowed)
+report=json.loads(out.read_text());report["python_package_locations"]=detail
+out.write_text(json.dumps(report,indent=2)+"\n")
+print(json.dumps({"python_package_locations":detail}))
