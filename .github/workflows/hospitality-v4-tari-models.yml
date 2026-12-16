@@ -1,0 +1,49 @@
+name: Hospitality V4 synthetic offline Tari models
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-tari-models.yml'
+      - 'ci/Dockerfile.tari-models'
+      - 'ci/tari_models.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire pinned public inputs and execute isolated synthetic test
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+          mkdir -p tari-model-evidence
+          docker build --platform linux/amd64 -f ci/Dockerfile.tari-models -t lifeline-tari-models:qualification ci
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/tari_models.py:/probe/models.py:ro" -v "$PWD/hardware/offline_voice_probe.py:/probe/voice.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          rc=0
+          docker run "${common[@]}" lifeline-tari-models:qualification /probe/models.py acquire || rc=$?
+          if [ "$rc" = 0 ]; then
+            docker run --network none --memory 8g --cpus 2 --pids-limit 256 "${common[@]}" lifeline-tari-models:qualification /probe/models.py test || rc=$?
+          fi
+          if [ -d "$work/evidence" ]; then cp -a "$work/evidence/." tari-model-evidence/; fi
+          exit "$rc"
+      - name: Hash evidence
+        if: always()
+        run: |
+          if [ -d tari-model-evidence ]; then
+            (cd tari-model-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: tari-model-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tari-model-evidence/
+          if-no-files-found: error
+          retention-days: 14
