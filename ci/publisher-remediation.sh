@@ -16,7 +16,7 @@ grype='docker.io/anchore/grype@sha256:f51a9094a94d5842328a89f11175dfbec7ca7cf148
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 out="$PWD/publisher-remediation-evidence"
-mkdir -p "$out" "$work/input" "$work/trivy" "$work/grype"
+mkdir -p "$out" "$work/input" "$work/trivy" "$work/grype" "$work/scanner-tmp"
 printf 'repository=%s\ncommit=%s\nrun=%s\nattempt=%s\nscope=PUBLIC_PUBLISHER_DERIVATIVE_ONLY\nrelease_authorized=false\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$out/identity.txt"
 docker pull --platform linux/amd64 "$base"
 docker tag "$base" lifeline-publisher-baseline:qualification
@@ -42,7 +42,7 @@ docker pull --platform linux/amd64 "$syft"
 docker pull --platform linux/amd64 "$grype"
 printf '%s\n' "$trivy" "$syft" "$grype" > "$out/scanner-images.txt"
 # Only archive mounts; never mount the Docker socket or runner credentials.
-scanner=(docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp)
+scanner=(docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/scanner-tmp:/tmp:rw" -e HOME=/tmp -e TMPDIR=/tmp)
 for kind in baseline candidate; do
   image="lifeline-publisher-$kind:qualification"
   d="$out/$kind"; mkdir "$d"
