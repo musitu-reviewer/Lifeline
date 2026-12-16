@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-npm-tar-qualification.yml'
       - 'ci/acquire_npm_tar_candidate.py'
+      - 'ci/install_npm_tar_candidate.py'
+      - 'ci/npm_tar_edges.cjs'
       - 'ci/Dockerfile.npm-tar-candidate'
       - 'ci/npm_tar_smoke.cjs'
       - 'ci/scan_npm_tar_qualification.sh'
@@ -29,17 +31,18 @@ jobs:
           set -euo pipefail
           gh api repos/musitu-reviewer/Lifeline/actions/runs/49879887358 | jq -e '.head_sha=="8a2e52a4a8507e9ded0272075e648e64872da01752ce58937fdf6d5ab1815fa9" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
           gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17035574277 | jq -e '.workflow_run.id==49868286962 and .expired==false and .digest=="sha256:39670cd3354bf4bc0b26b2e8f91c1b922cda1d1456a94077405cd34a175d1c75"' >/dev/null
-      - name: Acquire compatible complete npm distribution and test ordinary archive operations offline
+      - name: Acquire exact compatible Tar and test ordinary archive operations offline
         run: |
           set -euo pipefail
           mkdir npm-tar-evidence
           work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
+          trap 'cp "$work"/*.json npm-tar-evidence/ 2>/dev/null || true; rm -rf "$work"' EXIT
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
-          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/candidate:rw" -v "$PWD/ci/acquire_npm_tar_candidate.py:/probe/acquire.py:ro" --entrypoint /usr/bin/python3.14 lifeline-node-bench:qualification /probe/acquire.py /candidate
-          cp "$work/input.json" npm-tar-evidence/
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work:/candidate:rw" -v "$PWD/ci/acquire_npm_tar_candidate.py:/probe/acquire.py:ro" -v "$PWD/ci/npm_tar_edges.cjs:/probe/edges.cjs:ro" --entrypoint /usr/bin/python3.14 lifeline-node-bench:qualification /probe/acquire.py /candidate
+          cp "$work/input.json" "$work/tar-qualified.tgz" npm-tar-evidence/
+          cp ci/install_npm_tar_candidate.py "$work/"
           docker build --network none --platform linux/amd64 -f ci/Dockerfile.npm-tar-candidate -t lifeline-npm-tar:qualification "$work"
-          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/npm_tar_smoke.cjs:/probe/smoke.cjs:ro" --entrypoint /opt/node/bin/node lifeline-npm-tar:qualification /probe/smoke.cjs | tee npm-tar-evidence/runtime-smoke.json
+          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/npm_tar_smoke.cjs:/probe/smoke.cjs:ro" -v "$PWD/ci/npm_tar_edges.cjs:/probe/edges.cjs:ro" --entrypoint /opt/node/bin/node lifeline-npm-tar:qualification /probe/smoke.cjs | tee npm-tar-evidence/runtime-smoke.json
       - name: Require same-database before and after scans with zero remaining severe Tar findings
         run: bash ci/scan_npm_tar_qualification.sh npm-tar-evidence
       - name: Hash preserved evidence

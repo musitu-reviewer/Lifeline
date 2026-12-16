@@ -29,7 +29,7 @@ need(all(after[k]=={"high":0,"critical":0} for k in ("trivy","grype")),"Residual
 for name in ("trivy-version.txt","grype-db.json"):
     need((root/"baseline"/name).read_bytes()==(root/"candidate"/name).read_bytes(),"Scanner database changed")
 smoke=load(root/"runtime-smoke.json")
-need(smoke["archive_roundtrip"]==smoke["offline_npm_pack_install"]==smoke["yarn"]=="PASS" and smoke["npm"]==info["candidate_npm"],"Missing runtime smoke")
+need(smoke["archive_roundtrip"]==smoke["offline_npm_pack_install"]==smoke["yarn"]=="PASS" and smoke["npm"]==info["candidate_npm"] and smoke["yarn_offline_frozen_install"]=="PASS" and smoke["non_tar_npm_tree_unchanged"] is True,"Missing runtime smoke")
 report={"classification":"SCOPED_NPM_BUNDLED_TAR_DUAL_SCAN_QUALIFICATION","baseline":base,"candidate":after,"same_scanner_database":True,"all_tar_high_findings":"PASS","runtime_smoke":smoke,"full_combined_image":"NOT_RUN","release_authorized":False}
 (root/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))

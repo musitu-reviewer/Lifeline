@@ -1,12 +1,8 @@
-# Qualification only. Replace complete upstream npm package, not individual files.
+# Qualification only. Keep the npm distribution intact except its Tar package.
 FROM lifeline-node-bench:qualification
 USER root
 RUN --mount=type=bind,source=.,target=/qualification,readonly set -eu; \
-    python3.14 -c 'import hashlib,json,pathlib; r=json.load(open("/qualification/input.json")); assert hashlib.sha256(pathlib.Path("/qualification/npm-qualified.tgz").read_bytes()).hexdigest()==r["archive_sha256"]'; \
-    mkdir /tmp/npm-qualified; tar -xzf /qualification/npm-qualified.tgz -C /tmp/npm-qualified; \
-    test -f /tmp/npm-qualified/package/bin/npm-cli.js; \
-    rm -rf /opt/node/lib/node_modules/npm; mv /tmp/npm-qualified/package /opt/node/lib/node_modules/npm; rmdir /tmp/npm-qualified; \
+    python3.14 /qualification/install_npm_tar_candidate.py /qualification; \
     test "$(readlink -f /opt/node/bin/npm)" = /opt/node/lib/node_modules/npm/bin/npm-cli.js; \
     test "$(readlink -f /opt/node/bin/npx)" = /opt/node/lib/node_modules/npm/bin/npx-cli.js; \
-    mkdir -p /opt/node-provenance; cp /qualification/input.json /opt/node-provenance/npm-tar-candidate.json; \
-    /opt/node/bin/node --version | grep -Fx v24.24.0; /opt/node/bin/npm --version; /opt/node/bin/yarn --version | grep -Fx 1.22.22
+    /opt/node/bin/node --version | grep -Fx v24.24.0; /opt/node/bin/npm --version | grep -Fx 11.21.3; /opt/node/bin/yarn --version | grep -Fx 1.22.22
