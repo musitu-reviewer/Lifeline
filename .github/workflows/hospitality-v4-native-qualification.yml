@@ -1,0 +1,138 @@
+# Native scoped qualification only. No production credentials, deployment or release.
+name: Hospitality V4 native scoped qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-native-qualification.yml'
+      - 'ci/native-erpnext-smoke.sh'
+      - 'ci/native_concurrency.py'
+      - 'ci/p0-native-functions.sh'
+      - 'ci/p0-runtime.sh'
+      - 'ci/p0-dual-scan.sh'
+      - 'ci/github_qualification_context.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-native-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONPATH: lifeline_hospitality
+jobs:
+  ubuntu_p0_dual_scan:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+      options: --user 0
+    steps:
+      - name: Provision checkout requirements inside locked image
+        run: |
+          set -euo pipefail
+          apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+          DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install git ca-certificates python3.14
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact context and run native package and dual scanner probe
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p foundation-evidence
+          python3.14 ci/github_qualification_context.py ubuntu_p0_dual_scan > foundation-evidence/github-context.json
+          bash -n ci/p0-native-functions.sh
+          bash -n ci/p0-dual-scan.sh
+          sh -n ci/p0-runtime.sh
+          python3.14 -m unittest discover -s tests -p test_p0_scan.py -v
+          sh ci/p0-runtime.sh
+          bash ci/p0-dual-scan.sh
+      - name: Hash scoped P0 evidence
+        if: always()
+        run: |
+          if [ -d foundation-evidence ]; then
+            (cd foundation-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: ubuntu-p0-${{ github.run_id }}-${{ github.run_attempt }}
+          path: foundation-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  native_image_provenance:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Resolve publisher image manifest identities
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p foundation-evidence
+          python ci/github_qualification_context.py native_image_provenance > foundation-evidence/github-context.json
+          python ci/resolve_native_images.py
+      - name: Hash scoped image evidence
+        if: always()
+        run: |
+          if [ -d foundation-evidence ]; then
+            (cd foundation-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: publisher-lock-${{ github.run_id }}-${{ github.run_attempt }}
+          path: foundation-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  native_erpnext_baseline:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+    steps:
+      - name: Verify checkout prerequisites
+        run: |
+          set -euo pipefail
+          command -v git
+          command -v python3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run isolated ERPNext native financial baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p native-evidence
+          python3 ci/github_qualification_context.py native_erpnext_baseline > native-evidence/github-context.json
+          bash -n ci/native-erpnext-smoke.sh
+          bash ci/native-erpnext-smoke.sh
+      - name: Hash native financial evidence
+        if: always()
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-financial-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
