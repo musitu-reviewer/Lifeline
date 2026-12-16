@@ -1,5 +1,5 @@
 """Synthetic public-model qualification only. No application credentials, data, or tools."""
-import hashlib,json,os,pathlib,re,subprocess,sys,time,urllib.request
+import hashlib,http.client,json,os,pathlib,re,subprocess,sys,time,urllib.request
 from packaging.utils import parse_wheel_filename,canonicalize_name
 ROOT=pathlib.Path("/work")
 OUT=ROOT/"evidence"
@@ -90,10 +90,10 @@ def test():
         d=ROOT/name
         require(run(["git","rev-parse","HEAD"],d)[0].strip()==commit,"Source changed")
         require(not run(["git","status","--porcelain","--untracked-files=no"],d)[0].strip(),"Source tree changed")
-    for name,target in [("whisper.cpp","whisper-cli"),("llama.cpp","llama-cli")]:
+    for name,target in [("whisper.cpp","whisper-cli"),("llama.cpp","llama-server")]:
         d=ROOT/name
         opts=["-DBUILD_SHARED_LIBS=OFF","-DGGML_NATIVE=OFF","-DCMAKE_BUILD_TYPE=Release"]
-        if name=="llama.cpp":opts+=["-DLLAMA_CURL=OFF","-DLLAMA_BUILD_TESTS=OFF","-DLLAMA_BUILD_EXAMPLES=ON"]
+        if name=="llama.cpp":opts+=["-DLLAMA_CURL=OFF","-DLLAMA_BUILD_TESTS=OFF","-DLLAMA_BUILD_EXAMPLES=ON","-DLLAMA_BUILD_SERVER=ON"]
         else:opts+=["-DWHISPER_BUILD_TESTS=OFF","-DWHISPER_BUILD_EXAMPLES=ON"]
         run(["cmake","-S",d,"-B",d/"build","-G","Ninja",*opts],timeout=300,log=name+"-configure.log")
         run(["cmake","--build",d/"build","--target",target,"-j","2"],timeout=2400,log=name+"-build.log")
@@ -110,17 +110,73 @@ def test():
     paths={"whisper_cli":ROOT/"whisper.cpp/build/bin/whisper-cli","whisper_model":ROOT/"models/ggml-base.en.bin","piper_cli":ROOT/"venv/bin/piper","piper_voice":ROOT/"models/en_US-ljspeech-medium.onnx","piper_voice_config":ROOT/"models/en_US-ljspeech-medium.onnx.json","ffmpeg":pathlib.Path("/usr/bin/ffmpeg")}
     manifest={k:{"path":str(p),"sha256":digest(p)} for k,p in paths.items()}
     p=ROOT/"voice-manifest.json";p.write_text(json.dumps(manifest,indent=2))
-    voice,_=run([sys.executable,"/probe/voice.py",p,"--synthetic-isolated-host"],timeout=120)
-    report=json.loads(voice);require(report.get("exact_expected") is True,"Synthetic speech roundtrip did not match")
-    report["physical_audio"]="NOT_RUN";report["network_isolation"]="DOCKER_NETWORK_NONE"
-    (OUT/"speech-report.json").write_text(json.dumps(report,indent=2))
-    cli=ROOT/"llama.cpp/build/bin/llama-cli"
+    # Preserve the transcript comparison even if it fails; the speech and
+    # text inference gates are independent and neither can waive the other.
+    speech={"classification":"SYNTHETIC","exact_expected":False,"physical_audio":"NOT_RUN",
+            "network_isolation":"DOCKER_NETWORK_NONE","probe_error":True}
+    voice=subprocess.run([sys.executable,"/probe/voice.py",str(p),"--synthetic-isolated-host"],
+                         cwd=ROOT,capture_output=True,text=True,timeout=120)
+    if voice.returncode==0:
+        try:
+            speech=json.loads(voice.stdout)
+            require(speech.get("classification")=="SYNTHETIC","Unexpected speech evidence")
+            speech["probe_error"]=False
+        except (ValueError,RuntimeError):
+            speech={"classification":"SYNTHETIC","exact_expected":False,"probe_error":True}
+    speech["physical_audio"]="NOT_RUN";speech["network_isolation"]="DOCKER_NETWORK_NONE"
+    (OUT/"speech-report.json").write_text(json.dumps(speech,indent=2))
+    server=ROOT/"llama.cpp/build/bin/llama-server"
     model=ROOT/"models/Qwen3.5-4B-Q4_K_M.gguf"
-    prompt="Classify a synthetic hospitality request: list available rooms. Output exactly ROOMS_AVAILABLE, nothing else."
-    result,seconds=run([cli,"-m",model,"-p",prompt,"-n","96","-c","2048","-t","2","--temp","0","--no-conversation","--no-display-prompt"],timeout=300,log="llm-synthetic.log")
-    require("ROOMS_AVAILABLE" in result,"Expected synthetic classification missing")
-    report={"classification":"SCOPED_SYNTHETIC_TARI_AUDIO_AND_LOCAL_INFERENCE","model_sha256":digest(model),"llama_binary_sha256":digest(cli),"whisper_binary_sha256":manifest["whisper_cli"]["sha256"],"speech_roundtrip":"PASS","llm_smoke":"PASS","llm_seconds":seconds,"network":"none","physical_audio":"NOT_RUN","representative_intent_100":"NOT_RUN","application_gateway":"NOT_RUN","release_authorized":False}
-    (OUT/"report.json").write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
+    require(server.is_file(),"Built local server missing")
+    # Inference server is in the same network-none container, loopback only.
+    # No credentials, tools, real data, database or external endpoints.
+    env={**os.environ,"PYTHONPATH":"/probe/app","PYTHONNOUSERSITE":"1"}
+    report={"classification":"SCOPED_SYNTHETIC_TARI_AUDIO_AND_LOCAL_INFERENCE",
+            "model_sha256":digest(model),"llama_binary_sha256":digest(server),
+            "whisper_binary_sha256":manifest["whisper_cli"]["sha256"],
+            "speech_roundtrip":"PASS" if speech.get("exact_expected") is True else "FAIL",
+            "representative_intent_100":"NOT_RUN","application_gateway_selector":"NOT_RUN",
+            "physical_audio":"NOT_RUN","network":"none","release_authorized":False}
+    with (OUT/"llm-server-synthetic.log").open("w") as log:
+        proc=subprocess.Popen([str(server),"-m",str(model),"--host","127.0.0.1","--port","8088",
+                               "-c","2048","-t","2","--parallel","1"],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
+        try:
+            ready=False;deadline=time.monotonic()+180
+            while proc.poll() is None and time.monotonic()<deadline:
+                conn=http.client.HTTPConnection("127.0.0.1",8088,timeout=2)
+                try:
+                    conn.request("GET","/health")
+                    response=conn.getresponse()
+                    ready=response.status==200
+                    response.read(4096)
+                except (OSError,http.client.HTTPException):
+                    pass
+                finally:conn.close()
+                if ready:break
+                time.sleep(1)
+            report["server_ready"]=ready
+            if ready:
+                benchmark=subprocess.run([sys.executable,"/probe/evaluate.py","--corpus","/probe/intent-corpus.json"],
+                                         cwd=ROOT,env=env,capture_output=True,text=True,timeout=1200)
+                try:
+                    data=json.loads(benchmark.stdout)
+                    require(data["classification"]=="SCOPED_TARI_LOCAL_TEXT_INTENT_EVALUATION","Unexpected benchmark identity")
+                    require(data["supported_cases"]==100 and data["abstention_cases"]==20,"Unexpected benchmark counts")
+                    (OUT/"intent-evaluation.json").write_text(json.dumps(data,indent=2))
+                    passed=benchmark.returncode==0 and data["intent_acceptance"] is True
+                    report.update(representative_intent_100="PASS" if passed else "FAIL",
+                                  application_gateway_selector="PASS" if passed else "FAIL",
+                                  correct_supported=data["correct_supported"],correct_abstentions=data["correct_abstentions"],
+                                  selector_errors=data["selector_errors"],selector_p95_ms=data["selector_p95_ms"])
+                except (KeyError,ValueError,RuntimeError,TypeError):
+                    report["application_gateway_selector"]="FAIL_UNREADABLE_RESULT"
+        finally:
+            proc.terminate()
+            try:proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+            (OUT/"report.json").write_text(json.dumps(report,indent=2));print(json.dumps(report),flush=True)
+    require(report["speech_roundtrip"]=="PASS" and report["representative_intent_100"]=="PASS","One or more independent Tari gates failed")
+
 if __name__=="__main__":
     require(os.getuid()!=0,"Non-root only")
     if sys.argv[1:]==["acquire"]:acquire()

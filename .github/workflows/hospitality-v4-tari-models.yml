@@ -26,7 +26,7 @@ jobs:
           trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
           mkdir -p tari-model-evidence
           docker build --platform linux/amd64 -f ci/Dockerfile.tari-models -t lifeline-tari-models:qualification ci
-          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/tari_models.py:/probe/models.py:ro" -v "$PWD/hardware/offline_voice_probe.py:/probe/voice.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/tari_models.py:/probe/models.py:ro" -v "$PWD/hardware/offline_voice_probe.py:/probe/voice.py:ro" -v "$PWD/ci/evaluate_tari_intents.py:/probe/evaluate.py:ro" -v "$PWD/specification/tari-intent-evaluation-v1.json:/probe/intent-corpus.json:ro" -v "$PWD/lifeline_hospitality:/probe/app:ro" -w /work --entrypoint /usr/bin/python3.14)
           rc=0
           docker run "${common[@]}" lifeline-tari-models:qualification /probe/models.py acquire || rc=$?
           if [ "$rc" = 0 ]; then
