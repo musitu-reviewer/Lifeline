@@ -1,9 +1,8 @@
 {
-  "classification": "PUBLIC_SOURCE_PRESERVATION_SNAPSHOT",
-  "source_project": 90373863,
-  "source_ref": "44ee02d0dbececffef90baa7a4e6844ef4b5d090",
-  "source_file_count": 99,
-  "unchanged_file_count": 89,
+  "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
+  "source_branch": "qualification/hospitality-v4-durable-ledger-oracle-20261216",
+  "source_commit": "a1276581e9fae9305521c8cf473878f5b7d1df13",
+  "source_files": 100,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
@@ -16,9 +15,8 @@
     "specification/START_HERE.md",
     "specification/acceptance.json"
   ],
-  "original_history": "GITLAB_ONLY",
+  "original_git_history": "GITLAB_ONLY",
   "pipeline_artifacts": "GITLAB_ONLY",
-  "branch_snapshots": "PENDING",
-  "actions_activation": false,
+  "ci_activation": false,
   "release_authorized": false
 }

@@ -14,6 +14,12 @@ ACTOR="reception@example.test"
 ROOM="TEST-01"
 TOTAL="1500"
 COUNTED=("Sales Invoice","Payment Entry","GL Entry","Payment Ledger Entry","Lifeline Stay","Lifeline Command","Lifeline Receipt Intent","Lifeline Shift","Lifeline Shift Payment","Lifeline Alert")
+# Independent fixed oracle for the one USD 15.00 invoice and cash payment
+# fixture. A corrupted initial snapshot must not become the replay baseline.
+EXPECTED_COUNTS={"Sales Invoice":1,"Payment Entry":1,"GL Entry":4,
+                 "Payment Ledger Entry":2,"Lifeline Stay":1,"Lifeline Command":4,
+                 "Lifeline Receipt Intent":1,"Lifeline Shift":1,
+                 "Lifeline Shift Payment":1,"Lifeline Alert":0}
 
 
 def require(condition,message):
@@ -32,14 +38,15 @@ def vector(debit,credit):
 
 
 def verify(frappe,state):
-    from lifeline_hospitality.native_financial_evidence import verify_voucher
-    from lifeline_hospitality import policy
+    from lifeline_hospitality.native_financial_evidence import verify_voucher, verify_receivable
+    require(count(frappe)==EXPECTED_COUNTS,"Unexpected fixed fixture counts")
     cfg=frappe.conf.get("lifeline_accounting_fixture")
     require(cfg["company"]==COMPANY,"Unexpected company")
     invoice=state["invoice"]["invoice_id"];payment=state["payment"]
     evidence={
         "invoice":verify_voucher("Sales Invoice",invoice,vector(cfg["receivable_account"],cfg["income_account"]),"0"),
-        "payment":verify_voucher("Payment Entry",payment["payment_id"],vector(cfg["cash_account"],cfg["receivable_account"]))
+        "payment":verify_voucher("Payment Entry",payment["payment_id"],vector(cfg["cash_account"],cfg["receivable_account"])),
+        "payment_ledger":verify_receivable(invoice,TOTAL,[{"payment_id":payment["payment_id"],"amount_minor":TOTAL}],"0")
     }
     intent=frappe.get_doc("Lifeline Receipt Intent",payment["receipt_intent_id"])
     require(intent.payment==payment["payment_id"] and intent.copy_no==0,"Original receipt mismatch")
