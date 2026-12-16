@@ -1,15 +1,39 @@
-# Browser-client regression on recovered actual JS, not native browser acceptance.
+# Exact publisher dependency evidence and Ubuntu wheel portability only.
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
-stages: [client_regression]
-client_pending_request_regression:
-  stage: client_regression
-  image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-  timeout: 10m
+stages: [publisher_lock, ubuntu_resolution]
+publisher_python_lock:
+  stage: publisher_lock
+  image:
+    name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+    entrypoint: [""]
+    docker:
+      platform: linux/amd64
+      user: root
+  timeout: 15m
   interruptible: true
   script:
+    - /home/frappe/frappe-bench/env/bin/python ci/publisher_lock.py
+  artifacts:
+    when: always
+    paths: [publisher-lock/]
+    expire_in: 30 days
+ubuntu_python_wheel_resolution:
+  stage: ubuntu_resolution
+  image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+  timeout: 20m
+  interruptible: true
+  needs:
+    - job: publisher_python_lock
+      artifacts: true
+  script:
     - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
-    - DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install nodejs
-    - node --test tests/browser_pending_request.test.cjs
+    - apt-get -y --no-remove upgrade
+    - apt-get -y --no-remove --no-install-recommends install python3.14 python3.14-venv python3-packaging ca-certificates
+    - python3.14 ci/ubuntu_wheel_resolution.py
+  artifacts:
+    when: always
+    paths: [wheel-evidence/]
+    expire_in: 30 days

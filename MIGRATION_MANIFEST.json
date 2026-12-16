@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-browser-request-continuity-20261216",
-  "source_commit": "e28301a55fdab8f0dd5f5856901fb557643bbaf3",
-  "source_files": 93,
+  "source_branch": "qualification/hospitality-v4-ubuntu-python-lock-recovery-20261216",
+  "source_commit": "f9d42335e3ff66560bb3bcfd923b0f1aa570580e",
+  "source_files": 94,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
