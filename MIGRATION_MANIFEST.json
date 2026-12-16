@@ -1,10 +1,8 @@
 {
-  "classification": "PUBLIC_SOURCE_PRESERVATION_SNAPSHOT",
-  "source_project": 90373863,
-  "source_branch": "integration/hospitality-v4-gitlab-recovery-20261216",
-  "source_ref": "bd35fd62b34cddf1c1e53154849a6675a12f3395",
-  "source_file_count": 103,
-  "unchanged_file_count": 93,
+  "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
+  "source_branch": "qualification/p1-native-concurrency-20261216",
+  "source_commit": "c8a7f14da5528aa1179c305e14b77c6ac41472ab",
+  "source_files": 105,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
@@ -17,9 +15,8 @@
     "specification/START_HERE.md",
     "specification/acceptance.json"
   ],
-  "original_history": "GITLAB_ONLY",
+  "original_git_history": "GITLAB_ONLY",
   "pipeline_artifacts": "GITLAB_ONLY",
-  "branch_index": "PENDING_FINAL_RECONCILIATION",
-  "actions_activation": false,
+  "ci_activation": false,
   "release_authorized": false
 }
