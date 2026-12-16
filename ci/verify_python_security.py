@@ -60,4 +60,38 @@ modified=Counter(str(x.get("Status",x.get("status","UNKNOWN"))) for r in t.get("
 ignored_types=Counter(str(x.get("appliedIgnoreRules",[{}])[0].get("reason","UNSPECIFIED"))[:120] if isinstance(x.get("appliedIgnoreRules"),list) and x["appliedIgnoreRules"] and isinstance(x["appliedIgnoreRules"][0],dict) else "UNSPECIFIED" for x in (g.get("ignoredMatches") or []))
 print(json.dumps({"scanner_modified_statuses":dict(modified),"scanner_ignored_reasons":dict(ignored_types)},indent=2))
 print(json.dumps({"severe_packages":{"trivy":sorted(set(x["package"] for x in a)),"grype":sorted(set(x["package"] for x in b))}},indent=2))
+a_findings,b_findings=a,b
+# Preserve exact scanner package locations and candidate locations for subsequent installed wheel
+# RECORD ownership review. This is a diagnostic only; no vulnerability is excluded.
+from pathlib import PurePosixPath
+targets={"pdfkit","setuptools","ffmpeg"}
+def safe_path(value):
+    if not isinstance(value,str) or not value or len(value)>2048 or any(ord(c)<32 for c in value):return None
+    if "://" in value or "?" in value or "#" in value or ".." in PurePosixPath(value).parts:return None
+    return value
+def path_value(value):
+    if isinstance(value,str):return safe_path(value)
+    if isinstance(value,dict):return safe_path(value.get("path") or value.get("realPath") or value.get("accessPath"))
+    return None
+provenance=[]
+for result in t.get("Results",[]):
+    for v in result.get("Vulnerabilities") or []:
+        if str(v.get("Severity","")).upper() not in {"CRITICAL","HIGH"} or str(v.get("PkgName","")).lower() not in targets:continue
+        identities=[x for x in result.get("Packages",[]) if x.get("Name")==v.get("PkgName") and x.get("Version")==v.get("InstalledVersion")]
+        package_paths=[]
+        for row in identities:
+            for field in ("FilePath","Location","Locations"):
+                value=row.get(field)
+                package_paths.extend(path_value(x) for x in (value if isinstance(value,list) else [value]))
+        provenance.append({"scanner":"trivy","package":v["PkgName"],"version":v["InstalledVersion"],"severity":v["Severity"],"id":v["VulnerabilityID"],"result_target":safe_path(result.get("Target")),"package_path":safe_path(v.get("PkgPath")),"inventory_paths":sorted(set(x for x in package_paths if x))})
+for m in g["matches"]:
+    v=m["vulnerability"];a=m["artifact"]
+    if str(v.get("severity","")).upper() not in {"CRITICAL","HIGH"} or str(a.get("name","")).lower() not in targets:continue
+    paths=[path_value(x) for x in a.get("locations",[])]
+    provenance.append({"scanner":"grype","package":a["name"],"version":a["version"],"severity":v["severity"],"id":v["id"],"inventory_paths":sorted(set(x for x in paths if x))})
+# Keep one row per scanner finding, not one row per package, and preserve
+# unresolved locations. The source scope is the actual copied candidate venv.
+assert len(provenance)==sum(r["package"].lower() in targets for r in a_findings+b_findings)
+(out/"severe-location-evidence.json").write_text(json.dumps(provenance,indent=2))
+print(json.dumps({"classification":"SCOPED_SEVERE_FINDING_LOCATION_EVIDENCE","finding_rows":len(provenance),"unique_locations":sorted({p for r in provenance for p in [r.get("result_target"),r.get("package_path"),*r["inventory_paths"]] if p})[:50],"release_authorized":False},indent=2))
 raise SystemExit(0 if ok else 1)
