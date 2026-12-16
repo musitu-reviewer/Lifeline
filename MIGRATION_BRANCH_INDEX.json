@@ -1,0 +1,263 @@
+{
+  "classification": "VERIFIED_BRANCH_HEAD_PRESERVATION_INDEX",
+  "source_project": 90373863,
+  "source_project_url": "https://gitlab.com/musitu-intelligence-group/lifeline-hospitality-v4",
+  "destination_repository": "musitu-reviewer/Lifeline",
+  "source_integration_commit": "bd35fd62b34cddf1c1e53154849a6675a12f3395",
+  "source_branch_count": 41,
+  "snapshot_branch_count": 41,
+  "branch_manifest_source_commit_matches": 41,
+  "original_history_preserved_at_source": true,
+  "original_git_object_history_mirrored": false,
+  "gitlab_job_artifacts_transferred": false,
+  "ci_activation": false,
+  "release_authorized": false,
+  "branches": [
+    {
+      "source_branch": "checkpoint/hospitality-v4-20261216-0740",
+      "source_commit": "975451bcc0b5d8e2ea5ae2d85ae9009b26daeb1c",
+      "destination_ref": "gitlab-snapshot/checkpoint/hospitality-v4-20261216-0740",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "checkpoint/hospitality-v4-20261216-0809",
+      "source_commit": "122c1c8090cfa62164c88cdfe6cd2b2f9c57a0d0",
+      "destination_ref": "gitlab-snapshot/checkpoint/hospitality-v4-20261216-0809",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "integration/hospitality-v4-gitlab-recovery-20261216",
+      "source_commit": "bd35fd62b34cddf1c1e53154849a6675a12f3395",
+      "destination_ref": "gitlab-snapshot/integration/hospitality-v4-gitlab-recovery-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "main",
+      "source_commit": "a0a59d6f4e866a1ef9ba15db0e7e03c473c8ba66",
+      "destination_ref": "gitlab-snapshot/main",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-atomic-tender-integration-20261216",
+      "source_commit": "e343ff7f488fca157bdfcecee7e324ac22f49e3e",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-atomic-tender-integration-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-browser-request-continuity-20261216",
+      "source_commit": "e28301a55fdab8f0dd5f5856901fb557643bbaf3",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-browser-request-continuity-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-durable-ledger-oracle-20261216",
+      "source_commit": "a1276581e9fae9305521c8cf473878f5b7d1df13",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-durable-ledger-oracle-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-flow-build-inputs-20261216",
+      "source_commit": "5f1746634e4a0d09d569082bb6bb1a2659c659c8",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-flow-build-inputs-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-flow-offline-build-20261216",
+      "source_commit": "0e95b0eafc2fa2e335fc4bb33e6779ab0584fe64",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-flow-offline-build-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-integrated-20-gates-20261216",
+      "source_commit": "b716838eb953cfdb0aa64b1180a9f5826cda52b3",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-integrated-20-gates-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-integrated-offline-20261216",
+      "source_commit": "90bfd0e36a0136215791092c07f6c9da88e69bbb",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-integrated-offline-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-100-concurrent-20261216",
+      "source_commit": "0e26b04f7a6bbeea59867a20b66aa469409055a6",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-100-concurrent-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-atomic-tender-20261216",
+      "source_commit": "256f5ae075e970aa2ff5fb963897a548275fe916",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-atomic-tender-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-browser-20261216",
+      "source_commit": "71fe207b42651d83f35c3b3d7d1861a234d3b5c0",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-browser-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-concurrent-payment-20261216",
+      "source_commit": "c5895ff05c13d342f6a28baf221cb7351f40b67d",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-concurrent-payment-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-concurrent-payment-retry-20261216",
+      "source_commit": "863de924fb192dae13a249fa1f7a6ba51fef3572",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-concurrent-payment-retry-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-financial-contracts-20261216",
+      "source_commit": "86fa074d21c52af01a75c0b7fd7058c307f69b14",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-financial-contracts-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-pdf-parity-20261216",
+      "source_commit": "67e0c623c1c2a598482e5dd01f3a799ee9c116a2",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-pdf-parity-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-native-receivable-ledger-20261216",
+      "source_commit": "7b08c140467070020167d8c2fea7916f4551bffa",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-native-receivable-ledger-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-node-coordinated-rebuild-20261216",
+      "source_commit": "96a228c6e043c55dcd8e6fcd965f1687c526b546",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-node-coordinated-rebuild-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-node-dependency-contract-20261216",
+      "source_commit": "b305252a2e7f937af3172bbddeeee5e8f039ad5b",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-node-dependency-contract-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-node-remediation-20261216",
+      "source_commit": "86505ee40ee5d0379cd117328770e6a3c488ad96",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-node-remediation-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-opencv-system-codecs-20261216",
+      "source_commit": "a2cf67d08ae68ef013a496201570825101e98d6d",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-opencv-system-codecs-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-pdfkit-native-contract-20261216",
+      "source_commit": "0657f38dc712ac31cc8aca73833dce42c32b1af1",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-pdfkit-native-contract-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-publisher-source-provenance-20261216",
+      "source_commit": "9952c8655553fff81a1f6e515e90b4fb0e20cc48",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-publisher-source-provenance-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-receipt-byte-correction-20261216",
+      "source_commit": "a8906db3685bdad4bf9634955e0918e38920a52d",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-receipt-byte-correction-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-receipt-reconciliation-20261216",
+      "source_commit": "70279cab54835dbcba47c8537cc7c5813a1d4272",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-receipt-reconciliation-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-reconciled-p2-receipts-20261216",
+      "source_commit": "79da26021ef79507f438d80ca247b690e8f860e8",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-reconciled-p2-receipts-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-restic-acquisition-20261216",
+      "source_commit": "1ced980e5c4fb4c95d73ec6a8bf71d63420b5ffc",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-restic-acquisition-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-runtime-finding-ownership-20261216",
+      "source_commit": "62a9a13a6225da1e6abdbc7c4c404a9b57bfb93c",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-runtime-finding-ownership-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-ubuntu-native-toolchain-20261216",
+      "source_commit": "4794a9c1f7a1df9fdfbf443fca3df1d55d415554",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-ubuntu-native-toolchain-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-ubuntu-p0-dual-scan-20261216",
+      "source_commit": "a792ac0ac8d36dbec9c42073d248bb366852d307",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-ubuntu-p0-dual-scan-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-ubuntu-python-install-20261216",
+      "source_commit": "fade08a3129531ad6378addaf23d8ab7b8942b0c",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-ubuntu-python-install-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-ubuntu-python-lock-recovery-20261216",
+      "source_commit": "f9d42335e3ff66560bb3bcfd923b0f1aa570580e",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-ubuntu-python-lock-recovery-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-ubuntu-runtime-closure-20261216",
+      "source_commit": "1212aa98585204f10d1c73075e706bfc6a476648",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-ubuntu-runtime-closure-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/hospitality-v4-ubuntu-source-builds-20261216",
+      "source_commit": "67dcd07f77ce6a736e8d49f537866b3e573ffe4f",
+      "destination_ref": "gitlab-snapshot/qualification/hospitality-v4-ubuntu-source-builds-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/p1-native-concurrency-20261216",
+      "source_commit": "c8a7f14da5528aa1179c305e14b77c6ac41472ab",
+      "destination_ref": "gitlab-snapshot/qualification/p1-native-concurrency-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/p1-native-tender-readback-20261216",
+      "source_commit": "7f6c81207a70f35bdb92d68f7b05b92844ad1cb2",
+      "destination_ref": "gitlab-snapshot/qualification/p1-native-tender-readback-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "qualification/p2-scoped-evidence-20261216",
+      "source_commit": "bb81816980105ceac6fd1e112348868ccd7db07e",
+      "destination_ref": "gitlab-snapshot/qualification/p2-scoped-evidence-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "recovery/hospitality-v4-continuous-checkpoint-20261216-0636",
+      "source_commit": "2a4375e044fcdd233fe0b7970830a6052ed20844",
+      "destination_ref": "gitlab-snapshot/recovery/hospitality-v4-continuous-checkpoint-20261216-0636",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    },
+    {
+      "source_branch": "workstream/hospitality-v4-p2-evidence-20261216",
+      "source_commit": "f49c945e354532959d24931a049acb2a9c1ce36a",
+      "destination_ref": "gitlab-snapshot/workstream/hospitality-v4-p2-evidence-20261216",
+      "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT"
+    }
+  ]
+}
