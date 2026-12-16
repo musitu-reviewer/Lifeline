@@ -47,17 +47,5 @@ report={"classification":"SCOPED_RECONSTRUCTED_PYTHON_AND_OS_SECURITY","installe
 (out/"severe-findings.json").write_text(json.dumps({"trivy":a,"grype":b},indent=2))
 (out/"secret-rules.json").write_text(json.dumps(secrets,indent=2))
 print(json.dumps(report,indent=2))
-# Emit only bounded vulnerability metadata, never exploit details or matched secret text.
-from collections import Counter
-groups={}
-for label,rows in (("trivy",a),("grype",b)):
-    groups[label]=[{"package":p,"version":ver,"severity":sev,"count":n} for (p,ver,sev),n in sorted(Counter((r["package"],r["version"],r["severity"]) for r in rows).items())]
-(out/"severe-package-groups.json").write_text(json.dumps(groups,indent=2))
-print(json.dumps({"severe_package_groups":groups},indent=2))
-# Keep the original fail-closed policy. Summarize scanner-owned status reasons
-# separately so that ignored/modified findings can be reviewed, not waived.
-modified=Counter(str(x.get("Status",x.get("status","UNKNOWN"))) for r in t.get("Results",[]) for x in (r.get("ModifiedFindings") or []))
-ignored_types=Counter(str(x.get("appliedIgnoreRules",[{}])[0].get("reason","UNSPECIFIED"))[:120] if isinstance(x.get("appliedIgnoreRules"),list) and x["appliedIgnoreRules"] and isinstance(x["appliedIgnoreRules"][0],dict) else "UNSPECIFIED" for x in (g.get("ignoredMatches") or []))
-print(json.dumps({"scanner_modified_statuses":dict(modified),"scanner_ignored_reasons":dict(ignored_types)},indent=2))
 print(json.dumps({"severe_packages":{"trivy":sorted(set(x["package"] for x in a)),"grype":sorted(set(x["package"] for x in b))}},indent=2))
 raise SystemExit(0 if ok else 1)
