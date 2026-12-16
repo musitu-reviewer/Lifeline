@@ -1,0 +1,24 @@
+{
+  "classification": "COMBINED_NATIVE_SERVICE_STARTUP_ADVANCED_NONROOT_PREFLIGHT_FAIL_NOT_RELEASE",
+  "run": 49857699411,
+  "job": 153646659571,
+  "artifact": 17033495088,
+  "artifact_digest": "sha256:c7e3c0aea86d1495140c12742d9f4a837647f8b16411ccbef1cedd9229300319",
+  "source_commit": "f99d253b4ff91506b1539e655b69f83bdc9034bd861cbf87626ca4fd203a7d8a",
+  "image_id": "sha256:e9c692b6bb1d46243cffdffff5f53e06aab62d58f7968e25bfcd6faa786d7846",
+  "service_executable_discovery": "PASS",
+  "native_failure": "EACCES reading /qualification/.yarnrc",
+  "native_exit": 1,
+  "browser": "NONROOT_PREFLIGHT_FAIL",
+  "trivy": {
+    "critical": 1,
+    "high": 109
+  },
+  "grype": {
+    "critical": 1,
+    "high": 108
+  },
+  "secret_count": 0,
+  "ignored_records": 0,
+  "release_authorized": false
+}

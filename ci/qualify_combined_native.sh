@@ -21,6 +21,9 @@ test -z "$(ls -A "$native")"
 source_dir=$(mktemp -d)
 trap 'rm -rf "$source_dir"' EXIT
 git archive "$GITHUB_SHA" | tar -x -C "$source_dir"
+# Only the tracked public source is staged here; no checkout credentials.
+# The entire mount remains read-only to all container processes.
+chmod 0755 "$source_dir"
 mkdir "$source_dir/native-evidence"
 context=()
 for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_WORKFLOW GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do context+=(-e "$key=${!key}"); done
