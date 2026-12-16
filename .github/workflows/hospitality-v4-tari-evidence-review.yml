@@ -1,0 +1,59 @@
+name: Hospitality V4 preserved Tari diagnostic review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-tari-evidence-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49793024107
+          name: tari-model-evidence-49793024107-1
+          path: preserved
+      - name: Verify and extract only synthetic bounded diagnostic facts
+        run: |
+          set -euo pipefail
+          mkdir -p tari-review
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          root=pathlib.Path("preserved").resolve()
+          files=set()
+          for line in (root/"SHA256SUMS").read_text().splitlines():
+              expected,name=line.split("  ",1)
+              p=root/name
+              assert p.resolve().is_relative_to(root) and p.is_file() and not p.is_symlink()
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==expected
+              files.add(str(pathlib.PurePosixPath(name)))
+          def load(n):
+              assert n in files
+              return json.loads((root/n).read_text())
+          s=load("speech-report.json")
+          i=load("intent-evaluation.json")
+          r=load("report.json")
+          assert r["classification"]=="SCOPED_SYNTHETIC_TARI_AUDIO_AND_LOCAL_INFERENCE" and r["release_authorized"] is False
+          assert i["supported_cases"]==100 and i["abstention_cases"]==20
+          rows=i["case_results"]
+          assert len(rows)==120
+          from collections import Counter
+          report={"classification":"PRESERVED_SYNTHETIC_TARI_DIAGNOSTICS_ONLY","source_run":49793024107,"source_artifact":16996913657,"speech":{k:s[k] for k in ("exact_expected","failed_stage","exception_type","process_exit","tts_seconds","conversion_seconds","asr_seconds","transcript") if k in s},"intent":{"supported_correct":i["correct_supported"],"abstentions_correct":i["correct_abstentions"],"errors":i["selector_errors"],"p95_ms":i["selector_p95_ms"],"outcomes":dict(Counter(x["observed"] for x in rows))},"release_authorized":False}
+          pathlib.Path("tari-review/report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+          (cd tari-review && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tari-diagnostic-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tari-review/
+          if-no-files-found: error
+          retention-days: 14
