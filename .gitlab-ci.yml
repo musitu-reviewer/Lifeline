@@ -94,3 +94,26 @@ client_pending_request_regression:
   script:
     - apt-get -y --no-remove --no-install-recommends install nodejs
     - node --test tests/browser_pending_request.test.cjs
+
+# Opt-in scoped native interruption/rollback qualification. No automatic extra job.
+native_atomic_tender:
+  stage: dependency_compatibility
+  rules:
+    - if: '$LIFELINE_QUALIFY_ATOMIC_TENDER == "1"'
+    - when: never
+  image:
+    name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+    entrypoint: [""]
+    docker:
+      platform: linux/amd64
+      user: root
+  before_script: []
+  timeout: 15m
+  interruptible: true
+  script:
+    - bash -n ci/native-atomic-tender.sh
+    - bash ci/native-atomic-tender.sh
+  artifacts:
+    when: always
+    paths: [native-evidence/]
+    expire_in: 30 days
