@@ -1,0 +1,710 @@
+name: Lifeline full history and artifact recovery vault
+on:
+  push:
+    branches: [backup/full-recovery-20261216-04188233]
+    paths: ['.github/workflows/lifeline-full-recovery-vault.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/backup/full-recovery-20261216-04188233'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify full reachable history and branch tips
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          target=0418823331443a483a0986577551da5e4cafa64911b2489b6456b7d3bc999042
+          mkdir -p recovery-vault/history
+          test "$(git rev-parse "$target")" = "$target"
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git fetch --tags origin
+          git fsck --full
+          git for-each-ref --format='%(objectname) %(refname)' > recovery-vault/history/REFS.txt
+          git log --all --format='%H %P' > recovery-vault/history/COMMITS.txt
+          git bundle create --version=3 recovery-vault/history/LIFELINE_FULL_REACHABLE_HISTORY.bundle --all
+          git bundle verify recovery-vault/history/LIFELINE_FULL_REACHABLE_HISTORY.bundle
+          git bundle list-heads recovery-vault/history/LIFELINE_FULL_REACHABLE_HISTORY.bundle > recovery-vault/history/BUNDLE_REFS.txt
+          git clone --mirror recovery-vault/history/LIFELINE_FULL_REACHABLE_HISTORY.bundle "$RUNNER_TEMP/lifeline-restore.git"
+          git -C "$RUNNER_TEMP/lifeline-restore.git" fsck --full
+          git -C "$RUNNER_TEMP/lifeline-restore.git" cat-file -e "$target^{commit}"
+          git archive --format=zip --prefix=LIFELINE/ -o recovery-vault/history/LIFELINE_SOURCE_0418823331443a483a0986577551da5e4cafa64911b2489b6456b7d3bc999042.zip "$target"
+          git ls-tree -r "$target" > recovery-vault/history/SOURCE_TREE.txt
+          printf '%s\n' "$target" > recovery-vault/history/SOURCE_COMMIT.txt
+          (cd recovery-vault/history && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
+          printf 'Restored reachable history, %s refs, %s commit rows, %s source paths\n' "$(wc -l < recovery-vault/history/REFS.txt)" "$(wc -l < recovery-vault/history/COMMITS.txt)" "$(wc -l < recovery-vault/history/SOURCE_TREE.txt)"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: lifeline-full-history-04188233
+          path: recovery-vault/history/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve all retained Actions artifacts by verified SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/full_recovery_artifact_vault.py
+      - name: Add offline recovery instructions
+        run: |
+          cp ci/reassemble_recovery_vault.py recovery-vault/restore.py
+          printf '%s\n' 'Extract the metadata archive and all numbered part archives into the same folder. Run python3 restore.py . to verify and reconstruct the artifact vault. Git bundle restores all reachable Git refs; preserve historical external repositories separately. No production credentials or live database are included.' > recovery-vault/RESTORE.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: lifeline-vault-metadata-04188233
+          path: |
+            recovery-vault/artifact-inventory.json
+            recovery-vault/artifact-transfer-results.json
+            recovery-vault/vault-manifest.json
+            recovery-vault/vault-status.txt
+            recovery-vault/restore.py
+            recovery-vault/RESTORE.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-001.bin') != '' }}
+        with:
+          name: lifeline-vault-part-001-04188233
+          path: recovery-vault/volumes/vault-part-001.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-002.bin') != '' }}
+        with:
+          name: lifeline-vault-part-002-04188233
+          path: recovery-vault/volumes/vault-part-002.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-003.bin') != '' }}
+        with:
+          name: lifeline-vault-part-003-04188233
+          path: recovery-vault/volumes/vault-part-003.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-004.bin') != '' }}
+        with:
+          name: lifeline-vault-part-004-04188233
+          path: recovery-vault/volumes/vault-part-004.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-005.bin') != '' }}
+        with:
+          name: lifeline-vault-part-005-04188233
+          path: recovery-vault/volumes/vault-part-005.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-006.bin') != '' }}
+        with:
+          name: lifeline-vault-part-006-04188233
+          path: recovery-vault/volumes/vault-part-006.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-007.bin') != '' }}
+        with:
+          name: lifeline-vault-part-007-04188233
+          path: recovery-vault/volumes/vault-part-007.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-008.bin') != '' }}
+        with:
+          name: lifeline-vault-part-008-04188233
+          path: recovery-vault/volumes/vault-part-008.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-009.bin') != '' }}
+        with:
+          name: lifeline-vault-part-009-04188233
+          path: recovery-vault/volumes/vault-part-009.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-010.bin') != '' }}
+        with:
+          name: lifeline-vault-part-010-04188233
+          path: recovery-vault/volumes/vault-part-010.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-011.bin') != '' }}
+        with:
+          name: lifeline-vault-part-011-04188233
+          path: recovery-vault/volumes/vault-part-011.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-012.bin') != '' }}
+        with:
+          name: lifeline-vault-part-012-04188233
+          path: recovery-vault/volumes/vault-part-012.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-013.bin') != '' }}
+        with:
+          name: lifeline-vault-part-013-04188233
+          path: recovery-vault/volumes/vault-part-013.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-014.bin') != '' }}
+        with:
+          name: lifeline-vault-part-014-04188233
+          path: recovery-vault/volumes/vault-part-014.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-015.bin') != '' }}
+        with:
+          name: lifeline-vault-part-015-04188233
+          path: recovery-vault/volumes/vault-part-015.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-016.bin') != '' }}
+        with:
+          name: lifeline-vault-part-016-04188233
+          path: recovery-vault/volumes/vault-part-016.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-017.bin') != '' }}
+        with:
+          name: lifeline-vault-part-017-04188233
+          path: recovery-vault/volumes/vault-part-017.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-018.bin') != '' }}
+        with:
+          name: lifeline-vault-part-018-04188233
+          path: recovery-vault/volumes/vault-part-018.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-019.bin') != '' }}
+        with:
+          name: lifeline-vault-part-019-04188233
+          path: recovery-vault/volumes/vault-part-019.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-020.bin') != '' }}
+        with:
+          name: lifeline-vault-part-020-04188233
+          path: recovery-vault/volumes/vault-part-020.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-021.bin') != '' }}
+        with:
+          name: lifeline-vault-part-021-04188233
+          path: recovery-vault/volumes/vault-part-021.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-022.bin') != '' }}
+        with:
+          name: lifeline-vault-part-022-04188233
+          path: recovery-vault/volumes/vault-part-022.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-023.bin') != '' }}
+        with:
+          name: lifeline-vault-part-023-04188233
+          path: recovery-vault/volumes/vault-part-023.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-024.bin') != '' }}
+        with:
+          name: lifeline-vault-part-024-04188233
+          path: recovery-vault/volumes/vault-part-024.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-025.bin') != '' }}
+        with:
+          name: lifeline-vault-part-025-04188233
+          path: recovery-vault/volumes/vault-part-025.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-026.bin') != '' }}
+        with:
+          name: lifeline-vault-part-026-04188233
+          path: recovery-vault/volumes/vault-part-026.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-027.bin') != '' }}
+        with:
+          name: lifeline-vault-part-027-04188233
+          path: recovery-vault/volumes/vault-part-027.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-028.bin') != '' }}
+        with:
+          name: lifeline-vault-part-028-04188233
+          path: recovery-vault/volumes/vault-part-028.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-029.bin') != '' }}
+        with:
+          name: lifeline-vault-part-029-04188233
+          path: recovery-vault/volumes/vault-part-029.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-030.bin') != '' }}
+        with:
+          name: lifeline-vault-part-030-04188233
+          path: recovery-vault/volumes/vault-part-030.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-031.bin') != '' }}
+        with:
+          name: lifeline-vault-part-031-04188233
+          path: recovery-vault/volumes/vault-part-031.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-032.bin') != '' }}
+        with:
+          name: lifeline-vault-part-032-04188233
+          path: recovery-vault/volumes/vault-part-032.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-033.bin') != '' }}
+        with:
+          name: lifeline-vault-part-033-04188233
+          path: recovery-vault/volumes/vault-part-033.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-034.bin') != '' }}
+        with:
+          name: lifeline-vault-part-034-04188233
+          path: recovery-vault/volumes/vault-part-034.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-035.bin') != '' }}
+        with:
+          name: lifeline-vault-part-035-04188233
+          path: recovery-vault/volumes/vault-part-035.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-036.bin') != '' }}
+        with:
+          name: lifeline-vault-part-036-04188233
+          path: recovery-vault/volumes/vault-part-036.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-037.bin') != '' }}
+        with:
+          name: lifeline-vault-part-037-04188233
+          path: recovery-vault/volumes/vault-part-037.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-038.bin') != '' }}
+        with:
+          name: lifeline-vault-part-038-04188233
+          path: recovery-vault/volumes/vault-part-038.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-039.bin') != '' }}
+        with:
+          name: lifeline-vault-part-039-04188233
+          path: recovery-vault/volumes/vault-part-039.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-040.bin') != '' }}
+        with:
+          name: lifeline-vault-part-040-04188233
+          path: recovery-vault/volumes/vault-part-040.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-041.bin') != '' }}
+        with:
+          name: lifeline-vault-part-041-04188233
+          path: recovery-vault/volumes/vault-part-041.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-042.bin') != '' }}
+        with:
+          name: lifeline-vault-part-042-04188233
+          path: recovery-vault/volumes/vault-part-042.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-043.bin') != '' }}
+        with:
+          name: lifeline-vault-part-043-04188233
+          path: recovery-vault/volumes/vault-part-043.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-044.bin') != '' }}
+        with:
+          name: lifeline-vault-part-044-04188233
+          path: recovery-vault/volumes/vault-part-044.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-045.bin') != '' }}
+        with:
+          name: lifeline-vault-part-045-04188233
+          path: recovery-vault/volumes/vault-part-045.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-046.bin') != '' }}
+        with:
+          name: lifeline-vault-part-046-04188233
+          path: recovery-vault/volumes/vault-part-046.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-047.bin') != '' }}
+        with:
+          name: lifeline-vault-part-047-04188233
+          path: recovery-vault/volumes/vault-part-047.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-048.bin') != '' }}
+        with:
+          name: lifeline-vault-part-048-04188233
+          path: recovery-vault/volumes/vault-part-048.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-049.bin') != '' }}
+        with:
+          name: lifeline-vault-part-049-04188233
+          path: recovery-vault/volumes/vault-part-049.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-050.bin') != '' }}
+        with:
+          name: lifeline-vault-part-050-04188233
+          path: recovery-vault/volumes/vault-part-050.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-051.bin') != '' }}
+        with:
+          name: lifeline-vault-part-051-04188233
+          path: recovery-vault/volumes/vault-part-051.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-052.bin') != '' }}
+        with:
+          name: lifeline-vault-part-052-04188233
+          path: recovery-vault/volumes/vault-part-052.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-053.bin') != '' }}
+        with:
+          name: lifeline-vault-part-053-04188233
+          path: recovery-vault/volumes/vault-part-053.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-054.bin') != '' }}
+        with:
+          name: lifeline-vault-part-054-04188233
+          path: recovery-vault/volumes/vault-part-054.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-055.bin') != '' }}
+        with:
+          name: lifeline-vault-part-055-04188233
+          path: recovery-vault/volumes/vault-part-055.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-056.bin') != '' }}
+        with:
+          name: lifeline-vault-part-056-04188233
+          path: recovery-vault/volumes/vault-part-056.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-057.bin') != '' }}
+        with:
+          name: lifeline-vault-part-057-04188233
+          path: recovery-vault/volumes/vault-part-057.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-058.bin') != '' }}
+        with:
+          name: lifeline-vault-part-058-04188233
+          path: recovery-vault/volumes/vault-part-058.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-059.bin') != '' }}
+        with:
+          name: lifeline-vault-part-059-04188233
+          path: recovery-vault/volumes/vault-part-059.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-060.bin') != '' }}
+        with:
+          name: lifeline-vault-part-060-04188233
+          path: recovery-vault/volumes/vault-part-060.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-061.bin') != '' }}
+        with:
+          name: lifeline-vault-part-061-04188233
+          path: recovery-vault/volumes/vault-part-061.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-062.bin') != '' }}
+        with:
+          name: lifeline-vault-part-062-04188233
+          path: recovery-vault/volumes/vault-part-062.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-063.bin') != '' }}
+        with:
+          name: lifeline-vault-part-063-04188233
+          path: recovery-vault/volumes/vault-part-063.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-064.bin') != '' }}
+        with:
+          name: lifeline-vault-part-064-04188233
+          path: recovery-vault/volumes/vault-part-064.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-065.bin') != '' }}
+        with:
+          name: lifeline-vault-part-065-04188233
+          path: recovery-vault/volumes/vault-part-065.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-066.bin') != '' }}
+        with:
+          name: lifeline-vault-part-066-04188233
+          path: recovery-vault/volumes/vault-part-066.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-067.bin') != '' }}
+        with:
+          name: lifeline-vault-part-067-04188233
+          path: recovery-vault/volumes/vault-part-067.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-068.bin') != '' }}
+        with:
+          name: lifeline-vault-part-068-04188233
+          path: recovery-vault/volumes/vault-part-068.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-069.bin') != '' }}
+        with:
+          name: lifeline-vault-part-069-04188233
+          path: recovery-vault/volumes/vault-part-069.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-070.bin') != '' }}
+        with:
+          name: lifeline-vault-part-070-04188233
+          path: recovery-vault/volumes/vault-part-070.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-071.bin') != '' }}
+        with:
+          name: lifeline-vault-part-071-04188233
+          path: recovery-vault/volumes/vault-part-071.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-072.bin') != '' }}
+        with:
+          name: lifeline-vault-part-072-04188233
+          path: recovery-vault/volumes/vault-part-072.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-073.bin') != '' }}
+        with:
+          name: lifeline-vault-part-073-04188233
+          path: recovery-vault/volumes/vault-part-073.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-074.bin') != '' }}
+        with:
+          name: lifeline-vault-part-074-04188233
+          path: recovery-vault/volumes/vault-part-074.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-075.bin') != '' }}
+        with:
+          name: lifeline-vault-part-075-04188233
+          path: recovery-vault/volumes/vault-part-075.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-076.bin') != '' }}
+        with:
+          name: lifeline-vault-part-076-04188233
+          path: recovery-vault/volumes/vault-part-076.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-077.bin') != '' }}
+        with:
+          name: lifeline-vault-part-077-04188233
+          path: recovery-vault/volumes/vault-part-077.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-078.bin') != '' }}
+        with:
+          name: lifeline-vault-part-078-04188233
+          path: recovery-vault/volumes/vault-part-078.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-079.bin') != '' }}
+        with:
+          name: lifeline-vault-part-079-04188233
+          path: recovery-vault/volumes/vault-part-079.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ hashFiles('recovery-vault/volumes/vault-part-080.bin') != '' }}
+        with:
+          name: lifeline-vault-part-080-04188233
+          path: recovery-vault/volumes/vault-part-080.bin
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require complete retained artifact inventory
+        run: grep -Fx COMPLETE recovery-vault/vault-status.txt
