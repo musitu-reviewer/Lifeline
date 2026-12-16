@@ -1,0 +1,41 @@
+name: Hospitality V4 complete Tari model runtime security qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-tari-runtime-security.yml'
+      - 'ci/Dockerfile.tari-runtime-only'
+      - 'ci/qualify_tari_runtime_security.sh'
+      - 'ci/verify_tari_runtime_image.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-tari-runtime-security-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  model:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build exact model-containing image, infer offline and scan complete archive
+        run: |
+          bash -n ci/qualify_tari_runtime_security.sh
+          bash ci/qualify_tari_runtime_security.sh
+      - name: Hash bounded evidence
+        if: always()
+        run: |
+          if [ -d tari-runtime-evidence ]; then
+            (cd tari-runtime-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: tari-runtime-security-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tari-runtime-evidence/
+          if-no-files-found: error
+          retention-days: 14
