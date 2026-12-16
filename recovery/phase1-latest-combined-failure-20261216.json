@@ -1,0 +1,36 @@
+{
+  "classification": "SCOPED_COMBINED_FAILURE_AND_TARI_DIAGNOSTICS_NOT_RELEASE",
+  "combined": {
+    "run": 49799494476,
+    "job": 153434863476,
+    "artifact": 17002018615,
+    "image_id": "sha256:90bc213b95704c196fc7c30c58ce088aca7d5213f1bf893f47e5a263034cc9f3",
+    "trivy": {
+      "critical": 6,
+      "high": 128
+    },
+    "grype": {
+      "critical": 6,
+      "high": 127
+    },
+    "secret_count": 0,
+    "ignored_records": 0,
+    "finance_exit": 125,
+    "finance_failure": "Read-only parent mount lacked child mount point",
+    "browser": "TLS_HANDOFF_NOT_REACHED"
+  },
+  "tari": {
+    "run": 49793024107,
+    "review_run": 49798813419,
+    "review_artifact": 16999522304,
+    "speech_transcript": "Room 7 is due.",
+    "tts_seconds": 0.572,
+    "asr_seconds": 2.186,
+    "correct_supported": 2,
+    "correct_abstentions": 11,
+    "selector_errors": 97,
+    "p95_ms": 5005.58,
+    "physical_audio": "NOT_RUN"
+  },
+  "release_authorized": false
+}

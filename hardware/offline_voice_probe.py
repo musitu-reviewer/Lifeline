@@ -3,6 +3,11 @@ No model or binary acquisition; operator supplies locally pinned files. No live 
 """
 import argparse, hashlib, json, pathlib, subprocess, tempfile, wave, time, os
 STAGE="manifest"
+def exact_room_utterance(text):
+    # ASR may render an English number as a digit. Accept only these
+    # two semantically identical forms of the fixed synthetic sentence.
+    normalized=text.strip().casefold().rstrip(".").strip()
+    return normalized in {"room seven is due","room 7 is due"}
 def verify(path,expected):
     p=pathlib.Path(path)
     if p.is_symlink() or not p.is_file() or not isinstance(expected,str) or len(expected)!=64:
@@ -47,7 +52,7 @@ def main():
         if len(text)>256: raise ValueError("Unexpected transcription length")
         # Preserve synthetic probe facts only; no raw audio or transcript files remain.
         print(json.dumps({"classification":"SYNTHETIC","tts_seconds":tts,"conversion_seconds":convert,
-            "asr_seconds":asr,"transcript":text,"exact_expected":text.lower().rstrip(".")=="room seven is due",
+            "asr_seconds":asr,"transcript":text,"exact_expected":exact_room_utterance(text),
             "host_isolation":"OPERATOR_ATTESTED_NOT_MEASURED","mic_speaker":"NOT_RUN"}))
 if __name__=="__main__":
     try:

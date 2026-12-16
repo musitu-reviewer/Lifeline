@@ -56,6 +56,21 @@ for _ in $(seq 1 900); do
 done
 if [ "$ready" != 1 ]; then
   echo "Native fixture did not reach authenticated TLS handoff"
+  # Report only stage/exception types from the isolated synthetic log.
+  # Never publish the raw log, request data or ephemeral credentials.
+  python3 - "$work/server-output.log" "$out/fixture-failure.json" <<'PY'
+import json,pathlib,re,sys
+text=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+stages=[]
+for line in text.splitlines():
+    if re.search(r"(?i)(password|secret|token|authorization|cookie|credential|site_config)",line):continue
+    m=re.search(r"Native fixture failed at script line ([0-9]+) \(exit ([0-9]+)\)",line)
+    if m:stages.append({"script_line":int(m[1]),"exit":int(m[2])})
+classes=sorted(set(re.findall(r"(?m)^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception)):",text)))
+report={"classification":"SYNTHETIC_BROWSER_FIXTURE_FAILURE","stages":stages[-10:],"exception_types":classes[:20],"release_authorized":False}
+pathlib.Path(sys.argv[2]).write_text(json.dumps(report,indent=2)+"\n")
+print(json.dumps(report))
+PY
   docker cp "$name:/qualification/native-evidence/." "$out/" 2>/dev/null || true
   exit 1
 fi

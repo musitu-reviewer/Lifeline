@@ -15,6 +15,13 @@ test -d "$out" && test "$expected" = "$(docker image inspect --format '{{.Id}}' 
 mkdir "$out/native-financial"
 native="$out/native-financial"
 test -z "$(ls -A "$native")"
+# Stage only tracked source in an isolated scratch directory. Pre-create
+# the child mount point before mounting the parent read-only. Never expose
+# the checkout metadata or credentials to the fixture.
+source_dir=$(mktemp -d)
+trap 'rm -rf "$source_dir"' EXIT
+git archive "$GITHUB_SHA" | tar -x -C "$source_dir"
+mkdir "$source_dir/native-evidence"
 context=()
 for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_WORKFLOW GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do context+=(-e "$key=${!key}"); done
 export LIFELINE_RUNTIME_MODE=ubuntu-combined
@@ -25,7 +32,7 @@ python3 ci/github_qualification_context.py native-runtime
 rc=0
 docker run --rm --network none --user 0 --security-opt no-new-privileges \
   "${context[@]}" -e LIFELINE_RUNTIME_MODE=ubuntu-combined \
-  --mount "type=bind,src=$PWD,dst=/qualification,readonly" \
+  --mount "type=bind,src=$source_dir,dst=/qualification,readonly" \
   --mount "type=bind,src=$native,dst=/qualification/native-evidence" \
   --workdir /qualification --entrypoint /bin/bash "$expected" \
   ci/native-erpnext-smoke.sh || rc=$?
