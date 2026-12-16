@@ -10,8 +10,18 @@ def _config():
     return _config()
 
 def _account_lock(cfg):
-    # App-level serialization, not a claim native ERPNext shares this lock.
-    frappe.get_doc("Account",cfg["cash_account"],for_update=True).check_permission("read")
+    # Lock the exact existing unique Account row on the current MariaDB
+    # transaction before any command-key lookup. Do not rely on document
+    # loading/caching semantics to acquire a durable transaction row lock.
+    account=frappe.get_doc("Account",cfg["cash_account"])
+    account.check_permission("read")
+    rows=frappe.db.sql(
+        "SELECT name FROM `tabAccount` WHERE name=%s FOR UPDATE",
+        (cfg["cash_account"],))
+    if len(rows)!=1 or rows[0][0]!=cfg["cash_account"]:
+        frappe.throw("Cash account lock unavailable")
+    # Scope remains the synthetic application; native independent posting
+    # and unrelated command families are not qualified by this lock.
 
 def _cash_balance(cfg):
     rows=frappe.db.sql("""SELECT debit,credit,account_currency FROM `tabGL Entry`
