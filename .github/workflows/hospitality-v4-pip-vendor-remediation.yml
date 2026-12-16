@@ -1,0 +1,172 @@
+name: Hospitality V4 Python 3.14 pip vendor remediation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-pip-vendor-remediation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Rebuild and test explicitly versioned Python 3.14-only pip candidate
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$PWD/pip-vendor-evidence"
+          work=$(mktemp -d)
+          mkdir "$out" "$work/home" "$work/wheels" "$work/source"
+          trap 'rm -rf "$work"' EXIT
+          python -c 'import sys; assert sys.version_info[:2] == (3,14)'
+          git -C "$work/source" init -q
+          git -C "$work/source" fetch --depth=1 https://github.com/pypa/pip.git refs/tags/26.3.1
+          test "$(git -C "$work/source" rev-parse FETCH_HEAD)" = b95c41a579e8dd1cbe06fd2ecd290599acd77d08
+          git -C "$work/source" checkout --detach FETCH_HEAD
+          test -z "$(git -C "$work/source" status --porcelain)"
+          git -C "$work/source" rev-parse HEAD > "$out/source-revision.txt"
+          git -C "$work/source" ls-tree -r HEAD > "$out/source-tree.txt"
+          # Acquire a pinned build backend, verify official PyPI wheel bytes.
+          python - "$work/wheels" "$out" <<'PY'
+          import hashlib,json,pathlib,sys,urllib.request
+          dst,out=map(pathlib.Path,sys.argv[1:])
+          with urllib.request.urlopen("https://pypi.org/pypi/flit-core/3.12.0/json",timeout=60) as res:
+              data=json.load(res)
+          assert data["info"]["version"]=="3.12.0"
+          row=next(x for x in data["urls"] if x["filename"]=="flit_core-3.12.0-py3-none-any.whl" and not x["yanked"])
+          assert row["url"].startswith("https://files.pythonhosted.org/")
+          with urllib.request.urlopen(row["url"],timeout=60) as res:
+              raw=res.read(row["size"]+1)
+          assert len(raw)==row["size"] and hashlib.sha256(raw).hexdigest()==row["digests"]["sha256"]
+          (dst/row["filename"]).write_bytes(raw)
+          (dst/"requirements.txt").write_text("flit-core==3.12.0 --hash=sha256:"+row["digests"]["sha256"]+"\n")
+          (out/"build-backend.json").write_text(json.dumps(row,indent=2)+"\n")
+          PY
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          # Build/test only within the isolated network namespace. No credentials.
+          cat > "$work/test-contract.py" <<'PY'
+          import importlib.util, pathlib, sys
+          from pip._internal.metadata import select_backend
+          assert sys.version_info[:2]==(3,14)
+          assert select_backend().NAME=="importlib", "Incorrect metadata backend"
+          assert importlib.util.find_spec("pip._vendor.pkg_resources") is None, "LEGACY_VENDOR_PRESENT"
+          assert importlib.util.find_spec("pip._internal.metadata.pkg_resources") is None, "LEGACY_BACKEND_PRESENT"
+          import pip
+          assert "setuptools==" not in (pathlib.Path(pip.__file__).parent/"_vendor/vendor.txt").read_text(), "Legacy vendoring manifest remains"
+          PY
+          cat > "$work/patch-source.py" <<'PY'
+          import pathlib, shutil, sys
+          root=pathlib.Path(sys.argv[1])
+          def replace(name,old,new):
+              p=root/name
+              s=p.read_text()
+              assert s.count(old)==1, name
+              p.write_text(s.replace(old,new,1))
+          m=root/"src/pip/_internal/metadata/__init__.py"
+          s=m.read_text()
+          start=s.index("def _should_use_importlib_metadata()")
+          end=s.index("class Backend(Protocol):",start)
+          s=s[:start]+s[end:]
+          start=s.index("@functools.cache\ndef select_backend()")
+          end=s.index("def get_default_environment()",start)
+          s=s[:start]+'''@functools.cache
+          def select_backend() -> Backend:
+              # This explicitly downstream wheel targets Python 3.14 only.
+              # The upstream implementation already mandates this backend.
+              from . import importlib
+
+              return cast(Backend, importlib)
+
+
+          '''+s[end:]
+          s=s.replace('Literal["importlib", "pkg_resources"]','Literal["importlib"]')
+          for line in ("import contextlib\n","import os\n","import sys\n","from pip._internal.utils.deprecation import deprecated\n","from pip._internal.utils.misc import strtobool\n"):
+              assert s.count(line)==1
+              s=s.replace(line,"",1)
+          m.write_text(s)
+          shutil.rmtree(root/"src/pip/_vendor/pkg_resources")
+          (root/"src/pip/_vendor/pkg_resources.pyi").unlink()
+          (root/"src/pip/_internal/metadata/pkg_resources.py").unlink()
+          replace("src/pip/_vendor/vendor.txt","setuptools==70.3.0\n","")
+          replace("src/pip/_vendor/__init__.py",'    vendored("pkg_resources")\n',"")
+          replace("src/pip/__init__.py",'__version__ = "26.3.1"','__version__ = "26.3.1+lifeline.1"')
+          replace("pyproject.toml",'requires-python = ">=3.10"','requires-python = ">=3.14,<3.15"')
+          replace("src/pip/__pip-runner__.py","PYTHON_REQUIRES = (3, 10)","PYTHON_REQUIRES = (3, 14)")
+          PY
+          cat > "$work/run-offline.sh" <<'SH'
+          set -euo pipefail
+          export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONNOUSERSITE=1
+          py="$WORK/venv/bin/python"
+          "$py" -m pip --isolated install --no-index --find-links="$WORK/wheels" --require-hashes --no-deps -r "$WORK/wheels/requirements.txt"
+          # Build original source, then obtain an observed red before changing it.
+          cd "$WORK/source"
+          "$py" -m flit_core.wheel
+          original=dist/pip-26.3.1-py3-none-any.whl
+          test -f "$original"
+          sha256sum "$original" > "$OUT/original-wheel.sha256"
+          "$py" -m pip --isolated install --no-index --no-deps --force-reinstall "$original"
+          set +e
+          "$py" "$WORK/test-contract.py" > "$OUT/red.log" 2>&1
+          red=$?
+          set -e
+          test "$red" = 1
+          grep -F 'AssertionError: LEGACY_VENDOR_PRESENT' "$OUT/red.log"
+          "$py" "$WORK/patch-source.py" "$WORK/source"
+          git diff --stat > "$OUT/source-diff-stat.txt"
+          git diff --binary > "$OUT/source.patch"
+          "$py" -m flit_core.wheel
+          candidate=dist/pip-26.3.1+lifeline.1-py3-none-any.whl
+          test -f "$candidate"
+          cp "$candidate" "$OUT/"
+          "$py" -m pip --isolated install --no-index --no-deps --force-reinstall "$candidate"
+          "$py" "$WORK/test-contract.py" > "$OUT/green.log" 2>&1
+          "$py" -m pip --version | tee "$OUT/pip-version.txt"
+          grep -F '26.3.1+lifeline.1' "$OUT/pip-version.txt"
+          "$py" -m pip check | tee "$OUT/pip-check-before.txt"
+          mkdir "$WORK/fixture"
+          cd "$WORK/fixture"
+          printf '%s\n' '[build-system]' 'requires=["flit-core==3.12.0"]' 'build-backend="flit_core.buildapi"' '[project]' 'name="lifeline-pip-fixture"' 'version="1.0.0"' 'description="Synthetic package for offline installation qualification"' > pyproject.toml
+          printf '%s\n' 'VALUE = 42' > lifeline_pip_fixture.py
+          "$py" -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$WORK/wheels" .
+          wheel="$WORK/wheels/lifeline_pip_fixture-1.0.0-py2.py3-none-any.whl"
+          if [ ! -f "$wheel" ]; then wheel="$WORK/wheels/lifeline_pip_fixture-1.0.0-py3-none-any.whl"; fi
+          test -f "$wheel"
+          printf 'lifeline-pip-fixture==1.0.0 --hash=sha256:%s\n' "$(sha256sum "$wheel" | cut -d ' ' -f 1)" > "$WORK/fixture-requirements.txt"
+          "$py" -m pip --isolated install --no-index --find-links="$WORK/wheels" --require-hashes --no-deps -r "$WORK/fixture-requirements.txt"
+          cd "$WORK"
+          "$py" -c 'from lifeline_pip_fixture import VALUE; assert VALUE==42'
+          "$py" -m pip inspect --local > "$OUT/pip-inspect.json"
+          "$py" -m pip check | tee "$OUT/pip-check-after.txt"
+          "$py" -m pip uninstall -y lifeline-pip-fixture
+          "$py" -c 'import importlib.util; assert importlib.util.find_spec("lifeline_pip_fixture") is None'
+          "$py" "$WORK/test-contract.py"
+          "$py" -m pip check | tee "$OUT/pip-check-final.txt"
+          cd "$OUT"
+          sha256sum pip-26.3.1+lifeline.1-py3-none-any.whl > candidate-wheel.sha256
+          printf '%s\n' '{"classification":"SCOPED_PYTHON314_PIP_VENDOR_REMOVAL","red":"PASS","green":"PASS","offline_build_install_inspect_uninstall":"PASS","upstream_revision":"b95c41a579e8dd1cbe06fd2ecd290599acd77d08","exact_runtime_scan":"NOT_RUN","release_authorized":false}' > report.json
+          SH
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$work/home" WORK="$work" OUT="$out" /bin/bash "$work/run-offline.sh"
+      - name: Preserve evidence
+        if: always()
+        run: |
+          if [ -d pip-vendor-evidence ]; then
+            (cd pip-vendor-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: pip-vendor-remediation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: pip-vendor-evidence/
+          if-no-files-found: error
+          retention-days: 14
