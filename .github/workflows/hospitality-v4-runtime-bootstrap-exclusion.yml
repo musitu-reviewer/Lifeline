@@ -1,0 +1,122 @@
+name: Hospitality V4 runtime-only Python bootstrap separation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-runtime-bootstrap-exclusion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bootstrap:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact prior qualified wheel and publisher admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49906517996 | jq -e '.head_sha=="028fe5470204c050ce55331de510278911f8e0dba67f68ad926c16cadaa082e5" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49901838098 | jq -e '.head_sha=="978d32ec5ba2623ce4d0f6875e1e95b8bb79b0bba6309e354c8347803316a48c" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17046099489 | jq -e '.workflow_run.id==49901838098 and .expired==false and .digest=="sha256:5f7eaaf2a6dca0f9c12d416ab0b942a2e52690c8e10f7f88e5a561531d85e623"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49901838098
+          name: pip-vendor-remediation-49901838098-1
+          path: pip-transfer
+      - name: Compare build-only and runtime-only Python package closures
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -n "$DOCKERHUB_USERNAME" && test -n "$DOCKERHUB_TOKEN"
+          work=$(mktemp -d)
+          export DOCKER_CONFIG="$work/docker-config"
+          mkdir "$DOCKER_CONFIG" "$work/build" "$work/scanner" "$PWD/bootstrap-separation-evidence"
+          out="$PWD/bootstrap-separation-evidence"
+          trap 'docker logout docker.io >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME
+          wheel=pip-26.3.1+lifeline.1-py3-none-any.whl
+          printf '%s  %s\n' 89374c325a07db29af1b1c52c5209d217a0aea68aa36014c9d967c5240df9f73 "pip-transfer/$wheel" | sha256sum -c -
+          cp "pip-transfer/$wheel" "$work/build/"
+          cat > "$work/build/Dockerfile" <<'DOCKER'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS builder
+          RUN set -eu; export DEBIAN_FRONTEND=noninteractive; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; apt-get -y --no-remove --no-install-recommends install python3.14 python3.14-venv; apt-get check; rm -rf /var/lib/apt/lists/*
+          COPY pip-26.3.1+lifeline.1-py3-none-any.whl /tmp/
+          RUN --network=none set -eu; python3.14 -m venv /opt/qualified-venv; /opt/qualified-venv/bin/python -m pip --isolated install --no-index --no-deps /tmp/pip-26.3.1+lifeline.1-py3-none-any.whl; /opt/qualified-venv/bin/python -m pip check
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runtime
+          RUN set -eu; export DEBIAN_FRONTEND=noninteractive; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; apt-get -y --no-remove upgrade; apt-get -y --no-remove --no-install-recommends install python3.14 python3-lxml python3-opencv; apt-get check; test -z "$(dpkg --audit)"; rm -rf /var/lib/apt/lists/*
+          COPY --from=builder /opt/qualified-venv/ /opt/qualified-venv/
+          USER 65534:65534
+          ENV PATH=/opt/qualified-venv/bin:/usr/bin:/bin
+          DOCKER
+          docker build --platform linux/amd64 --target builder -t lifeline-bootstrap-builder:qualification "$work/build"
+          docker run --rm --network none --entrypoint /usr/bin/python3.14 lifeline-bootstrap-builder:qualification -c 'import pathlib,zipfile; p=pathlib.Path("/usr/share/python-wheels/pip-25.1.1-py3-none-any.whl"); assert p.is_file(); z=zipfile.ZipFile(p); assert b"setuptools==70.3.0" in z.read("pip/_vendor/vendor.txt"); print("Legacy bootstrap present in build stage")' > "$out/builder-control.txt"
+          docker build --platform linux/amd64 --target runtime -t lifeline-bootstrap-runtime:qualification "$work/build"
+          image=$(docker image inspect --format '{{.Id}}' lifeline-bootstrap-runtime:qualification)
+          printf '%s\n' "$image" > "$out/image-id.txt"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image" -ec '
+            test "$(id -u)" != 0
+            python -m pip check
+            python -c "import sys,ssl,sqlite3,importlib.util as u,importlib.metadata as m; assert sys.prefix==\"/opt/qualified-venv\"; assert m.version(\"pip\")==\"26.3.1+lifeline.1\"; assert u.find_spec(\"pip._vendor.pkg_resources\") is None; from pip._internal.metadata import select_backend; assert select_backend().NAME==\"importlib\"; print(\"Qualified venv works without bootstrap packages\")"
+            /usr/bin/python3.14 -c "import lxml.etree,cv2; assert lxml.etree.fromstring(b\"<root/>\").tag==\"root\"; print(cv2.__version__)"
+            dpkg-query -W -f="\${binary:Package}\\t\${db:Status-Status}\\n" | sort
+          ' > "$out/runtime-smoke.txt"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /opt/qualified-venv/bin/python -i "$image" - <<'PY' > "$out/runtime-bootstrap.json"
+          import importlib.metadata as m,json,pathlib,subprocess
+          rows={}
+          for name in ("python3.14-venv","python3-pip-whl","python3-setuptools-whl"):
+              r=subprocess.run(["dpkg-query","-W","-f=${db:Status-Status}",name],capture_output=True,text=True)
+              rows[name]=r.stdout.strip()
+          assert all(v!="installed" for v in rows.values()),rows
+          roots=(pathlib.Path("/usr/share/python-wheels"),pathlib.Path("/usr/lib/python3.14/ensurepip/_bundled"))
+          assert not any(p.is_file() for root in roots for p in root.glob("*.whl"))
+          assert m.version("pip")=="26.3.1+lifeline.1"
+          print(json.dumps({"packages":rows,"bootstrap_wheels":0,"pip":m.version("pip")}))
+          PY
+          docker save -o "$work/image.tar" "$image"
+          sha256sum "$work/image.tar" | cut -d ' ' -f 1 > "$out/archive-sha256.txt"
+          bash ci/verified-scanner-release.sh "$work/image.tar" "$out" "$work/scanner"
+          printf '%s  %s\n' "$(cat "$out/archive-sha256.txt")" "$work/image.tar" | sha256sum -c -
+          python3 - "$out" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          t=json.loads((p/"trivy.json").read_text())
+          g=json.loads((p/"grype.json").read_text())
+          s=json.loads((p/"syft.json").read_text())
+          assert t["Results"] and s["artifacts"] and isinstance(g["matches"],list)
+          assert not g.get("ignoredMatches") and not any(r.get("ModifiedFindings") for r in t["Results"])
+          legacy=[r for r in s["artifacts"] if r["name"].lower()=="setuptools" and r["version"]=="70.3.0"]
+          legacy+= [v for r in t["Results"] for v in r.get("Vulnerabilities") or [] if v["PkgName"].lower()=="setuptools" and v["InstalledVersion"]=="70.3.0"]
+          legacy+= [v for v in g["matches"] if v["artifact"]["name"].lower()=="setuptools" and v["artifact"]["version"]=="70.3.0"]
+          assert not legacy,"Legacy bootstrap remains in scoped scanner inventory"
+          result={"classification":"SCOPED_RUNTIME_ONLY_PYTHON_BOOTSTRAP_SEPARATION","image_id":(p/"image-id.txt").read_text().strip(),"builder_legacy_control":"PASS","copied_qualified_venv":"PASS","runtime_bootstrap_absence":"PASS","unfiltered_scanner_legacy_absence":"PASS","exact_combined_runtime":"NOT_RUN","release_authorized":False}
+          (p/"report.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          PY
+      - name: Hash scoped evidence
+        if: always()
+        run: |
+          if [ -d bootstrap-separation-evidence ]; then
+            (cd bootstrap-separation-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: runtime-bootstrap-separation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bootstrap-separation-evidence/
+          if-no-files-found: error
+          retention-days: 14
