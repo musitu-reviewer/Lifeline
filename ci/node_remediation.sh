@@ -45,14 +45,53 @@ if not rows or any(r["version"]!="3.3.1" for r in rows):raise ValueError("Unreso
 (out/"installed-loader-utils.json").write_text(json.dumps(rows,indent=2))
 PY
 unshare --net -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i HOME="$tmp" PATH="$runtime:/usr/bin:/bin" node "$tmp/node_css_module_probe.cjs" "$tmp" candidate | tee "$out/candidate.json"
-python3 - "$out" <<'PY'
-import json,pathlib,sys
-out=pathlib.Path(sys.argv[1]);baseline=json.loads((out/"baseline.json").read_text());candidate=json.loads((out/"candidate.json").read_text())
-if baseline["fixtures"]!=candidate["fixtures"]:raise ValueError("Fixture mismatch")
-matches=[name for name,values in candidate["variants"].items() if values==baseline["variants"]["default"]]
-report={"classification":"CSS_HASH_COMPATIBILITY_DIAGNOSTIC","exact_matching_patterns":matches,"default_pattern_compatible":"default" in matches,"full_asset_rebuild":"NOT_RUN","release_authorized":False}
-(out/"hash-compatibility.json").write_text(json.dumps(report,indent=2))
-print(json.dumps(report))
-if "default" not in matches:raise ValueError("Default CSS naming remains incompatible; explicit variants are diagnostic only")
+# Explicitly separate this candidate from the failed legacy exact-name gate.
+# All affected assets must be rebuilt in one disposable bench. No mixing old
+# generated CSS with the replacement JS. Never run this against a live site.
+bench=/home/frappe/frappe-bench
+[ ! -e "$bench/sites/lifeline-v4.test" ]
+[ ! -e "$bench/sites/site1.local" ]
+python3 - "$bench" <<'PY'
+import pathlib,sys
+root=pathlib.Path(sys.argv[1])/"sites"
+if any(p.is_file() for p in root.glob("*/site_config.json")):raise ValueError("Refusing any existing site")
 PY
-printf '%s\n' '{"classification":"SCOPED_NODE_DEPENDENCY_COMPATIBILITY","full_asset_rebuild":"NOT_RUN","independent_scanners":"NOT_RUN","release_authorized":false}' > "$out/scope.json"
+test -f "$bench/assets/assets.json"
+cp "$bench/assets/assets.json" "$out/original-assets.json"
+sha256sum "$out/original-assets.json" > "$out/original-assets.sha256"
+# Complete the exact generated dependency installation using cached bytes.
+# Build lifecycle hooks run without network, under the restricted app identity.
+unshare --net -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i HOME="$tmp" PATH="$runtime:/usr/bin:/bin" YARN_CACHE_FOLDER="$tmp/cache" yarn install --offline --frozen-lockfile --non-interactive | tee "$out/offline-dependency-build.log"
+cmp package.json "$out/package.json"
+cmp yarn.lock "$out/yarn.lock"
+# Preserve old manifests and output directories in temporary storage, not
+# the served assets. Replace only generated paths inside this disposable bench.
+cd "$bench"
+mv "$src/node_modules" "$tmp/publisher-node_modules"
+mv "$tmp/node_modules" "$src/node_modules"
+install -m 0644 "$tmp/package.json" "$src/package.json"
+install -m 0644 "$tmp/yarn.lock" "$src/yarn.lock"
+chown "$uid:$gid" "$src/package.json" "$src/yarn.lock"
+for app in frappe erpnext; do
+  path="$bench/apps/$app/$app/public/dist"
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    mv "$path" "$tmp/original-$app-dist"
+  fi
+done
+if [ -e "$bench/sites/assets" ] || [ -L "$bench/sites/assets" ]; then
+  mv "$bench/sites/assets" "$tmp/original-sites-assets"
+fi
+mkdir "$bench/sites/assets";chown "$uid:$gid" "$bench/sites/assets"
+# Studio's actual frontend imports a numeric socketio_port at build time.
+# Set only this nonsecret synthetic bench value; no network service is opened.
+setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i HOME=/home/frappe USER=frappe LOGNAME=frappe PATH="$runtime:/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin" bench set-config -g -p socketio_port 9000
+python3 - "$bench/sites/common_site_config.json" <<'PY'
+import json,pathlib,sys
+cfg=json.loads(pathlib.Path(sys.argv[1]).read_text())
+assert type(cfg.get("socketio_port")) is int and cfg["socketio_port"]==9000
+PY
+
+# Actual native Frappe asset build: same source, replacement dependency set,
+# complete coordinated production-mode Frappe and ERPNext rebuild.
+unshare --net -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i HOME=/home/frappe USER=frappe LOGNAME=frappe PATH="$runtime:/home/frappe/.local/bin:/usr/local/bin:/usr/bin:/bin" CI=true CI_PROJECT_ID=90373863 bench build --production --apps frappe,erpnext | tee "$out/production-build.log"
+python3 "$repo/ci/verify_coordinated_assets.py" "$bench" "$out"

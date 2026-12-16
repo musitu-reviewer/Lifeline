@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-node-remediation-20261216",
-  "source_commit": "86505ee40ee5d0379cd117328770e6a3c488ad96",
-  "source_files": 102,
+  "source_branch": "qualification/hospitality-v4-node-coordinated-rebuild-20261216",
+  "source_commit": "96a228c6e043c55dcd8e6fcd965f1687c526b546",
+  "source_files": 103,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",

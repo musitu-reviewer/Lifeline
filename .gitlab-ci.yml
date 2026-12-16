@@ -3,7 +3,7 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
 stages: [qualification]
-node_dependency_candidate:
+node_coordinated_asset_rebuild:
   stage: qualification
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
@@ -11,7 +11,7 @@ node_dependency_candidate:
     docker:
       platform: linux/amd64
       user: root
-  timeout: 15m
+  timeout: 20m
   script:
     - bash ci/node_remediation.sh
   artifacts:
