@@ -1,0 +1,41 @@
+name: Hospitality V4 publisher derivative remediation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-publisher-remediation.yml'
+      - 'ci/Dockerfile.publisher-remediation'
+      - 'ci/publisher-remediation.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-publisher-remediation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publisher_compare:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compare signed publisher-derived candidate and independent scanners
+        run: |
+          set -euo pipefail
+          bash -n ci/publisher-remediation.sh
+          bash ci/publisher-remediation.sh
+      - name: Hash scoped evidence
+        if: always()
+        run: |
+          if [ -d publisher-remediation-evidence ]; then
+            (cd publisher-remediation-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: publisher-derivative-${{ github.run_id }}-${{ github.run_attempt }}
+          path: publisher-remediation-evidence/
+          if-no-files-found: error
+          retention-days: 14

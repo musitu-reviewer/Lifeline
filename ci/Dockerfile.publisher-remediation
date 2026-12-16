@@ -1,0 +1,12 @@
+# Disposable publisher-derived security candidate. Not the recovered cumulative product.
+FROM docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+ARG ORIGINAL_USER
+USER root
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+    apt-get check; \
+    test -z "$(dpkg --audit)"; \
+    rm -rf /var/lib/apt/lists/*
+USER ${ORIGINAL_USER}
