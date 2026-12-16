@@ -1,0 +1,127 @@
+{
+  "schema_version": 2,
+  "date": "2026-12-16",
+  "classification": "SCOPED_SECURITY_REMEDIATION_CONTINUATION_NOT_RELEASE",
+  "repository": "musitu-reviewer/Lifeline",
+  "branch": "integration/hospitality-v4-github-20261216",
+  "observed_head_before_checkpoint": "c7a35c724f1c0d31e99d837f77741e52185e722d616d73413ca0c4a022b76547",
+  "release_authorized": false,
+  "production_deployed": false,
+  "scanner_waivers": false,
+  "supplied_baseline": {
+    "critical": 1,
+    "high": 94,
+    "secrets": 0,
+    "independently_revalidated": false
+  },
+  "historical_recorded_cumulative": {
+    "run": 49609084968,
+    "artifact": 16917065638,
+    "critical": 1,
+    "high": 82,
+    "secrets": 0,
+    "status": "ORIGINAL_ARTIFACT_INACCESSIBLE"
+  },
+  "target": {
+    "critical": 0,
+    "high_max": 47,
+    "secrets": 0,
+    "native_financial": "PASS",
+    "native_browser": "PASS"
+  },
+  "verified_cumulative_counts": null,
+  "verified_cumulative_resolved_cves": [],
+  "verified_cumulative_reduction_percent": null,
+  "scoped_ubuntu": {
+    "commit": "0981e55857926a7321ecf99dc0133be69ecb6117b29404e366a0ae6e4bda577e",
+    "run": 49770160824,
+    "job": 153327359989,
+    "artifact": 16985680717,
+    "artifact_sha256": "3bd9c7224ddb164b225ef3e3d4fb87e8f79be8de127087dfef8fad2dde5c4aa4",
+    "installed_packages": 137,
+    "trivy": {
+      "critical": 0,
+      "high": 0,
+      "missing": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 0,
+      "missing_sbom_packages": 0
+    },
+    "ignored_records": 0,
+    "filesystem_uuid_consistency": "PASS",
+    "pam_authentication": "PASS",
+    "lastlog2_pam_and_library": "PASS",
+    "mount_namespace": "NOT_RUN_RUNNER_NAMESPACE_UNAVAILABLE",
+    "native_functions_pass": false,
+    "full_runtime_scan": "NOT_RUN",
+    "secret_scan": "NOT_RUN"
+  },
+  "scoped_financial": {
+    "run": 49769585275,
+    "job": 153324813260,
+    "artifact": 16984018424,
+    "artifact_sha256": "416b3db794e834a678a30b0f99311e9e5c4617f2c0f2b6afbbbcbedbb7b36891",
+    "native_invoice_and_payment_gl": "PASS",
+    "partial_split_and_shift": "PASS",
+    "rollback_readback": "PASS",
+    "sequential_replays": 100,
+    "restart_replays": 100,
+    "concurrent_workers": 100,
+    "initial_acknowledged": 1,
+    "initial_deadlocks": 99,
+    "parallel_replays": 100,
+    "duplicate_records": 0,
+    "scope": "HISTORICAL_PUBLISHER_SYNTHETIC_BASELINE_NOT_CUMULATIVE",
+    "concurrent_correction_commit": "53b72a52497880c16ab5b24499fdbb70937c59154e0501fd075e8e3a3fc492a7",
+    "correction_run": 49770803470,
+    "correction_result": "IN_PROGRESS_AT_OBSERVATION"
+  },
+  "bootstrap": {
+    "run": 49770160849,
+    "python_tests_passed": 82,
+    "browser_request_tests_passed": 3,
+    "pdf_extraction": "PASS",
+    "snapshot": "PASS",
+    "latest_browser_contract": "RED_NEW_GUEST_SELECTION_CONTRACT_NOT_IMPLEMENTED_AT_OBSERVATION",
+    "latest_browser_contract_run": 49771170346
+  },
+  "publisher_derivative": {
+    "implementation_commit": "eac4ae905e37a04c4441409861308f8b964a5ac0263f25ba9b8a721e95066711",
+    "first_run": 49770693570,
+    "first_job": 153328414698,
+    "first_artifact": 16984739837,
+    "first_failure": "SYFT_NONROOT_TEMP_DIRECTORY_PERMISSION",
+    "correction_commit": "1856537674395dd9bc235a6dad62300b341b416a470c7e7bd8eac94c55df4513",
+    "retry_run": 49771244500,
+    "retry_result": "IN_PROGRESS_AT_OBSERVATION",
+    "scope": "PUBLIC_PUBLISHER_DERIVATIVE_NOT_FULL_LIFELINE",
+    "image_published": false
+  },
+  "browser_recovery": {
+    "source_branch": "gitlab-snapshot/qualification/hospitality-v4-native-browser-20261216",
+    "commit": "258bb7b98a1f247cc1d9b73a18c387f01474cc0f014e8207c54a40f7247fb6f2",
+    "run": 49771170533,
+    "result": "IN_PROGRESS_AT_OBSERVATION",
+    "scope": "NATIVE_TLS_LOGIN_START_STAY_RELOAD_DB_READBACK_ONLY",
+    "full_financial_browser": "NOT_ESTABLISHED",
+    "original_guest_workflow": "NOT_RECOVERED",
+    "concurrent_guest_contract_commit": "dde57cfd64f2409c77b082a954c763c388f4d3ccbbadeee4c861af4122cb4616"
+  },
+  "remaining": [
+    "Reconcile actual latest branch HEAD, ongoing runs and artifact digests before modifying",
+    "Correct genuine failures in publisher derivative comparison; require full SBOM and secret scans",
+    "Recover preserved Ubuntu toolchain and runtime closure inputs; qualify integrated dependency chain including LLVM linkage",
+    "Keep native mount gate failed until genuine compatible isolated runner permits test without privilege expansion",
+    "Verify corrected native concurrency requires all first attempts acknowledged",
+    "Complete guest binding and full browser financial acceptance using real native interactions",
+    "Produce one cumulative image with exact CVE reconciliation, independent full scans and functional acceptance; do not add scoped counts together"
+  ],
+  "limitations": [
+    "Original cumulative build artifact and exact findings inventory unavailable from old GitHub repository",
+    "Scoped scan does not establish full product counts or secret status",
+    "No integrated release image digest or production authorization",
+    "No independent evidence of chargeable expenditure; standard hosted runners only"
+  ]
+}
