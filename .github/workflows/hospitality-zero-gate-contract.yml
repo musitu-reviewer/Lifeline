@@ -1,0 +1,18 @@
+name: Hospitality zero severity regression contract
+on:
+  push:
+    branches: [workstream/hospitality-zero-severity-gate-20261216]
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 tests/test_runtime_zero_gate.py

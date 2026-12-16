@@ -24,7 +24,7 @@ def review(root):
     counts=scan["severe_counts"]
     require(set(counts)=={"trivy","grype"} and all(
         type(r["critical"]) is int and r["critical"]==0 and
-        type(r["high"]) is int and 0<=r["high"]<=47 for r in counts.values()),
+        type(r["high"]) is int and r["high"]==0 for r in counts.values()),
         "Severity threshold not met")
     desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
     require(desk["bundles"]==86 and desk["asset_byte_match"]==desk["bench_pip_check"]=="PASS",
