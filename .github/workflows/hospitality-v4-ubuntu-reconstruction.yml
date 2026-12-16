@@ -99,10 +99,12 @@ jobs:
           # No runner credentials are mounted. Only public package input and
           # scratch output are available inside the disposable container.
           rc=0
-          docker run --rm --user 0 -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe.py:ro" -v "$work/ubuntu:/work:rw" -w /work --entrypoint /bin/bash "$ubuntu" -ec '
+          docker run --rm --user 0 -e "FIXTURE_UID=$(id -u)" -e "FIXTURE_GID=$(id -g)" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe.py:ro" -v "$work/ubuntu:/work:rw" -w /work --entrypoint /bin/bash "$ubuntu" -ec '
             apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
-            DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install python3.14 python3-packaging ca-certificates
-            python3.14 /probe.py
+            DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install python3.14 python3-packaging ca-certificates util-linux
+            test "$FIXTURE_UID" -gt 0
+            test "$FIXTURE_GID" -gt 0
+            setpriv --reuid="$FIXTURE_UID" --regid="$FIXTURE_GID" --clear-groups --no-new-privs env HOME=/tmp python3.14 /probe.py
           ' || rc=$?
           # Root-owned container output is readable without exposing the wheel
           # payloads publicly. Preserve hashes and gap classification only.

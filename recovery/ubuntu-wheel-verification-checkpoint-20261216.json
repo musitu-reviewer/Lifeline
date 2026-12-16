@@ -1,0 +1,28 @@
+{
+  "classification": "SCOPED_WHEEL_BYTE_RECOVERY_CHECKPOINT_NOT_RELEASE",
+  "source_commit": "dd07a7cd99fff274d3497e9c3fdb4720842362a4572d66c21209f562bd01f902",
+  "workflow_run": 49775913318,
+  "job": 153346356895,
+  "artifact": 16988585043,
+  "observed_job_status": "failure_cleanup_permissions",
+  "installed_publisher_packages": 226,
+  "verified_wheels": 215,
+  "verified_bytes": 440280807,
+  "source_build_required": [
+    "docopt",
+    "googlemaps",
+    "mysqlclient",
+    "plaid-python",
+    "pyqrcode",
+    "rauth"
+  ],
+  "provenance_required": [
+    "frappe",
+    "erpnext",
+    "frappe-flow",
+    "gunicorn",
+    "pypika"
+  ],
+  "full_runtime_scanned": false,
+  "release_authorized": false
+}
