@@ -68,6 +68,12 @@ def _command(operation, request_id, payload, actor, action):
     # Only our synthetic operational command DocType is claimed here; native
     # accounting postings remain standard ERPNext documents in this transaction.
     try:
+        # Financial mutations must retain their connection admission up to
+        # the command claim and result recording, including native hooks.
+        if operation in ("INVOICE","RECEIVE_CASH","RECEIVE_TENDERS","SHIFT_OPEN","SHIFT_CLOSE"):
+            from .finance_guard import require_held
+            return execute(frappe.db,cid,operation,phash,actor,action,
+                           assert_admitted=lambda:require_held(frappe.db))
         return execute(frappe.db, cid, operation, phash, actor, action)
     except policy.Conflict as exc:
         frappe.throw(str(exc))

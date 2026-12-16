@@ -7,7 +7,7 @@ import sys
 
 source=pathlib.Path(sys.argv[1]).resolve()
 assert source == pathlib.Path("/home/frappe/frappe-bench/apps/lifeline_hospitality/lifeline_hospitality")
-modules=("api","accounting","shifts","command_claim","qualification")
+modules=("api","accounting","shifts","command_claim","finance_guard","qualification","tariff","tari","offline_intent")
 results={}
 for name in modules:
     mod=importlib.import_module("lifeline_hospitality."+name)

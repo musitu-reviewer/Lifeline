@@ -11,6 +11,13 @@ LOCK_NAME="lifeline-v4.test:synthetic-finance"
 WAIT_SECONDS=30
 
 
+def require_held(db):
+    holder,connection=db.sql("SELECT IS_USED_LOCK(%s), CONNECTION_ID()",(LOCK_NAME,))[0]
+    if holder is None or holder!=connection:
+        raise policy.Conflict("Finance admission lock not owned by current connection")
+    return connection
+
+
 def acquire(db,site):
     if site!="lifeline-v4.test":
         raise policy.Conflict("Synthetic finance lock scope required")
@@ -31,6 +38,7 @@ def acquire(db,site):
     try:
         db.after_commit.add(release)
         db.after_rollback.add(release)
+        require_held(db)
     except BaseException:
         release()
         raise

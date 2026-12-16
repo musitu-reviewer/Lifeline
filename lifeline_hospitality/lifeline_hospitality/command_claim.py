@@ -8,7 +8,8 @@ import uuid
 from . import policy
 
 
-def execute(db, cid, operation, phash, actor, action):
+def execute(db, cid, operation, phash, actor, action, assert_admitted=None):
+    if assert_admitted is not None: assert_admitted()
     marker=json.dumps({"_pending_claim":uuid.uuid4().hex},sort_keys=True)
     # An atomic unique-key insertion obtains an exclusive row lock, avoiding
     # the absent-row SELECT FOR UPDATE gap-lock/insert conversion race.
@@ -31,7 +32,9 @@ def execute(db, cid, operation, phash, actor, action):
         if not isinstance(prior,dict) or "_pending_claim" in prior:
             raise policy.Conflict("Unresolved command claim; reconcile before retry")
         return prior
+    if assert_admitted is not None: assert_admitted()
     result=action()
+    if assert_admitted is not None: assert_admitted()
     if not isinstance(result,dict) or "_pending_claim" in result:
         raise policy.Conflict("Invalid command result")
     encoded=json.dumps(result,sort_keys=True,allow_nan=False)

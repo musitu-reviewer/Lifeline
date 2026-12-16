@@ -1,5 +1,5 @@
 import unittest
-from lifeline_hospitality.finance_guard import acquire, LOCK_NAME, WAIT_SECONDS
+from lifeline_hospitality.finance_guard import acquire, require_held, LOCK_NAME, WAIT_SECONDS
 from lifeline_hospitality import policy
 
 class Hooks:
@@ -44,3 +44,9 @@ class FinanceGuard(unittest.TestCase):
         db.after_commit=None
         with self.assertRaises(policy.Conflict):acquire(db,"lifeline-v4.test")
         self.assertEqual(db.calls,[])
+
+
+    def test_missing_or_foreign_lock_denied(self):
+        for holder in (None,77):
+            with self.assertRaises(policy.Conflict): require_held(DB(holder=holder))
+        self.assertEqual(require_held(DB(holder=42)),42)
