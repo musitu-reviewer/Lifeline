@@ -170,8 +170,18 @@ cp "$repo/ci/verify_native_imports.py" "$tmp/verify_native_imports.py"; chmod 64
 as_frappe env/bin/python "$tmp/verify_native_imports.py" "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality" | tee "$out/installed-source-identity.json"
 as_frappe python3 -c 'from pathlib import Path; p=Path("sites/apps.txt"); s=p.read_text(); assert "lifeline_hospitality" not in s.splitlines(); p.write_text(s.rstrip()+"\nlifeline_hospitality\n")'
 if [ "$runtime_mode" = ubuntu-combined ]; then
-  # App public assets are source-identical; add its normal local asset link.
-  test -d "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" && as_frappe ln -s "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" "$bench_dir/sites/assets/lifeline_hospitality"
+  # Native Desk page JS/JSON is stored in the application page package,
+  # not a public directory. Link actual public assets only when present.
+  public_dir="$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public"
+  link="$bench_dir/sites/assets/lifeline_hospitality"
+  test ! -L "$public_dir"
+  if [ -d "$public_dir" ]; then
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then as_frappe ln -s "$public_dir" "$link"; fi
+    test -L "$link" && test "$(readlink -f "$link")" = "$public_dir"
+  else
+    test ! -e "$public_dir" && test ! -e "$link"
+    if [ -L "$link" ]; then test "$(readlink -m "$link")" = "$public_dir"; fi
+  fi
 fi
 for key in redis_cache redis_queue redis_socketio; do as_frappe bench set-config -g "$key" redis://127.0.0.1:16379; done
 site_db_args=()

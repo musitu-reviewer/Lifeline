@@ -155,12 +155,18 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 if [ "$runtime_mode" = publisher ]; then
   python3 "$repo/ci/link_publisher_assets.py" --bench "$bench_dir" --work "$tmp" | tee "$out/publisher-assets.json"
 else
-  # Serve the actual prebuilt Desk bundles and only the source-identical
-  # LIFELINE public files. No replacement of the scanned dependency tree.
-  test -d "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public"
+  # Native Desk page JS/JSON is stored in the application page package,
+  # not a public directory. Link actual public assets only when present.
+  public_dir="$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public"
   link="$bench_dir/sites/assets/lifeline_hospitality"
-  if [ ! -e "$link" ]; then as_frappe ln -s "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public" "$link"; fi
-  test "$(readlink -f "$link")" = "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality/public"
+  test ! -L "$public_dir"
+  if [ -d "$public_dir" ]; then
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then as_frappe ln -s "$public_dir" "$link"; fi
+    test -L "$link" && test "$(readlink -f "$link")" = "$public_dir"
+  else
+    test ! -e "$public_dir" && test ! -e "$link"
+    if [ -L "$link" ]; then test "$(readlink -m "$link")" = "$public_dir"; fi
+  fi
 fi
 as_frappe test -r "$bench_dir/sites/assets/assets.json"
 # Native browser qualification is independent of the financial golden-case job.
