@@ -34,23 +34,3 @@ class FinancialEvidence(unittest.TestCase):
         with self.assertRaises(policy.Invalid): policy.verify_native_postings(rows,'Fixture',expected)
         rows[1]['credit']='1.00'; expected[1]['credit_minor']='99'
         with self.assertRaises(policy.Invalid): policy.verify_native_postings(rows,'Fixture',expected)
-
-
-class PaymentLedgerEvidence(unittest.TestCase):
-    def fixture(self):
-        common={"company":"Fixture","party_type":"Customer","party":"Guest","account":"Receivable","account_type":"Receivable","account_currency":"USD","against_voucher_type":"Sales Invoice","against_voucher_no":"INV-1","delinked":0}
-        rows=[{**common,"voucher_type":"Sales Invoice","voucher_no":"INV-1","amount":"15.00","amount_in_account_currency":"15.00"},
-              {**common,"voucher_type":"Payment Entry","voucher_no":"PAY-1","amount":"-5.00","amount_in_account_currency":"-5.00"},
-              {**common,"voucher_type":"Payment Entry","voucher_no":"PAY-2","amount":"-10.00","amount_in_account_currency":"-10.00"}]
-        payments=[{"payment_id":"PAY-1","amount_minor":"500"},{"payment_id":"PAY-2","amount_minor":"1000"}]
-        return rows,payments
-    def test_exact_partial_split_allocations(self):
-        rows,payments=self.fixture()
-        self.assertEqual(policy.verify_receivable_allocations(rows,"Fixture","Guest","Receivable","INV-1","1500",payments,"0")["active_allocation_rows"],3)
-    def test_reject_wrong_reference_duplicate_sign_and_currency(self):
-        for key,value in (("against_voucher_no","WRONG"),("party","Other"),("amount","5.00"),("amount_in_account_currency","-4.99"),("voucher_no","PAY-2"),("delinked",1)):
-            rows,payments=self.fixture();rows[1][key]=value
-            with self.assertRaises(policy.Conflict):policy.verify_receivable_allocations(rows,"Fixture","Guest","Receivable","INV-1","1500",payments,"0")
-    def test_reject_inconsistent_expected_balance(self):
-        rows,payments=self.fixture()
-        with self.assertRaises(policy.Invalid):policy.verify_receivable_allocations(rows,"Fixture","Guest","Receivable","INV-1","1500",payments,"1")

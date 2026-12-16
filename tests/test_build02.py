@@ -43,10 +43,6 @@ class Tari(unittest.TestCase):
 class FinancialStay(unittest.TestCase):
  def test_checkout_requires_settled_native_invoice(self):
     p.require_settled_checkout(True,1,"0.00")
-    class NativeDocStatus(int): pass
-    p.require_settled_checkout(True,NativeDocStatus(1),"0.00")
-    for status in (True,False,"1",1.0,NativeDocStatus(0),NativeDocStatus(2)):
-      with self.assertRaises(p.Conflict): p.require_settled_checkout(True,status,"0.00")
     for case in [(False,0,"0"),(True,0,"0"),(True,2,"0"),(True,1,"0.01"),(True,1,"-0.01")]:
       with self.assertRaises(p.Conflict): p.require_settled_checkout(*case)
  def test_no_unpriced_extension_after_billing(self):

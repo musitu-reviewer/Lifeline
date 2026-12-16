@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-integrated-20-gates-20261216",
-  "source_commit": "b716838eb953cfdb0aa64b1180a9f5826cda52b3",
-  "source_files": 107,
+  "source_branch": "qualification/hospitality-v4-native-concurrent-payment-20261216",
+  "source_commit": "c5895ff05c13d342f6a28baf221cb7351f40b67d",
+  "source_files": 100,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",

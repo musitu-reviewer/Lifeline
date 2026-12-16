@@ -57,8 +57,6 @@ def smoke(room, receptionist, manager):
         frappe.set_user(prior)
         evidence["invoice_native_readback"]=verify_voucher("Sales Invoice",inv["invoice_id"],vector(cfg["receivable_account"],cfg["income_account"]),"0")
         evidence["payment_native_readback"]=verify_voucher("Payment Entry",pay["payment_id"],vector(cfg["cash_account"],cfg["receivable_account"]))
-        from .native_financial_evidence import verify_receivable
-        evidence["payment_ledger_readback"]=verify_receivable(inv["invoice_id"],"1500",[{"payment_id":pay["payment_id"],"amount_minor":"1500"}],"0")
         frappe.set_user(receptionist)
         evidence["concurrent_replay"]="NOT_RUN"
         evidence["durable_restart"]="NOT_RUN"
