@@ -178,7 +178,7 @@ jobs:
           grep -E 'go1[.]27[.]5$' /tmp/lifeline-pebble-build-info.txt
           grep -F 'vcs.revision=bad280dd3d3142a913ab8ce009a31992f4bfcd1c' /tmp/lifeline-pebble-build-info.txt
           grep -E 'mod[[:space:]]+github[.]com/canonical/pebble[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
-          grep -E 'dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
+          grep -E 'dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0[[:space:]]+' /tmp/lifeline-pebble-build-info.txt
       - name: Require exact passed Python 3.14 pip candidate qualification
         env:
           GH_TOKEN: ${{ github.token }}
