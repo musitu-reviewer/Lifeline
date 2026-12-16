@@ -40,6 +40,19 @@ def prepare(a):
         with (a.work/"state.json").open("x") as stream:json.dump(state,stream)
         return state
     finally:close(f)
+def run_payment_transaction(db, operation, conflict, pause=time.sleep):
+    for attempt in range(1,6):
+        try:
+            result=operation()
+        except conflict:
+            db.rollback()
+            if attempt==5: raise
+            pause(0.05*attempt)
+            continue
+        # Never retry a commit exception with an unknown outcome.
+        db.commit()
+        return result,attempt
+
 def worker(a):
     f=connect(a)
     try:
@@ -52,28 +65,20 @@ def worker(a):
             if time.monotonic()>deadline:raise TimeoutError("Race barrier timeout")
             time.sleep(0.01)
         stay=state["stay"]
-        # Retry only a database-confirmed transaction conflict, with complete rollback
-        # and the identical idempotency key. Do not retry ambiguous commit outcomes.
-        retries=0
-        for attempt in range(8):
-            try:
-                result=accounting.receive_cash(ROOM,stay["stay_id"],stay["revision"],TOTAL,state["request_id"],state["shift_id"])
-            except f.QueryDeadlockError:
-                f.db.rollback()
-                if attempt==7:raise
-                retries+=1
-                time.sleep(0.03*(attempt+1)+0.007*a.worker)
-                continue
-            f.db.commit()
-            break
-        (a.work/f"retries-{a.worker}.json").write_text(json.dumps(retries))
-        with (a.work/f"result-{a.worker}.json").open("x") as stream:json.dump(result,stream)
+        result,attempts=run_payment_transaction(f.db,
+            lambda: accounting.receive_cash(ROOM,stay["stay_id"],stay["revision"],TOTAL,state["request_id"],state["shift_id"]),
+            f.QueryDeadlockError)
+        with (a.work/f"result-{a.worker}.json").open("x") as stream:
+            json.dump({"result":result,"transaction_attempts":attempts},stream)
     finally:close(f)
 def verify(a,state):
     f=connect(a)
     try:
         from lifeline_hospitality.native_financial_evidence import verify_voucher
-        results=[json.loads((a.work/f"result-{i}.json").read_text()) for i in range(WORKERS)]
+        records=[json.loads((a.work/f"result-{i}.json").read_text()) for i in range(WORKERS)]
+        attempts=[x["transaction_attempts"] for x in records]
+        require(all(type(n) is int and 1<=n<=5 for n in attempts),"Invalid retry evidence")
+        results=[x["result"] for x in records]
         require(all(x==results[0] for x in results),"Concurrent responses not identical")
         result=results[0]
         require(result["invoice_id"]==state["invoice"]["invoice_id"] and result["remaining_minor"]=="0","Wrong native payment response")
@@ -86,7 +91,7 @@ def verify(a,state):
         invoice=verify_voucher("Sales Invoice",result["invoice_id"],vector(cfg["receivable_account"],cfg["income_account"]),"0")
         payment=verify_voucher("Payment Entry",result["payment_id"],vector(cfg["cash_account"],cfg["receivable_account"]))
         require(f.db.count("Lifeline Receipt Intent",{"payment":result["payment_id"],"copy_no":0})==1,"Original receipt not unique")
-        print(json.dumps({"classification":"NATIVE_CONCURRENT_FIRST_PAYMENT","workers":WORKERS,"transaction_conflict_retries":sum(json.loads((a.work/f"retries-{i}.json").read_text()) for i in range(WORKERS)),"retry_boundary":"SYNTHETIC_CALLER_ONLY","identical_responses":WORKERS,"new_payment_entries":1,"new_original_receipts":1,"independent_invoice":invoice,"independent_payment":payment,"release_authorized":False}))
+        print(json.dumps({"classification":"NATIVE_CONCURRENT_PAYMENT_WITH_BOUNDED_RECOVERY","workers":WORKERS,"identical_responses":WORKERS,"transaction_attempts":attempts,"first_attempt_successes":attempts.count(1),"recovered_after_conflict":sum(n>1 for n in attempts),"first_attempt_only":all(n==1 for n in attempts),"http_client_recovery":"NOT_RUN","new_payment_entries":1,"new_original_receipts":1,"independent_invoice":invoice,"independent_payment":payment,"release_authorized":False}))
     finally:close(f)
 def main():
     p=argparse.ArgumentParser();p.add_argument("--sites-path",type=pathlib.Path,required=True);p.add_argument("--work",type=pathlib.Path,required=True);p.add_argument("--worker",type=int);a=p.parse_args()
