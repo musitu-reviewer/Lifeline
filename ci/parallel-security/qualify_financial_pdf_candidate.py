@@ -45,7 +45,11 @@ def inspect_pdf(name, raw, terms, count=1):
     # Expected content is independent of renderer extraction.
     assert all(term in "\n".join(d["pages"]) for term in terms)
     fonts = subprocess.check_output(["pdffonts",str(p)],text=True,timeout=30)
-    assert "DejaVuSans" in fonts and "yes" in fonts, fonts
+    # Poppler preserves the actual font PostScript spelling (DejaVu-Sans).
+    # Read the emb/sub/uni fields from the right rather than matching any "yes".
+    rows=[line.split() for line in fonts.splitlines()[2:] if line.strip()]
+    assert rows and all(len(row)>=8 and row[-5]=="yes" and row[-3]=="yes" for row in rows), fonts
+    assert any("DejaVuSans" in row[0].replace("-","") for row in rows), fonts
     # Render to an image and confirm the actual output is neither blank nor clipped
     # to the paper edge. This is a bounded raster check, not visual parity approval.
     prefix = out / (name+"-raster")
