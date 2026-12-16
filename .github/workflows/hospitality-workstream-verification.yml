@@ -1,0 +1,66 @@
+name: Hospitality workstream regression readback
+on:
+  push:
+    branches: [workstream/hospitality-v4-native-concurrency-github-20261216]
+    paths: ['.github/workflows/hospitality-workstream-verification.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/workstream/hospitality-v4-native-concurrency-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: provenance
+            commit: 30cc02da1471a8a3ce1834fb922dbe6a617e7f736eef71f330000f97e49bce10
+          - suite: concurrency-oracle
+            commit: 8ddf425e5753aa5cf6866abf8cdfbc792d55dc89bd83bac717eec7772c8e35e6
+    env:
+      PYTHONPATH: lifeline_hospitality
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Verify source and selected test scope
+        env:
+          EXPECTED_COMMIT: ${{ matrix.commit }}
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          mkdir -p workstream-evidence
+          printf 'source_commit=%s\nrun_id=%s\nrun_attempt=%s\nsuite=%s\nnative_acceptance=NOT_RUN\nrelease_authorized=false\n' "$EXPECTED_COMMIT" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SUITE" > workstream-evidence/identity.txt
+          python --version
+          case "$SUITE" in
+            provenance)
+              python -m unittest discover -s tests -v 2>&1 | tee workstream-evidence/unit.log
+              ;;
+            concurrency-oracle)
+              bash -n ci/native-erpnext-smoke.sh
+              python -m py_compile ci/native_concurrency.py
+              python -m unittest discover -s tests -p test_native_concurrency.py -v 2>&1 | tee workstream-evidence/unit.log
+              ;;
+            *) exit 2 ;;
+          esac
+      - name: Hash workstream evidence
+        if: always()
+        run: |
+          if test -d workstream-evidence; then
+            (cd workstream-evidence && sha256sum *.txt *.log > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: workstream-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: workstream-evidence/
+          if-no-files-found: error
+          retention-days: 14
