@@ -147,7 +147,7 @@ if [ "${LIFELINE_BROWSER_MODE:-container}" != host ]; then
   as_frappe env HOME="$tmp/browser/home" certutil -N -d "sql:$tmp/browser/home/.pki/nssdb" --empty-password
   as_frappe env HOME="$tmp/browser/home" certutil -A -d "sql:$tmp/browser/home/.pki/nssdb" -n lifeline-disposable-ci-ca -t 'C,,' -i "$tmp/browser/ca.pem"
 fi
-as_frappe env/bin/python "$tmp/native_browser_acceptance.py" prepare --bench "$bench_dir" --work "$tmp/browser"
+as_frappe env/bin/python "$tmp/native_browser_acceptance.py" prepare --bench "$bench_dir" --work "$tmp/browser" | tee "$out/native-page-preflight.json"
 # No debugger, public bind, privilege expansion or browser sandbox bypass.
 serve_phase=serve
 if [ "${LIFELINE_BROWSER_MODE:-container}" = host ]; then serve_phase=serve-host; fi
