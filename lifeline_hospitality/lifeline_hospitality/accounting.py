@@ -10,8 +10,6 @@ import datetime as dt
 import frappe
 from . import api, policy
 
-SYNTHETIC_PRICE_LIST="LIFELINE SYNTHETIC USD SELLING"
-
 REQUIRED={"company","customer","item","income_account","receivable_account",
           "cash_account","cost_center","cash_mode","rate_minor"}
 
@@ -29,11 +27,6 @@ def _config():
     if policy.amount(cfg["rate_minor"],"USD")<=0: _fail("Fixture amount must be positive")
     if frappe.db.get_value("Company",cfg["company"],"default_currency")!="USD":
         _fail("Only USD fixture company admitted")
-    # Native ERPNext v16 requires an explicit selling price-list currency and
-    # conversion factor. Only the fixed USD synthetic list is admitted.
-    price_list=frappe.db.get_value("Price List",SYNTHETIC_PRICE_LIST,["currency","selling","enabled"],as_dict=True)
-    if not price_list or price_list.currency!="USD" or int(price_list.selling or 0)!=1 or int(price_list.enabled or 0)!=1:
-        _fail("Native USD synthetic selling price list required")
     if frappe.db.get_value("Item",cfg["item"],"is_stock_item")!=0:
         _fail("Only non-stock accommodation service admitted")
     for k in ("income_account","receivable_account","cash_account"):
@@ -86,8 +79,6 @@ def _business_day():
 def _verify_invoice(inv,cfg,minor):
     if (inv.company!=cfg["company"] or inv.customer!=cfg["customer"] or inv.currency!="USD"
         or inv.debit_to!=cfg["receivable_account"] or inv.is_return or inv.is_pos
-        or inv.selling_price_list!=SYNTHETIC_PRICE_LIST or inv.price_list_currency!="USD"
-        or Decimal(str(inv.plc_conversion_rate))!=1
         or _minor(inv.grand_total)!=minor or _minor(inv.total_taxes_and_charges or 0)!=0
         or _minor(inv.discount_amount or 0)!=0 or Decimal(str(inv.conversion_rate))!=1
         or _minor(inv.rounding_adjustment or 0)!=0
@@ -117,7 +108,6 @@ def create_invoice(room,stay_id,revision,request_id):
         rate=policy.amount(quote["amount_minor"],"USD")
         inv=frappe.get_doc(dict(doctype="Sales Invoice",company=cfg["company"],
             customer=cfg["customer"],currency="USD",conversion_rate=1,
-            selling_price_list=SYNTHETIC_PRICE_LIST,price_list_currency="USD",plc_conversion_rate=1,
             debit_to=cfg["receivable_account"],posting_date=_business_day(),
             due_date=_business_day(),is_pos=0,ignore_pricing_rule=1,
             disable_rounded_total=1,

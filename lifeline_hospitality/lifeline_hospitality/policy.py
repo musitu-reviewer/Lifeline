@@ -157,9 +157,7 @@ def render_read(tool,rows):
     raise Invalid("tool not admitted")
 
 def require_settled_checkout(linked,docstatus,outstanding):
-    # Native Frappe DocStatus is an int subtype. Preserve exact submitted
-    # integer semantics, rejecting booleans, strings and floats.
-    if linked is not True or not isinstance(docstatus,int) or isinstance(docstatus,bool) or int.__int__(docstatus)!=1 or native_minor(outstanding)!=0:
+    if linked is not True or type(docstatus) is not int or docstatus!=1 or native_minor(outstanding)!=0:
         raise Conflict("submitted settled invoice required for checkout")
 
 def require_unbilled_extension(invoice):

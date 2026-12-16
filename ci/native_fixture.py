@@ -84,17 +84,6 @@ def account(frappe,company,ref,account_type=None):
     return doc.name
 
 
-def ensure_fixture_uom(frappe):
-    # The disposable installation may not have run ERPNext's setup wizard.
-    if not frappe.db.exists('UOM','Nos'):
-        created=frappe.get_doc({'doctype':'UOM','uom_name':'Nos','must_be_whole_number':1}).insert()
-        if created.name!='Nos': raise ValueError('Unexpected native UOM naming')
-    uom=frappe.get_doc('UOM','Nos')
-    if uom.name!='Nos' or int(uom.must_be_whole_number or 0)!=1:
-        raise ValueError('Unexpected native fixture UOM')
-    return uom.name
-
-
 def setup_fixture(frappe,path):
     if frappe.db.count('Company')!=0 or frappe.db.count('Lifeline Room')!=0:
         raise ValueError('Fixture creation requires an empty site')
@@ -128,43 +117,15 @@ def setup_fixture(frappe,path):
     for method,kind,ledger in [('CASH','Cash',cash),('BANK','Bank',bank)]:
         name='LIFELINE SYNTHETIC '+method
         modes[method]=frappe.get_doc({'doctype':'Mode of Payment','mode_of_payment':name,'type':kind,'accounts':[{'company':COMPANY,'default_account':ledger}]}).insert().name
-    # Fresh sites may lack the native setup-wizard Customer party-type master.
-    # Keep native GL validation enabled and reject inconsistent existing masters.
-    if not frappe.db.exists('Party Type','Customer'):
-        party_type=frappe.get_doc({'doctype':'Party Type','party_type':'Customer','account_type':'Receivable'}).insert()
-        if party_type.name!='Customer': raise ValueError('Unexpected native party type naming')
-    party_type=frappe.get_doc('Party Type','Customer')
-    if party_type.party_type!='Customer' or party_type.account_type!='Receivable':
-        raise ValueError('Native Customer party type must be Receivable')
     # Use native naming settings; fail rather than change the application guard.
     frappe.db.set_single_value('Selling Settings','cust_master_name','Customer Name')
     frappe.db.set_single_value('Stock Settings','item_naming_by','Item Code')
     customer=frappe.get_doc({'doctype':'Customer','customer_name':CUSTOMER,'customer_type':'Individual','customer_group':first_leaf(frappe,'Customer Group'),'territory':first_leaf(frappe,'Territory')}).insert()
-    # Setup-wizard masters are absent from the publisher's raw site install.
-    # Provision only the exact synthetic selling list required by invoice validation.
-    price_list_name="LIFELINE SYNTHETIC USD SELLING"
-    if not frappe.db.exists("Price List",price_list_name):
-        price_list=frappe.get_doc({"doctype":"Price List","price_list_name":price_list_name,"currency":"USD","selling":1,"buying":0,"enabled":1}).insert()
-        if price_list.name!=price_list_name:raise ValueError("Unexpected synthetic price list naming")
-    price_list=frappe.get_doc("Price List",price_list_name)
-    if price_list.currency!="USD" or not price_list.selling or not price_list.enabled:raise ValueError("Invalid synthetic price list")
-    uom=ensure_fixture_uom(frappe)
-    item=frappe.get_doc({'doctype':'Item','item_code':ITEM,'item_name':ITEM,'item_group':first_leaf(frappe,'Item Group'),'stock_uom':uom,'is_stock_item':0,'is_sales_item':1,'is_purchase_item':0}).insert()
+    item=frappe.get_doc({'doctype':'Item','item_code':ITEM,'item_name':ITEM,'item_group':first_leaf(frappe,'Item Group'),'stock_uom':'Nos','is_stock_item':0,'is_sales_item':1,'is_purchase_item':0}).insert()
     if customer.name!=CUSTOMER or item.name!=ITEM: raise ValueError('Native fixture naming mismatch')
     for email,role,accounts_role in [('reception@example.test',ROLES[0],'Accounts User'),('manager@example.test',ROLES[1],'Accounts Manager')]:
         frappe.get_doc({'doctype':'User','email':email,'first_name':'Fixture '+role,'enabled':1,'user_type':'System User','send_welcome_email':0,'new_password':secrets.token_urlsafe(32),'roles':[{'role':role},{'role':accounts_role}]}).insert()
         if 'System Manager' in frappe.get_roles(email): raise ValueError('Unexpected broad fixture role')
-    # Native manager permission must include the exact synthetic service item
-    # required by ERPNext's price-list read. No broad Stock or System Manager role.
-    manager="manager@example.test"
-    if not frappe.has_permission("Item",ptype="read",doc=item,user=manager):
-        frappe.share.add("Item",item.name,user=manager,read=1,write=0,submit=0,share=0,notify=0)
-    if not frappe.has_permission("Item",ptype="read",doc=item,user=manager):
-        raise ValueError("Synthetic manager still lacks exact service item read permission")
-    shares=frappe.get_all("DocShare",filters={"share_doctype":"Item","share_name":item.name,"user":manager},fields=["read","write","submit","share","everyone"])
-    for grant in shares:
-        if grant.read!=1 or any(grant.get(k) for k in ("write","submit","share","everyone")):
-            raise ValueError("Synthetic item grant exceeds read-only scope")
     for room in ('TEST-01','TEST-02'):
         frappe.get_doc({'doctype':'Lifeline Room','code':room,'room_label':room,'capacity':2,'readiness':'READY'}).insert()
     if any(frappe.db.count(name) for name in COUNTED): raise ValueError('Fixture is not financially empty')

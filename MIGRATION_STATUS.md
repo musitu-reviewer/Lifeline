@@ -1,5 +1,5 @@
-# GitLab branch-head preservation snapshot
+# Branch snapshot
 
-Source: `qualification/hospitality-v4-native-concurrent-payment-20261216` at `c5895ff05c13d342f6a28baf221cb7351f40b67d`.
+Source: workstream/hospitality-v4-p2-evidence-20261216 at f49c945e354532959d24931a049acb2a9c1ce36a.
 
-Public snapshot, not original Git history or fresh qualification. No CI or release authorization.
+Public preservation snapshot only; no CI or release authorization.
