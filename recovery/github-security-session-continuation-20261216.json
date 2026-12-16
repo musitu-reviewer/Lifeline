@@ -76,7 +76,9 @@
     "scope": "HISTORICAL_PUBLISHER_SYNTHETIC_BASELINE_NOT_CUMULATIVE",
     "concurrent_correction_commit": "53b72a52497880c16ab5b24499fdbb70937c59154e0501fd075e8e3a3fc492a7",
     "correction_run": 49770803470,
-    "correction_result": "IN_PROGRESS_AT_OBSERVATION"
+    "correction_result": "FAIL_COMMITTED_REPLAY",
+    "correction_job": 153329084662,
+    "correction_failure": "ValueError: Committed replay failed; native fixture exited 1"
   },
   "bootstrap": {
     "run": 49770160849,
