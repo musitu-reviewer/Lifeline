@@ -11,16 +11,28 @@ from . import policy
 def execute(db, cid, operation, phash, actor, action, assert_admitted=None):
     if assert_admitted is not None: assert_admitted()
     marker=json.dumps({"_pending_claim":uuid.uuid4().hex},sort_keys=True)
-    # An atomic unique-key insertion obtains an exclusive row lock, avoiding
-    # the absent-row SELECT FOR UPDATE gap-lock/insert conversion race.
-    # Duplicate path is a no-op: never overwrite the original actor/payload.
-    db.sql("""INSERT INTO `tabLifeline Command`
+    lookup="""SELECT command_id,operation,actor,payload_sha256,result_json
+        FROM `tabLifeline Command` WHERE name=%s FOR UPDATE"""
+    insert="""INSERT INTO `tabLifeline Command`
         (name,command_id,operation,payload_sha256,actor,result_json,owner,modified_by,creation,modified,docstatus,idx)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),0,0)
-        ON DUPLICATE KEY UPDATE name=name""",
-        (cid,cid,operation,phash,actor,marker,actor,actor))
-    rows=db.sql("""SELECT command_id,operation,actor,payload_sha256,result_json
-        FROM `tabLifeline Command` WHERE name=%s FOR UPDATE""",(cid,),as_dict=True)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),0,0)"""
+    values=(cid,cid,operation,phash,actor,marker,actor,actor)
+    if assert_admitted is not None:
+        # Finance has a separately verified site-scoped connection lock.
+        # Use a current read first: a committed replay needs no INSERT or
+        # UPDATE, avoiding the duplicate-key upsert's secondary-index locks.
+        # A missing row is claimed before action; an unexpected unique-key
+        # collision still propagates and rolls back the whole transaction.
+        rows=db.sql(lookup,(cid,),as_dict=True)
+        assert_admitted()
+        if not rows:
+            db.sql(insert,values)
+            rows=db.sql(lookup,(cid,),as_dict=True)
+    else:
+        # Operational commands without finance admission retain the atomic
+        # unique-key upsert; never overwrite original actor or payload.
+        db.sql(insert+" ON DUPLICATE KEY UPDATE name=name",values)
+        rows=db.sql(lookup,(cid,),as_dict=True)
     if len(rows)!=1: raise policy.Conflict("Command claim unavailable")
     row=rows[0]
     if (row["command_id"]!=cid or row["operation"]!=operation or

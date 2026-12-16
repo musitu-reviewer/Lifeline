@@ -49,3 +49,31 @@ class CommandClaim(unittest.TestCase):
         # Simulates a wrongly persisted pending claim, not normal rollback.
         with self.assertRaises(policy.Conflict):
             execute(db,"key","PAY","hash","actor",lambda:self.fail("Unexpected retry"))
+
+
+    def test_admitted_finance_replay_never_writes(self):
+        db=CommandDB()
+        held=[]
+        effects=[]
+        def admitted(): held.append(True)
+        def action():
+            effects.append(1)
+            return {"payment_id":"SYNTHETIC-2"}
+        result=execute(db,"key","PAY","hash","actor",action,assert_admitted=admitted)
+        self.assertEqual(db.calls,["SELECT","INSERT","SELECT","UPDATE","SELECT"])
+        self.assertEqual(effects,[1])
+        db.calls.clear()
+        self.assertEqual(execute(db,"key","PAY","hash","actor",lambda:self.fail("Replay mutated"),assert_admitted=admitted),result)
+        self.assertEqual(db.calls,["SELECT"])
+        self.assertGreaterEqual(len(held),5)
+
+    def test_admission_lost_before_action_fails_closed(self):
+        db=CommandDB()
+        calls=[]
+        def admitted():
+            calls.append(1)
+            if len(calls)==2: raise policy.Conflict("Admission lost")
+        with self.assertRaises(policy.Conflict):
+            execute(db,"key","PAY","hash","actor",lambda:self.fail("Action without admission"),assert_admitted=admitted)
+        self.assertEqual(db.calls,["SELECT"])
+        self.assertIsNone(db.row)

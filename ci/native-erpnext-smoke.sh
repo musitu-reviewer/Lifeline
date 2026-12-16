@@ -217,5 +217,18 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
 fi
 # Only after verified committed restart/replay, race the same native payment key.
 cp "$repo/ci/native_concurrency.py" "$tmp/native_concurrency.py"; chmod 644 "$tmp/native_concurrency.py"
-as_frappe env/bin/python "$tmp/native_concurrency.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/native-concurrency.json"
+native_concurrency_rc=0
+as_frappe env/bin/python "$tmp/native_concurrency.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/native-concurrency.json" || native_concurrency_rc=$?
+if [ "$native_concurrency_rc" -ne 0 ]; then
+  # Capture only allowlisted classifications from the disposable server.
+  # Raw InnoDB status stays in the private process pipe; no SQL, row values,
+  # session IDs, or unredacted server status are saved to evidence.
+  socket="$tmp/db/mysql.sock"
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then socket="$tmp/restored-db/mysql.sock"; fi
+  if [ -S "$socket" ]; then
+    mariadb --no-defaults --socket="$socket" -u root --batch --raw --skip-column-names -e 'SHOW ENGINE INNODB STATUS' |
+      python3 "$repo/ci/innodb_deadlock_summary.py" | tee "$out/native-deadlock-summary.json" || true
+  fi
+  exit "$native_concurrency_rc"
+fi
 printf '%s\n' '{"classification":"SCOPED_NATIVE_SYNTHETIC_BASELINE","release_authorized":false,"independent_scanners":"NOT_RUN","full_browser":"NOT_RUN"}' > "$out/scope.json"
