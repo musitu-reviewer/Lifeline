@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "classification": "SCOPED_QUALIFICATION_CONTINUATION_NOT_RELEASE",
+  "repository": "musitu-reviewer/Lifeline",
+  "branch": "integration/hospitality-v4-github-20261216",
+  "previous_head": "4ffff68bd3dfbf66b038bc7d3479790703071d8c37f07025dd963a0fd850c0ef",
+  "release_authorized": false,
+  "production_deployed": false,
+  "supplied_baseline": {
+    "critical": 1,
+    "high": 94,
+    "secrets": 0,
+    "independently_revalidated": false
+  },
+  "target": {
+    "critical": 0,
+    "high_max": 47,
+    "secrets": 0,
+    "native_financial": "PASS",
+    "native_browser": "PASS"
+  },
+  "verified_cumulative_counts": null,
+  "verified_resolved_cves": [],
+  "previous_bootstrap": {
+    "run": 49767907511,
+    "snapshot": "PASS",
+    "pdf_extraction": "PASS",
+    "browser_request": "PASS",
+    "python": "FAIL",
+    "root_cause": "Original historical commit unavailable in migrated repository"
+  },
+  "concurrent_native_run": {
+    "run": 49769251582,
+    "publisher_image_provenance": "PASS",
+    "p0": "FAIL",
+    "p0_job": 153323494532,
+    "root_cause": "Git dubious ownership before package probe",
+    "native_financial": "IN_PROGRESS_AT_OBSERVATION"
+  },
+  "overlapping_financial_run": {
+    "run": 49769330144,
+    "status": "IN_PROGRESS_AT_OBSERVATION",
+    "disposition": "Retain run evidence; consolidate future execution into native scoped qualification workflow"
+  },
+  "concurrent_native_concurrency": {
+    "head": "4ffff68bd3dfbf66b038bc7d3479790703071d8c37f07025dd963a0fd850c0ef",
+    "native": "NOT_ESTABLISHED"
+  },
+  "correction": "Trust only exact checked-out workspace for individual Git HEAD verification invocation; no global wildcard or repository protection changes",
+  "next": [
+    "Verify corrected P0 and native financial run results",
+    "Preserve failures and exact logs",
+    "Recover native browser harness without replacing integration changes",
+    "Reconstruct and qualify a single cumulative runtime, complete SBOM and scans"
+  ],
+  "historical_source_gate": "BLOCKED_ORIGINAL_GIT_OBJECTS_NOT_PRESENT",
+  "native_browser": "NOT_ESTABLISHED"
+}

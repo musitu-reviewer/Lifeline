@@ -44,7 +44,10 @@ jobs:
       - name: Verify exact context and run native package and dual scanner probe
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          test "$(pwd -P)" = "$workspace"
+          test -d "$workspace/.git"
+          test "$(git -c safe.directory="$workspace" rev-parse --verify HEAD)" = "$GITHUB_SHA"
           mkdir -p foundation-evidence
           python3.14 ci/github_qualification_context.py ubuntu_p0_dual_scan > foundation-evidence/github-context.json
           bash -n ci/p0-native-functions.sh
@@ -81,7 +84,10 @@ jobs:
       - name: Resolve publisher image manifest identities
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          test "$(pwd -P)" = "$workspace"
+          test -d "$workspace/.git"
+          test "$(git -c safe.directory="$workspace" rev-parse --verify HEAD)" = "$GITHUB_SHA"
           mkdir -p foundation-evidence
           python ci/github_qualification_context.py native_image_provenance > foundation-evidence/github-context.json
           python ci/resolve_native_images.py
@@ -118,7 +124,10 @@ jobs:
       - name: Run isolated ERPNext native financial baseline
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          test "$(pwd -P)" = "$workspace"
+          test -d "$workspace/.git"
+          test "$(git -c safe.directory="$workspace" rev-parse --verify HEAD)" = "$GITHUB_SHA"
           mkdir -p native-evidence
           python3 ci/github_qualification_context.py native_erpnext_baseline > native-evidence/github-context.json
           bash -n ci/native-erpnext-smoke.sh
