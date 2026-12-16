@@ -70,6 +70,16 @@ def acquire():
         shutil.copytree(src,APPS/name)
     sites=BENCH/"sites";sites.mkdir()
     (sites/"apps.txt").write_text("frappe\nerpnext\n")
+    # ERPNext banking's Vite proxyOptions imports the Bench common config
+    # even during an offline production build. Provide only a synthetic
+    # loopback development port, never real site configuration or secrets.
+    config=sites/"common_site_config.json"
+    config.write_text(json.dumps({"webserver_port":8000})+"\n")
+    (OUT/"synthetic-bench-config.json").write_text(json.dumps({
+        "classification":"OFFLINE_BUILD_CONFIGURATION_ONLY",
+        "sha256":sha(config),"production_site":"NOT_RUN","release_authorized":False
+    },indent=2))
+
     assets=sites/"assets";assets.mkdir()
     for name in ("frappe","erpnext"):
         public=APPS/name/name/"public";require(public.is_dir(),"Missing public source")
