@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
-[ "${CI_COMMIT_REF_NAME:-}" = "qualification/hospitality-v4-ubuntu-p0-dual-scan-20261216" ]
+[ "${CI_COMMIT_REF_NAME:-}" = "qualification/hospitality-v4-restic-acquisition-20261216" ]
 [ "$(id -u)" = 0 ]
 repo=$(pwd); out="$repo/foundation-evidence"
 [ -s "$out/dpkg-inventory.tsv" ] && [ -s "$out/p0-native.json" ]
@@ -14,6 +14,10 @@ mkdir -p "$work/target/etc" "$work/target/var/lib/dpkg" "$work/clean-home" "$wor
 # Snapshot before installing scanner transport tools. No customer files or CI secrets.
 cp -L /etc/os-release "$work/target/etc/os-release"
 cp /var/lib/dpkg/status "$work/target/var/lib/dpkg/status"
+mkdir -p "$work/target/usr/bin"
+install -m 0755 "$(command -v restic)" "$work/target/usr/bin/restic"
+sha256sum "$work/target/usr/bin/restic" > "$out/restic-binary.sha256"
+restic version > "$out/restic-runtime-version.txt"
 cp "$work/target/etc/os-release" "$out/scanned-os-release"
 sha256sum "$work/target/var/lib/dpkg/status" > "$out/scanned-status.sha256"
 apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
@@ -80,10 +84,11 @@ run_clean() { env -i HOME="$work/clean-home" PATH=/usr/bin:/bin SSL_CERT_FILE=/e
 run_clean "$work/bin/trivy" --version > "$out/trivy-version.txt"
 run_clean "$work/bin/syft" version > "$out/syft-version.txt"
 run_clean "$work/bin/grype" version > "$out/grype-version.txt"
-run_clean "$work/bin/trivy" rootfs --scanners vuln --pkg-types os --list-all-pkgs --ignorefile /dev/null --format json --output "$out/trivy-p0.json" "$work/target"
+run_clean "$work/bin/trivy" rootfs --scanners vuln --pkg-types os,library --list-all-pkgs --ignorefile /dev/null --format json --output "$out/trivy-p0.json" "$work/target"
 run_clean "$work/bin/syft" scan "dir:$work/target" -o syft-json > "$out/syft-p0.json"
 run_clean "$work/bin/grype" "sbom:$out/syft-p0.json" -o json > "$out/grype-p0.json"
 run_clean "$work/bin/grype" db status -o json > "$out/grype-db-status.json"
 run_clean "$work/bin/trivy" --version > "$out/trivy-version-after.txt"
 cd "$repo"
 python3.14 ci/verify_p0_scan.py "$out"
+python3.14 ci/verify_runtime_closure.py "$out"

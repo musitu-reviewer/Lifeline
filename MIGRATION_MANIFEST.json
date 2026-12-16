@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-ubuntu-p0-dual-scan-20261216",
-  "source_commit": "a792ac0ac8d36dbec9c42073d248bb366852d307",
-  "source_files": 93,
+  "source_branch": "qualification/hospitality-v4-restic-acquisition-20261216",
+  "source_commit": "1ced980e5c4fb4c95d73ec6a8bf71d63420b5ffc",
+  "source_files": 97,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
