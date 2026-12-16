@@ -23,6 +23,7 @@ for scanner in "$trivy" "$syft" "$grype"; do docker pull --platform linux/amd64 
 runtime=(docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image")
 "${runtime[@]}" -ec 'test "$(id -u)" != 0; dpkg-query -W -f='"'"'${binary:Package}\t${Version}\t${db:Status-Status}\n'"'"'' > "$out/dpkg.tsv"
 "${runtime[@]}" -ec 'python -c "import importlib.metadata,json;print(json.dumps({d.metadata[\"Name\"]:d.version for d in importlib.metadata.distributions()}))"' > "$out/python-inventory.json"
+"${runtime[@]}" -ec 'sha256sum /usr/bin/mount /usr/bin/umount /usr/bin/findmnt /usr/bin/unshare /usr/bin/restic /opt/node/bin/node 2>/dev/null || sha256sum /usr/bin/mount /usr/bin/umount /usr/bin/findmnt /usr/bin/unshare /usr/bin/restic' > "$out/runtime-binary-sha256.txt"
 runtime_rc=0
 "${runtime[@]}" -ec 'python -m pip check; python -c "import frappe,erpnext,MySQLdb,lifeline_hospitality; print(\"Native imports PASS\")"; node --version; ffmpeg -version; restic version; mariadb --version; redis-server --version' > "$out/runtime.log" 2>&1 || runtime_rc=$?
 printf '%s\n' "$runtime_rc" > "$out/runtime-exit.txt"

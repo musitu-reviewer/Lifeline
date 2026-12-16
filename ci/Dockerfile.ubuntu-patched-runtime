@@ -1,0 +1,24 @@
+# Disposable candidate; not a deployable native site image.
+FROM lifeline-node-bench:qualification AS verified_node
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN --mount=type=bind,source=restic-transfer,target=/qualification,readonly set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install python3.14 python3.14-venv python3-lxml python3-opencv ffmpeg ca-certificates libxml2-16 libxml2-utils util-linux mount login libuuid1 libblkid1 libmount1 libsmartcols1 bsdutils e2fsprogs pamtester lastlog2 liblastlog2-2 libpam-lastlog2 mariadb-server redis-server /qualification/restic_0.20.0+lifeline1_amd64.deb poppler-utils libmysqlclient24 libpango-1.0-0 libpangoft2-1.0-0; \
+    test "$(dpkg-query -W -f='${Version}' restic)" = 0.20.0+lifeline1; \
+    restic version | grep -F 'compiled with go1.27.5'; \
+    apt-get check; test -z "$(dpkg --audit)"; \
+    rm -rf /var/lib/apt/lists/*; \
+    useradd --system --create-home --shell /usr/sbin/nologin lifeline
+COPY --from=verified_node /opt/node/ /opt/node/
+COPY --from=verified_node /opt/yarn/ /opt/yarn/
+COPY --from=verified_node /opt/node-provenance/node-archive.sha256 /usr/share/doc/node-release-sha256.txt
+COPY --from=verified_node /opt/node-provenance/yarn-archive.sha256 /usr/share/doc/yarn-release-sha256.txt
+COPY qualified-venv/ /work/qualified-venv/
+USER lifeline
+WORKDIR /work
+ENV PATH=/work/qualified-venv/bin:/opt/node/bin:/usr/local/bin:/usr/bin:/bin
+RUN node --version | grep -Fx v24.24.0 && yarn --version | grep -Fx 1.22.22 && restic version | grep -F 'compiled with go1.27.5'
+
