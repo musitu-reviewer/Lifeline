@@ -2,9 +2,13 @@
 # Run only inside a disposable, digest-locked CI container with no live data.
 set -euo pipefail
 umask 077
-[ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  python3 ci/github_qualification_context.py native_erpnext_baseline
+else
+  [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
+  [ "${CI_COMMIT_SHA:-}" != "" ]
+fi
 [ "$(id -u)" = 0 ]
-[ "${CI_COMMIT_SHA:-}" != "" ]
 bench_dir=/home/frappe/frappe-bench
 [ -d "$bench_dir/apps/frappe" ] && [ -d "$bench_dir/apps/erpnext" ]
 [ -x "$bench_dir/env/bin/python" ]
@@ -132,6 +136,7 @@ run_rollback_case native-tenders lifeline_hospitality.qualification.smoke_tender
 # After non-persistent golden cases, exercise a real committed payment on the
 # disposable site, then restart the local database and replay from a new process.
 cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/native_durability.py"
+cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"; chmod 644 "$tmp/github_qualification_context.py"
 mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/durability-write.json"
 old_db_pid="$db_pid"
