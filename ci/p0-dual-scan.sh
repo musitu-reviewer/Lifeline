@@ -3,8 +3,12 @@
 # Not a full filesystem, application, production, secret or external-target scan.
 set -euo pipefail
 umask 077
-[ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
-[ "${CI_COMMIT_REF_NAME:-}" = "integration/hospitality-v4-gitlab-recovery-20261216" ]
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  python3.14 ci/github_qualification_context.py ubuntu_p0_dual_scan
+else
+  [ "${CI:-}" = true ] && [ "${CI_PROJECT_ID:-}" = 90373863 ]
+  [ "${CI_COMMIT_REF_NAME:-}" = "integration/hospitality-v4-gitlab-recovery-20261216" ]
+fi
 [ "$(id -u)" = 0 ]
 repo=$(pwd); out="$repo/foundation-evidence"
 [ -s "$out/dpkg-inventory.tsv" ] && [ -s "$out/p0-native.json" ]
