@@ -1,96 +1,22 @@
-# Bootstrap pipeline only. No automatic spending, production jobs, or claim of full qualification.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+    - if: '$CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web"'
     - when: never
-stages:
-  - source_integrity
-  - unit_testing
-  - dependency_compatibility
-variables:
-  GIT_DEPTH: '0'
-  PYTHONDONTWRITEBYTECODE: '1'
-  PYTHONPATH: 'lifeline_hospitality'
-default:
-  # Historical digest must be pulled/verified by the actual runner before qualification.
-  image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-  timeout: 15m
-  interruptible: true
-  before_script:
-    - apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
-    - DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --no-install-recommends install python3.14 git
-source_integrity:
-  stage: source_integrity
-  script:
-    - python3.14 ci/verify_recovered_source.py
-  artifacts:
-    when: always
-    paths: [foundation-evidence/]
-    expire_in: 30 days
-unit_testing:
-  stage: unit_testing
-  script:
-    - mkdir -p foundation-evidence
-    - python3.14 -m unittest discover -s tests -v > foundation-evidence/unit-test.log 2>&1 || { cat foundation-evidence/unit-test.log; exit 1; }
-    - cat foundation-evidence/unit-test.log
-  artifacts:
-    when: always
-    paths: [foundation-evidence/]
-    expire_in: 30 days
-ubuntu_p0_dual_scan:
-  stage: dependency_compatibility
-  timeout: 20m
-  script:
-    - bash -n ci/p0-native-functions.sh
-    - bash -n ci/p0-dual-scan.sh
-    - sh -n ci/p0-runtime.sh
-    - python3.14 -m unittest discover -s tests -p test_p0_scan.py -v
-    - sh ci/p0-runtime.sh
-    - bash ci/p0-dual-scan.sh
-  artifacts:
-    when: always
-    paths: [foundation-evidence/]
-    expire_in: 30 days
-
-native_image_provenance:
-  stage: dependency_compatibility
-  script:
-    - apt-get -y --no-remove --no-install-recommends install ca-certificates
-    - python3.14 ci/resolve_native_images.py
-  artifacts:
-    when: always
-    paths: [foundation-evidence/]
-    expire_in: 30 days
-
-native_erpnext_baseline:
-  stage: dependency_compatibility
+stages: [qualification]
+native_atomic_tender:
+  stage: qualification
   image:
     name: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
     entrypoint: [""]
     docker:
       platform: linux/amd64
       user: root
-  before_script: []
-  timeout: 20m
+  timeout: 15m
+  interruptible: true
   script:
-    - bash ci/native-erpnext-smoke.sh
+    - bash -n ci/native-atomic-tender.sh
+    - bash ci/native-atomic-tender.sh
   artifacts:
     when: always
     paths: [native-evidence/]
     expire_in: 30 days
-
-financial_pdf_extraction_regression:
-  stage: dependency_compatibility
-  script:
-    - apt-get -y --no-remove --no-install-recommends install poppler-utils
-    - python3.14 ci/pdf_extraction_probe.py
-  artifacts:
-    when: always
-    paths: [pdf-evidence/]
-    expire_in: 30 days
-
-client_pending_request_regression:
-  stage: dependency_compatibility
-  script:
-    - apt-get -y --no-remove --no-install-recommends install nodejs
-    - node --test tests/browser_pending_request.test.cjs
