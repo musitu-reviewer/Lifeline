@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "classification": "RECOVERY_EVIDENCE_NOT_RELEASE",
+  "historical_source": {
+    "custody": "GitLab project 90373863; original objects not imported into public GitHub",
+    "commit": "cf9e48b7747b942ba484e49430a1885cd28178cf",
+    "source_transfer_sha256": "b9dee63e73a22fb508a3f19c8a6b5d94f747584d14750978b6442d723fc3742f",
+    "transfer_manifest_sha256": "c111ef4f1c963e8cd607c0d2f8968ca676377d981cddde51b96cb2f2892d8a9c",
+    "source_file_sha256_matches": 68,
+    "git_blob_matches": 69,
+    "git_tree_blob_count": 70,
+    "initial_readme_blob": "ed250de43da3925663d1fe8dfba99872372b46a7",
+    "original_source_bytes": "VERIFIED_AGAINST_TRANSFER_AND_GITLAB_TREE",
+    "github_original_object": "NOT_PRESENT"
+  },
+  "archive": {
+    "name": "LIFELINE_PHASE1_ENGINEERING_EVIDENCE_20261214.zip",
+    "size_bytes": 166011561,
+    "sha256": "e0424c26d6e784f885651d9f1cc2ddeeb976279a596f07edcc0ef980142af503",
+    "manifest_files_verified": 2910,
+    "original_artifacts": [
+      16718178999,
+      16718990030,
+      16732204010,
+      16732648409,
+      16733241428,
+      16735028186,
+      16735109338,
+      16736636073,
+      16739880909,
+      16751066787
+    ],
+    "historical_security_run": 49256108192,
+    "scope": "Earlier scan/SBOM/license evidence, not later cumulative image or scans"
+  },
+  "latest_original_cumulative": {
+    "run": 49609084968,
+    "artifact": 16917065638,
+    "status": "NOT_RECOVERED_ORIGINAL_REPOSITORY_HTTP_404"
+  },
+  "recovered_native_financial": {
+    "run": 49769585275,
+    "job": 153324813260,
+    "artifact": 16984018424,
+    "status": "PASS_SCOPED_SYNTHETIC_NATIVE_ONLY"
+  },
+  "guest_workflow": {
+    "status": "ORIGINAL_NOT_RECOVERED",
+    "same_page_blob_on_six_refs": "5f97b5b69411a8d44e4637a2ee1d5dfc163f5fb1c71459ff87faa39666b05db5",
+    "implementation_scope": "New explicit synthetic fixture guest association at check-in; no customer data or production guest onboarding",
+    "red_test": "Added browser boundary contract; run required"
+  },
+  "release_authorized": false
+}

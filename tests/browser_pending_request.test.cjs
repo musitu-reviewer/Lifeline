@@ -26,7 +26,7 @@ async function loadPage(store,post,actor="reception@example.test"){
   const window={confirm:()=>true,sessionStorage:store,location:{origin:"https://lifeline-v4.test"}};
   const frappe={pages:{"lifeline-reception":{}},session:{user:actor},ui:{make_app_page:()=>({main:[root]})},user:{has_role:()=>false},set_route:()=>{},call:async({method,args,type})=>{
     if(type==="POST")return post(method,args);
-    if(method.endsWith(".room_board"))return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};
+    if(method.endsWith(".room_board"))return {message:{classification:"SYNTHETIC",server_utc:"2026-12-16T06:00:00Z",guest_choices:[{id:"LIFELINE SYNTHETIC GUEST",label:"Synthetic guest"}],rooms:[{room:"TEST-01",room_label:"Fixture",readiness:"READY"}]}};
     if(method.endsWith(".current_shift"))return {message:null};
     return {message:[]};
   }};
@@ -35,7 +35,7 @@ async function loadPage(store,post,actor="reception@example.test"){
   frappe.pages["lifeline-reception"].on_page_load({});
   await flush();
   const find=(tag,label)=>descendants(root).find(x=>x.tagName===tag&&(label===undefined||x.textContent===label));
-  async function start(){const input=descendants(root).find(x=>x.tagName==="input"&&x.type==="datetime-local");assert.ok(input,"Actual room deadline input");input.value="2026-12-16T12:00";const b=find("button","Start stay");assert.ok(b,"Actual start-stay control");b.click();await flush();}
+  async function start(){const input=descendants(root).find(x=>x.tagName==="input"&&x.type==="datetime-local");assert.ok(input,"Actual room deadline input");input.value="2026-12-16T12:00";const guest=find("select");if(guest)guest.value="LIFELINE SYNTHETIC GUEST";const b=find("button","Start stay");assert.ok(b,"Actual start-stay control");b.click();await flush();}
   async function retry(){const b=find("button","Retry unresolved request");assert.ok(b,"Actual retry control");b.click();await flush();}
   return {root,start,retry};
 }
@@ -67,4 +67,20 @@ test("authoritative success clears pending state and admits a later new command"
   page=await loadPage(store,post);await page.start();
   assert.equal(calls.length,2);
   assert.notEqual(calls[1][1],calls[0][1],"New command after definitive success uses a fresh key");
+});
+
+test("reception binds an explicitly selected native synthetic guest to a check-in request",async()=>{
+  const store=storage(),calls=[];
+  const page=await loadPage(store,async(method,args)=>{calls.push([method,args]);return {message:{room:"TEST-01",stay_id:"SYNTH-01",revision:1,state:"ACTIVE",guest_customer:"LIFELINE SYNTHETIC GUEST"}};});
+  const select=descendants(page.root).find(x=>x.tagName==="select");
+  assert.ok(select,"Actual approved guest selection control required");
+  const input=descendants(page.root).find(x=>x.tagName==="input"&&x.type==="datetime-local");
+  input.value="2026-12-16T12:00";
+  const button=descendants(page.root).find(x=>x.tagName==="button"&&x.textContent==="Start stay");
+  select.value="";button.click();await flush();
+  assert.equal(calls.length,0,"No check-in without explicit guest selection");
+  await page.start();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],"lifeline_hospitality.api.check_in");
+  assert.equal(calls[0][1].customer,"LIFELINE SYNTHETIC GUEST");
 });
