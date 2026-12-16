@@ -1,8 +1,8 @@
 {
   "classification": "PUBLIC_BRANCH_HEAD_SNAPSHOT",
-  "source_branch": "qualification/hospitality-v4-ubuntu-python-install-20261216",
-  "source_commit": "fade08a3129531ad6378addaf23d8ab7b8942b0c",
-  "source_files": 103,
+  "source_branch": "qualification/hospitality-v4-opencv-system-codecs-20261216",
+  "source_commit": "a2cf67d08ae68ef013a496201570825101e98d6d",
+  "source_files": 107,
   "customer_name_redacted_paths": [
     "BUILD_03_DELTA.md",
     "TARGET_QUALIFICATION.md",
