@@ -1,0 +1,11 @@
+{
+  "doctype": "Print Format",
+  "name": "LIFELINE Synthetic Cash Receipt",
+  "doc_type": "Payment Entry",
+  "module": "Lifeline Hospitality",
+  "standard": "Yes",
+  "custom_format": 1,
+  "print_format_type": "Jinja",
+  "html": "<div style=\"width:70mm;max-width:100%;font:12px monospace;color:#000;overflow-wrap:anywhere\">\n{% if doc.docstatus == 1 and doc.company == \"LIFELINE SYNTHETIC\" and doc.payment_type == \"Receive\" and doc.paid_to_account_currency == \"USD\" %}\n<p style=\"text-align:center;font-weight:bold\">LIFELINE SYNTHETIC<br>TEST RECEIPT \u2014 NOT FISCAL</p><hr>\n<p>Payment ref: {{ doc.name | e }}<br>Date: {{ doc.posting_date | e }}</p>\n<p>Received USD: {{ doc.get_formatted(\"received_amount\") | e }}</p>\n{% for row in doc.references %}<p>{{ row.reference_doctype | e }}: {{ row.reference_name | e }}</p>{% endfor %}\n<hr><p>TEST OUTPUT ONLY. No proof of fiscalisation or physical printing. No customer data.</p>\n{% else %}<p>Receipt source not admitted.</p>{% endif %}\n</div>",
+  "disabled": 0
+}

@@ -1,0 +1,99 @@
+{
+  "doctype": "DocType",
+  "name": "Lifeline Stay",
+  "module": "Lifeline Hospitality",
+  "autoname": "hash",
+  "engine": "InnoDB",
+  "field_order": [
+    "room",
+    "state",
+    "revision",
+    "started_at",
+    "due_at",
+    "checked_out_at",
+    "actor",
+    "sales_invoice",
+    "billed_minor",
+    "tariff_ref"
+  ],
+  "fields": [
+    {
+      "fieldname": "room",
+      "label": "Room",
+      "fieldtype": "Link",
+      "options": "Lifeline Room",
+      "reqd": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "options": "ACTIVE\nCHECKED_OUT",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "Int",
+      "reqd": 1
+    },
+    {
+      "fieldname": "started_at",
+      "label": "Started UTC",
+      "fieldtype": "Datetime",
+      "reqd": 1
+    },
+    {
+      "fieldname": "due_at",
+      "label": "Due UTC",
+      "fieldtype": "Datetime",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "checked_out_at",
+      "label": "Checkout UTC",
+      "fieldtype": "Datetime"
+    },
+    {
+      "fieldname": "actor",
+      "label": "Actor",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1
+    },
+    {
+      "fieldname": "sales_invoice",
+      "label": "Native sales invoice",
+      "fieldtype": "Link",
+      "options": "Sales Invoice",
+      "read_only": 1
+    },
+    {
+      "fieldname": "billed_minor",
+      "label": "Billed minor units (native snapshot)",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "tariff_ref",
+      "label": "Native Item Price",
+      "fieldtype": "Link",
+      "options": "Item Price",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "track_changes": 1,
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "allow_rename": 0,
+  "istable": 0,
+  "issingle": 0
+}

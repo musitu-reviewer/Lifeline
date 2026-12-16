@@ -1,0 +1,16 @@
+{
+  "doctype": "Page",
+  "name": "lifeline-reception",
+  "page_name": "lifeline-reception",
+  "title": "LIFELINE Reception",
+  "module": "Lifeline Hospitality",
+  "standard": "Yes",
+  "roles": [
+    {
+      "role": "Lifeline Reception"
+    },
+    {
+      "role": "Lifeline Manager"
+    }
+  ]
+}

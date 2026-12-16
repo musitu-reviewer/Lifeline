@@ -1,0 +1,109 @@
+{
+  "doctype": "DocType",
+  "name": "Lifeline Receipt Intent",
+  "module": "Lifeline Hospitality",
+  "autoname": "field:intent_id",
+  "engine": "InnoDB",
+  "field_order": [
+    "intent_id",
+    "payment",
+    "original_id",
+    "copy_no",
+    "reason",
+    "state",
+    "attempt_id",
+    "attempt_actor",
+    "created_by",
+    "last_event_at",
+    "copy_sequence",
+    "transport_issued_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "intent_id",
+      "label": "Intent Id",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "payment",
+      "label": "Payment",
+      "fieldtype": "Link",
+      "options": "Payment Entry",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "original_id",
+      "label": "Original Id",
+      "fieldtype": "Link",
+      "options": "Lifeline Receipt Intent"
+    },
+    {
+      "fieldname": "copy_no",
+      "label": "Copy No",
+      "fieldtype": "Int",
+      "default": "0"
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "options": "PENDING\nDISPATCHING\nUNKNOWN\nDRIVER_ACCEPTED\nPHYSICAL_CONFIRMED",
+      "reqd": 1
+    },
+    {
+      "fieldname": "attempt_id",
+      "label": "Attempt Id",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "attempt_actor",
+      "label": "Attempt Actor",
+      "fieldtype": "Link",
+      "options": "User"
+    },
+    {
+      "fieldname": "created_by",
+      "label": "Created By",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1
+    },
+    {
+      "fieldname": "last_event_at",
+      "label": "Last Event At",
+      "fieldtype": "Datetime"
+    },
+    {
+      "fieldname": "copy_sequence",
+      "label": "Copy Sequence",
+      "fieldtype": "Int",
+      "default": "0"
+    },
+    {
+      "fieldname": "transport_issued_at",
+      "label": "One-use transport admission (UTC)",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "track_changes": 1,
+  "allow_rename": 0,
+  "istable": 0,
+  "issingle": 0,
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

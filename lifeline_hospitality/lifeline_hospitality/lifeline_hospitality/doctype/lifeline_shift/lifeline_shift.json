@@ -1,0 +1,96 @@
+{
+  "doctype": "DocType",
+  "name": "Lifeline Shift",
+  "module": "Lifeline Hospitality",
+  "autoname": "hash",
+  "engine": "InnoDB",
+  "field_order": [
+    "cashier",
+    "company",
+    "cash_account",
+    "state",
+    "opened_at",
+    "closed_at",
+    "opening_minor",
+    "opening_native_minor",
+    "result_json",
+    "close_reason"
+  ],
+  "fields": [
+    {
+      "fieldname": "cashier",
+      "label": "Cashier",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "cash_account",
+      "label": "Cash Account",
+      "fieldtype": "Link",
+      "options": "Account",
+      "reqd": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "options": "OPEN\nCLOSED\nREVIEW_REQUIRED",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "opened_at",
+      "label": "Opened At",
+      "fieldtype": "Datetime",
+      "reqd": 1
+    },
+    {
+      "fieldname": "closed_at",
+      "label": "Closed At",
+      "fieldtype": "Datetime"
+    },
+    {
+      "fieldname": "opening_minor",
+      "label": "Opening Minor",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "opening_native_minor",
+      "label": "Opening Native Minor",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "result_json",
+      "label": "Result Json",
+      "fieldtype": "Long Text"
+    },
+    {
+      "fieldname": "close_reason",
+      "label": "Close Reason",
+      "fieldtype": "Small Text"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "track_changes": 1,
+  "allow_rename": 0,
+  "istable": 0,
+  "issingle": 0,
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}
