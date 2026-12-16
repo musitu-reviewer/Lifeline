@@ -166,6 +166,12 @@ cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"; chmod 644 "$tmp/
 cp "$repo/ci/github_qualification_context.py" "$tmp/github_qualification_context.py"; chmod 644 "$tmp/github_qualification_context.py"
 mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 "$tmp/durable"
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  # Exercise actual transaction interruption before commitment. No durable
+  # fixture records may survive; the following lost-ack case must still work.
+  precommit_rc=0
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase abort-before-commit || precommit_rc=$?
+  [ "$precommit_rc" -eq 74 ]
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase verify-precommit-abort | tee "$out/precommit-exit-rollback.json"
   lost_ack_rc=0
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record-unacknowledged || lost_ack_rc=$?
   [ "$lost_ack_rc" -eq 75 ]

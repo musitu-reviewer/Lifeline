@@ -49,7 +49,7 @@ def verify(frappe,state):
     return evidence
 
 
-def record(frappe,path,lose_ack=False):
+def record(frappe,path,lose_ack=False,abort_before_commit=False):
     from lifeline_hospitality import api, accounting, shifts
     require(not path.exists(),"State file already exists")
     require(not any(count(frappe).values()),"Fresh zero-transaction site required")
@@ -67,6 +67,12 @@ def record(frappe,path,lose_ack=False):
     state["ledger"]=verify(frappe,state)
     state["counts"]=count(frappe)
     require(state["counts"]["Payment Entry"]==1 and state["counts"]["Sales Invoice"]==1 and state["counts"]["Lifeline Receipt Intent"]==1,"Unexpected committed fixture counts")
+    if abort_before_commit:
+        # The transaction contains all expected native effects, but the worker
+        # exits without commit. The independent successor must observe zero
+        # durable effects and must be able to acquire the same finance admission.
+        require(not lose_ack,"Mutually exclusive interruption modes")
+        os._exit(74)
     if lose_ack:
         # Private test oracle, not a client response. A new process must
         # independently prove commitment before accepting this oracle.
@@ -80,6 +86,18 @@ def record(frappe,path,lose_ack=False):
     with path.open("x") as stream:
         json.dump(state,stream,indent=2);stream.flush();os.fsync(stream.fileno())
     print(json.dumps({"classification":"SYNTHETIC_NATIVE_DURABILITY_WRITE","counts":state["counts"],"release_authorized":False}))
+
+
+def verify_precommit_abort(frappe,path):
+    from lifeline_hospitality.finance_guard import LOCK_NAME
+    require(not path.exists(),"Interrupted transaction unexpectedly wrote oracle")
+    require(not any(count(frappe).values()),"Uncommitted transaction left durable effects")
+    require(frappe.db.sql("SELECT IS_USED_LOCK(%s)",(LOCK_NAME,))[0][0] is None,
+            "Terminated connection retained finance admission")
+    print(json.dumps({"classification":"SYNTHETIC_NATIVE_PRECOMMIT_EXIT_ROLLBACK",
+                      "counts":count(frappe),"finance_lock_released":True,
+                      "transport_fault_injection":"APPLICATION_PROCESS_EXIT_ONLY",
+                      "release_authorized":False}))
 
 
 def reconcile_lost_ack(frappe,path):
@@ -120,7 +138,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sites-path",type=Path,required=True)
     parser.add_argument("--state",type=Path,required=True)
-    parser.add_argument("--phase",choices=("record","replay","record-unacknowledged","reconcile-unacknowledged"),required=True)
+    parser.add_argument("--phase",choices=("record","replay","record-unacknowledged","reconcile-unacknowledged","abort-before-commit","verify-precommit-abort"),required=True)
     a=parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS")=="true":
         from github_qualification_context import validate
@@ -139,7 +157,13 @@ def main():
         require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Exact synthetic company required")
         from lifeline_hospitality import api
         api._gate()
-        if a.phase=="record-unacknowledged":
+        if a.phase=="abort-before-commit":
+            require(os.environ.get("GITHUB_ACTIONS")=="true","GitHub synthetic process interruption only")
+            record(frappe,a.state,abort_before_commit=True)
+        elif a.phase=="verify-precommit-abort":
+            require(os.environ.get("GITHUB_ACTIONS")=="true","GitHub synthetic reconciliation only")
+            verify_precommit_abort(frappe,a.state)
+        elif a.phase=="record-unacknowledged":
             require(os.environ.get("GITHUB_ACTIONS")=="true","GitHub synthetic process interruption only")
             record(frappe,a.state,lose_ack=True)
         elif a.phase=="reconcile-unacknowledged":
