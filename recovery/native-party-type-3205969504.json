@@ -1,0 +1,15 @@
+{
+  "classification": "NATIVE_SYNTHETIC_ACCOUNTING_FIXTURE_REMEDIATION",
+  "observed_commit": "b83060e92570d11613fc56009d55cae4d1c75d78",
+  "pipeline_id": 3205969504,
+  "job_id": 19024646389,
+  "corroborating_jobs": [
+    19024663434,
+    19024661569
+  ],
+  "failure": "ERPNext GL validation: Customer is not a valid Party Type",
+  "change": "Provision Customer/Receivable Party Type through native document API; reject inconsistent existing type; retain all native validations.",
+  "red": "OBSERVED_IN_NATIVE_CI",
+  "green": "NOT_RUN",
+  "release_authorized": false
+}

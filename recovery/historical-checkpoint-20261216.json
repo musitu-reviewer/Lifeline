@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "classification": "CONTINUATION_RECORD_NOT_SOURCE_BACKUP_NOT_RELEASE",
+  "repository": "https://github.com/tallyvans-mus/engineering-forge",
+  "branch": "integration/hospitality-v4-native-stack-20261213",
+  "last_confirmed_commit": "98f9f4fcd2fdcc84f5c9dda1feb75f3b3e4b82d544170deebd6c3e14fce28647",
+  "prior_checkpoint_commit": "5f41eaa842b59cbf463d4aa19193474970811902721c800f693b3a9fa478172a",
+  "prior_checkpoint_path": "docs/lifeline-v4-security-continuation-2026-12-15-ubuntu-toolchain-native-gates.json",
+  "blocker": {"status": "BLOCKED_GITHUB_ACCOUNT_SUSPENDED", "http_status": 403, "message": "Sorry. Your account was suspended", "affected": ["commit", "repository read", "workflow inspection", "artifact retrieval"], "latest_head_after_suspension": "UNVERIFIED"},
+  "release_authorized": false,
+  "production_deployed": false,
+  "scanner_waivers": false,
+  "release_targets": {"critical_max": 0, "high_max": 47, "secrets_max": 0, "libxml2_critical_max": 0, "util_linux_high_max": 0, "native_financial": "PASS", "native_browser": "PASS", "financial_document_integrity": "PASS", "authentication_authorization": "PASS", "transaction_recovery": "PASS", "scanner_coverage": "PASS", "application_compatibility": "PASS"},
+  "last_cumulative": {"run": 49609084968, "job": 152773222350, "artifact": 16917065638, "critical": 1, "high": 82, "secrets": 0, "financial_print": "FAIL", "full_browser": "NOT_ESTABLISHED"},
+  "scoped_evidence": {
+    "ubuntu_base": {"run": 49614352519, "artifact": 16914149086, "sha256": "d773f1e70320d0e88590b2e8c0062ee7a78b57739c82daedaf2118d320a7ed33", "libxml2": "2.15.2+dfsg-0.1ubuntu0.3", "util_linux": "2.41.3-3ubuntu2.4", "critical": 0, "high": 0, "secrets": 0, "scope": "ISOLATED_OS", "legacy_lastlog_equivalence": "NOT_ESTABLISHED"},
+    "ubuntu_python": {"run": 49632671217, "job": 152857735066, "artifact": 16923744144, "sha256": "86532e1015045257ddbe728db408c6208ed2c027f4af76d86edccb1d03f64dfc", "runtime_dependencies": 223, "native_imports": "PASS", "opencv_ffmpeg_codec_linkage": "PASS", "trivy": {"critical": 0, "high": 4}, "grype": {"critical": 3, "high": 36}, "secrets": 0, "overall": "FAIL"},
+    "ubuntu_node": {"run": 49633029620, "job": 152859035150, "artifact": 16922504943, "sha256": "5d5a167fe4db6850a2085ae5d61ff66aa6ced3b66a61166c3631e0dc99c987f8", "node": "24.24.0", "yarn": "1.22.22", "six_builds": "PASS", "native_addons": "PASS", "both_scanners": {"critical": 1, "high": 41}, "p0_findings": 0, "secrets": 0, "overall": "FAIL"},
+    "exact_residual_inventory": {"run": 49714665138, "job": 153143365998, "artifact": 16959734391, "sha256": "09bd8b7a3dc5b80e1442bac91811af46751170e0692b2aa159fb74b9d33bcae1", "status": "PASS", "commit": "57299ab011604d67bf2f411c4b80101938961c4bc20cc01d3c3066e107011619"}
+  },
+  "latest_python_correction": {"commit": "98f9f4fcd2fdcc84f5c9dda1feb75f3b3e4b82d544170deebd6c3e14fce28647", "workflow": ".github/workflows/hospitality-v4-ubuntu-python-app-portability.yml", "run": 49714768623, "last_observed_status": "QUEUED", "current_result": "INACCESSIBLE", "changes": ["Reuse verified exact source-built OpenCV wheel with archive and wheel digest verification", "Apply authenticated Ubuntu base upgrades", "Qualify signed publisher restic 0.20.0 replacement with cross-version encrypted backup and restore", "Retain complete package inventory and independent scan gates"]},
+  "residuals": {"python": {"restic_go1.25.0": {"critical": 3, "high": 32}, "glibc_2.43-2ubuntu2.7": {"high": 3}, "pdfkit_1.0.0": {"high": 1}}, "node": {"loader-utils_0.2.17": {"critical": 1}, "glibc": {"high": 3}, "other_high": 38}},
+  "node_uncommitted_correction": {"status": "REJECTED_HTTP_403", "intended": "Qualify unused compiler closure removal with existing strict graph and asset verification on Ubuntu, upgrade signed OS packages. Review and reimplement against current HEAD after authorized access returns. Not a saved source patch."},
+  "financial_browser": {"prior_scoped_passes": ["100 identical payment requests successful", "native general ledger balancing", "transaction restart and browser authority outage recovery", "refunds", "reservation advances", "paid extension and multi-refund", "dual currency", "responsive keyboard and alert replay"], "plutoprint": {"invoices_tested": 17, "invoice_text_failures": 17, "invoice_pagination_failures": 0, "payment_entries_tested": 21, "payment_text_failures": 21, "payment_pagination_failures": 18}, "renderer_default_changed": false, "full_acceptance": "NOT_PASSED"},
+  "resume_order": ["Restore authorized GitHub access through official support; recover actual branch HEAD and concurrent changes", "Inspect run 49714768623 and exact artifacts; correct demonstrated failures", "Requalify unused legacy compiler removal and residual Node dependencies on signed Ubuntu runtime", "Qualify PDFKit replacement and native print parity without weakening security or financial assertions", "Complete full native browser and financial acceptance on a single actual candidate", "Verify same candidate meets all release gates with both scanners and preserve evidence"],
+  "limitations": ["This is a reconstruction from verified conversation records, not a fresh repository export or binary backup", "GitHub artifacts and source files cannot currently be downloaded", "No new cumulative closure claimed; isolated counts must not be added or subtracted as product deltas", "Runner expenditure not independently verified", "No full production candidate qualified"]
+}

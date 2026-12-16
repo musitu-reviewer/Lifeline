@@ -1,0 +1,22 @@
+{
+  "classification": "NATIVE_FIXTURE_FAILURE_AND_PROPOSED_CORRECTION_NOT_RELEASE",
+  "observed_commit": "342d176a2acc8cebe810cbbf2aa24748a2004592",
+  "pipeline_id": 3205887810,
+  "job_id": 19024112965,
+  "result": "FAIL",
+  "failure": "ValueError: No native leaf Customer Group",
+  "verified_prior_steps": [
+    "isolated wheel build",
+    "wheel installation and dependency consistency",
+    "Frappe 16.65.0 installation",
+    "ERPNext 16.63.0 installation",
+    "LIFELINE 0.1.0 installation",
+    "company creation progressed past Transit warehouse error"
+  ],
+  "wheel_sha256": "6a36e4f3129e93d46ecf3f08f90a2369d6f6f5142022dcae99e18c73423c9eac",
+  "change": "Provision missing native Customer Group, Territory and Item Group leaves using existing unique root or create root on empty tree through native document API; verify resulting leaf. Existing site and synthetic guard unchanged.",
+  "red": "Observed actual CI fixture failure",
+  "green": "NOT_RUN",
+  "production_authorized": false,
+  "remaining": "Re-run native fixture on exact corrected revision within verified included compute allowance; continue accounting, browser and recovery acceptance."
+}
