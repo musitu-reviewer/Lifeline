@@ -50,13 +50,14 @@ if [ "$state" = present ]; then
   grep -F 'go1.27.3' "$out/pebble-original-build-info.txt"
   mkdir "$work/pebble-context"
   cp qualified-tari-pebble/pebble "$work/pebble-context/pebble"
-  printf '%s  %s\n' 8982c427a40a2f402a7c5ab1a5d5f2277b57372c976b554f5a2f90280738227f "$work/pebble-context/pebble" | sha256sum -c -
+  expected_pebble=$(cut -d ' ' -f 1 qualified-tari-pebble/binary.sha256)
+  printf '%s  %s\n' "$expected_pebble" "$work/pebble-context/pebble" | sha256sum -c -
   cp qualified-tari-pebble/report.json "$out/pebble-source-report.json"
   docker tag lifeline-tari-runtime:qualification lifeline-tari-pre-pebble:qualification
   printf '%s\n' 'FROM lifeline-tari-pre-pebble:qualification' 'USER root' 'COPY --chmod=0755 pebble /usr/bin/pebble' 'USER 65534:65534' > "$work/pebble-context/Dockerfile"
   docker build --network none --platform linux/amd64 -t lifeline-tari-runtime:qualification "$work/pebble-context"
   "${old_runtime[@]}" -ec 'sha256sum /usr/bin/pebble; /usr/bin/pebble --help >/dev/null' > "$out/pebble-integrated-sha256.txt"
-  grep -Fx '8982c427a40a2f402a7c5ab1a5d5f2277b57372c976b554f5a2f90280738227f  /usr/bin/pebble' "$out/pebble-integrated-sha256.txt"
+  grep -Fx "$expected_pebble  /usr/bin/pebble" "$out/pebble-integrated-sha256.txt"
 else
   test "$state" = absent
   printf '%s\n' 'No original Pebble executable; no additional service installed.' > "$out/pebble-integration-note.txt"
@@ -113,7 +114,7 @@ tr=[r for r in t["Results"] if str(r.get("Target","")).lstrip("/").split(" (")[0
 if state=="present":
     modules=[a for a in rows if a["name"]=="github.com/canonical/pebble" and a["type"]=="go-module"]
     assert modules and all(a.get("metadata",{}).get("goCompiledVersion")=="go1.27.5" for a in modules)
-    assert any(a["name"]=="golang.org/x/net" and a["version"]=="v0.62.0" for a in rows)
+    assert any(a["name"]=="golang.org/x/net" and a["version"]=="v0.64.0" for a in rows)
     assert any(r.get("Packages") for r in tr)
 else:
     assert state=="absent" and not rows and not tr

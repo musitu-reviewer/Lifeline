@@ -156,14 +156,14 @@ jobs:
           gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17042064526 | jq -e '.workflow_run.id==49893374494 and .expired==false and .digest=="sha256:e6894c72c7c44814663b3a9eb86d544c0b0c594a7c56fb01a469fbc623d25af2"' >/dev/null
           run_ok 49899859376 f6a0e89d5957bf6e636e743d5363137842fd270c1292073236ade144294deaaf
           artifact_ok 17044789442 49899859376 official-scanner-release-49899859376-1 sha256:f8edfb4f9bafb4a0449f5022da9e927454bababaef31477f155c465c2cefd313
-          run_ok 49897480683 f1dbf5f5e2cadbe848ec6ca5581894faea6e7f39ce477a49877df6147b3aa204
-          artifact_ok 17043374881 49897480683 pebble-upstream-49897480683 sha256:24b6dd3fde0e538bf7d4c21fdbc655c4985e982b32e0670c2074a93cfbc36224
+          run_ok 49914175565 55ad9725331964138470df72035a82a7a80cbe6d5144399b8cd6b7f5c73a31a1
+          artifact_ok 17051748574 49914175565 pebble-xnet-49914175565-1 sha256:bd6791fe13c9c372964316a7b7bff08f98f08b93eefca90ac9d3791544485865
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49897480683
-          name: pebble-upstream-49897480683
+          run-id: 49914175565
+          name: pebble-xnet-49914175565-1
           path: qualified-pebble-transfer
       - name: Verify exact Pebble build bytes and provenance
         run: |
@@ -171,8 +171,9 @@ jobs:
           cd qualified-pebble-transfer
           sha256sum -c SHA256SUMS
           sha256sum -c binary.sha256
-          printf '%s  %s\n' 8982c427a40a2f402a7c5ab1a5d5f2277b57372c976b554f5a2f90280738227f pebble | sha256sum -c -
-          jq -e '.classification=="SCOPED_UPSTREAM_PEBBLE_GIT_REVISION_REBUILD" and .revision=="bad280dd3d3142a913ab8ce009a31992f4bfcd1c" and .patched_go=="1.27.5" and .offline_build=="PASS" and .repeat_build=="PASS" and .vcs_metadata_verified==true and .release_authorized==false' report.json >/dev/null
+          grep -Ex '[a-f0-9]{64}  pebble' binary.sha256
+          test "$(wc -l < binary.sha256)" = 1
+          jq -e '.classification=="SCOPED_PEBBLE_XNET_DEPENDENCY_REBUILD" and .upstream_revision=="bad280dd3d3142a913ab8ce009a31992f4bfcd1c" and .patched_go=="1.27.5" and .offline_build=="PASS" and .repeat_build=="PASS" and .vcs_modified==true and .xnet=="v0.64.0" and .client_tests=="PASS" and .release_authorized==false' report.json >/dev/null
           go version -m pebble | tee /tmp/lifeline-pebble-build-info.txt
           grep -E 'go1[.]27[.]5$' /tmp/lifeline-pebble-build-info.txt
           grep -F 'vcs.revision=bad280dd3d3142a913ab8ce009a31992f4bfcd1c' /tmp/lifeline-pebble-build-info.txt
@@ -392,7 +393,8 @@ jobs:
             printf '%s\n' 'FROM lifeline-ubuntu-pre-pebble:qualification' 'USER root' 'COPY --chmod=0755 pebble /usr/bin/pebble' 'USER lifeline' > "$work/pebble-context/Dockerfile"
             docker build --network none --platform linux/amd64 -t lifeline-ubuntu-runtime:qualification "$work/pebble-context"
             "${runtime[@]}" -ec 'sha256sum /usr/bin/pebble; /usr/bin/pebble --help >/dev/null' > "$out/pebble-integrated-sha256.txt"
-            grep -Fx '8982c427a40a2f402a7c5ab1a5d5f2277b57372c976b554f5a2f90280738227f  /usr/bin/pebble' "$out/pebble-integrated-sha256.txt"
+            expected_pebble=$(cut -d ' ' -f 1 qualified-pebble-transfer/binary.sha256)
+            grep -Fx "$expected_pebble  /usr/bin/pebble" "$out/pebble-integrated-sha256.txt"
           else
             test "$state" = absent
             printf '%s\n' 'No original Pebble executable in reconstructed image; no new service installed.' > "$out/pebble-integration-note.txt"
@@ -420,7 +422,7 @@ jobs:
           trivy_rows=[r for r in trivy["Results"] if str(r.get("Target","")).lstrip("/").split(" (")[0]=="usr/bin/pebble"]
           if state=="present":
               assert module and all(a.get("metadata",{}).get("goCompiledVersion")=="go1.27.5" for a in module), "Syft must identify the rebuilt Go executable"
-              assert any(a["name"]=="golang.org/x/net" and a["version"]=="v0.62.0" for a in rows), "Syft must preserve dependency coverage"
+              assert any(a["name"]=="golang.org/x/net" and a["version"]=="v0.64.0" for a in rows), "Syft must preserve dependency coverage"
               assert any(r.get("Packages") for r in trivy_rows), "Trivy must retain Pebble package coverage"
           else:
               assert state=="absent" and not rows and not trivy_rows

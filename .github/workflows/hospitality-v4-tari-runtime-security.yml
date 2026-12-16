@@ -64,14 +64,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/musitu-reviewer/Lifeline/actions/runs/49897480683 | jq -e '.head_sha=="f1dbf5f5e2cadbe848ec6ca5581894faea6e7f39ce477a49877df6147b3aa204" and .conclusion=="success"' >/dev/null
-          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17043374881 | jq -e '.workflow_run.id==49897480683 and .expired==false and .digest=="sha256:24b6dd3fde0e538bf7d4c21fdbc655c4985e982b32e0670c2074a93cfbc36224"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49914175565 | jq -e '.head_sha=="55ad9725331964138470df72035a82a7a80cbe6d5144399b8cd6b7f5c73a31a1" and .conclusion=="success"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17051748574 | jq -e '.workflow_run.id==49914175565 and .expired==false and .digest=="sha256:bd6791fe13c9c372964316a7b7bff08f98f08b93eefca90ac9d3791544485865"' >/dev/null
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49897480683
-          name: pebble-upstream-49897480683
+          run-id: 49914175565
+          name: pebble-xnet-49914175565-1
           path: qualified-tari-pebble
       - name: Verify exact transferred executable and build provenance
         run: |
@@ -79,8 +79,9 @@ jobs:
           cd qualified-tari-pebble
           sha256sum -c SHA256SUMS
           sha256sum -c binary.sha256
-          printf '%s  %s\n' 8982c427a40a2f402a7c5ab1a5d5f2277b57372c976b554f5a2f90280738227f pebble | sha256sum -c -
-          jq -e '.classification=="SCOPED_UPSTREAM_PEBBLE_GIT_REVISION_REBUILD" and .revision=="bad280dd3d3142a913ab8ce009a31992f4bfcd1c" and .patched_go=="1.27.5" and .offline_build=="PASS" and .repeat_build=="PASS" and .vcs_metadata_verified==true and .release_authorized==false' report.json >/dev/null
+          grep -Ex '[a-f0-9]{64}  pebble' binary.sha256
+          test "$(wc -l < binary.sha256)" = 1
+          jq -e '.classification=="SCOPED_PEBBLE_XNET_DEPENDENCY_REBUILD" and .upstream_revision=="bad280dd3d3142a913ab8ce009a31992f4bfcd1c" and .patched_go=="1.27.5" and .offline_build=="PASS" and .repeat_build=="PASS" and .vcs_modified==true and .xnet=="v0.64.0" and .client_tests=="PASS" and .release_authorized==false' report.json >/dev/null
       - name: Build exact model-containing image, infer offline and scan complete archive
         run: |
           bash -n ci/qualify_tari_runtime_security.sh

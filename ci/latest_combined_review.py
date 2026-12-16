@@ -8,10 +8,10 @@ files=inventory(root)
 for name in ("runtime-image/summary.json","runtime-image/trivy.json","runtime-image/syft.json","runtime-image/grype.json"):
     if name not in files:raise ValueError("Missing verified scanner input")
 summary=json.loads((root/"runtime-image/summary.json").read_text())
-if summary["severe_counts"]!={"trivy":{"critical":1,"high":109},"grype":{"critical":1,"high":108}}:raise ValueError("Unexpected candidate identity")
-main(root,out,source_run=49855987857,source_artifact=17029477335)
+if summary["severe_counts"]!={"trivy":{"critical":4,"high":12},"grype":{"critical":0,"high":11}}:raise ValueError("Unexpected candidate identity")
+main(root,out,source_run=49909818636,source_artifact=17052389968)
 report=json.loads(out.read_text())
-report["previous_combined_counts"]={"trivy":{"critical":6,"high":128},"grype":{"critical":6,"high":127}}
+report["previous_combined_counts"]={"trivy":{"critical":0,"high":65},"grype":{"critical":0,"high":64}}
 report["observed_count_delta"]={k:{s:report["previous_combined_counts"][k][s]-summary["severe_counts"][k][s] for s in ("critical","high")} for k in summary["severe_counts"]}
 report["same_scanner_database_comparison"]="NOT_ESTABLISHED"
 report["release_authorized"]=False
