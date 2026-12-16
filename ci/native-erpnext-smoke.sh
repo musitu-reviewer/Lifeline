@@ -150,6 +150,27 @@ for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/db/mysql.soc
 mariadb-admin --no-defaults --socket="$tmp/db/mysql.sock" -u root ping --silent
 printf '{"previous_pid":%s,"restarted_pid":%s,"shutdown":"CLEAN","database_ready":true}\n' "$old_db_pid" "$db_pid" > "$out/database-restart.json"
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/durability-replay.json"
+# Independently restore the encrypted synthetic logical backup into a fresh
+# data directory and a newly started cache. Keep the original DB offline.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  cp "$repo/ci/native_backup_restore.py" "$tmp/native_backup_restore.py"; chmod 600 "$tmp/native_backup_restore.py"
+  site_config="$bench_dir/sites/lifeline-v4.test/site_config.json"
+  env/bin/python "$tmp/native_backup_restore.py" backup --work "$tmp" --config "$site_config" | tee "$out/encrypted-backup.json"
+  kill -TERM "$db_pid"; wait "$db_pid"; db_pid=
+  test ! -e "$tmp/db/mysql.sock"
+  kill -TERM "$redis_pid"; wait "$redis_pid"; redis_pid=
+  mkdir "$tmp/restored-db"; chown mysql:mysql "$tmp/restored-db"
+  mariadb-install-db --no-defaults --user=mysql --datadir="$tmp/restored-db" --auth-root-authentication-method=socket --skip-test-db > "$tmp/restore-db-init.log" 2>&1
+  mariadbd --no-defaults --user=mysql --datadir="$tmp/restored-db" --bind-address=127.0.0.1 --port=13306 --socket="$tmp/restored-db/mysql.sock" --pid-file="$tmp/restored-db/mysql.pid" --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --skip-name-resolve > "$tmp/restore-db.log" 2>&1 & db_pid=$!
+  for _ in $(seq 1 60); do mariadb-admin --no-defaults --socket="$tmp/restored-db/mysql.sock" -u root ping --silent >/dev/null 2>&1 && break; sleep 1; done
+  mariadb-admin --no-defaults --socket="$tmp/restored-db/mysql.sock" -u root ping --silent
+  env/bin/python "$tmp/native_backup_restore.py" restore --work "$tmp" --config "$site_config" | tee "$out/encrypted-restore.json"
+  redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no --protected-mode yes > "$tmp/restore-redis.log" 2>&1 & redis_pid=$!
+  for _ in $(seq 1 30); do redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG && break; sleep 1; done
+  redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase replay | tee "$out/encrypted-restore-readback.json"
+  rm -f "$tmp/recovery-private/backup.aesgcm" "$tmp/recovery-key-private/key"
+fi
 # Only after verified committed restart/replay, race the same native payment key.
 cp "$repo/ci/native_concurrency.py" "$tmp/native_concurrency.py"; chmod 644 "$tmp/native_concurrency.py"
 as_frappe env/bin/python "$tmp/native_concurrency.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" | tee "$out/native-concurrency.json"

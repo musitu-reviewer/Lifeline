@@ -7,6 +7,7 @@ on:
       - '.github/workflows/hospitality-v4-native-qualification.yml'
       - 'ci/native-erpnext-smoke.sh'
       - 'ci/native_concurrency.py'
+      - 'ci/native_backup_restore.py'
       - 'ci/p0-native-functions.sh'
       - 'ci/p0-runtime.sh'
       - 'ci/p0-dual-scan.sh'
