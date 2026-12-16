@@ -1,0 +1,145 @@
+name: Hospitality V4 Pebble dependency upgrade qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-pebble-xnet-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pebble:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Bind exact preserved residual scan owner report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49912755286 | jq -e '.status=="completed" and .conclusion=="success" and .head_sha=="33a58ad0956179ed5164e017806d45d74105a027853c46731a06cf446ba7dc11"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17052227405 | jq -e '.workflow_run.id==49912755286 and .expired==false and .digest=="sha256:ec24b93152dd03b89e1f50a48b465c3876e3367aa857fda457c7fcf7c12e4e87"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49912755286
+          name: tari-residual-review-49912755286-1
+          path: exact-owner
+      - name: Qualify pinned Pebble source with a verified module upgrade
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          work=$(mktemp -d)
+          trap 'rc=$?; cp -a "$work/evidence/." evidence/; chmod -R u+w "$work"; rm -rf "$work"; exit "$rc"' EXIT
+          mkdir "$work/evidence"
+          (cd exact-owner && sha256sum -c SHA256SUMS)
+          cp exact-owner/report.json "$work/evidence/exact-owner.json"
+          jq -e '.classification=="SCOPED_TARI_RUNTIME_RESIDUAL_OWNER_REVIEW" and .image_id=="sha256:4948b188ad8bcbd4fc2ec7dc14c1b6971c6839ee2997f9410c3824eab0866864" and .severe_counts.trivy.high==2 and .severe_counts.grype.high==2 and (.owners|length)==4 and all(.owners[]; .name=="golang.org/x/net" and .installed=="v0.62.0" and .severity=="HIGH") and .release_authorized==false' "$work/evidence/exact-owner.json" >/dev/null
+          # Public Go archive acquisition uses the GitHub runner directly.
+          # No Docker registry credentials, privileged container, or private source is needed.
+          mkdir "$work/toolchain" "$work/home" "$work/cache-a" "$work/cache-b" "$work/repeat"
+          curl --proto '=https' --tlsv1.2 -fsSL 'https://go.dev/dl/?mode=json&include=all' -o "$work/go-releases.json"
+          python3 - "$work" <<'PY'
+          import json,pathlib,sys
+          root=pathlib.Path(sys.argv[1]); rows=[f for r in json.loads((root/'go-releases.json').read_text()) if r['version']=='go1.27.5' and r['stable'] for f in r['files'] if f['filename']=='go1.27.5.linux-amd64.tar.gz']
+          assert len(rows)==1 and rows[0]['kind']=='archive' and len(rows[0]['sha256'])==64
+          f=rows[0]; (root/'evidence/go-archive.json').write_text(json.dumps(f)+'\n'); (root/'go.sha256').write_text(f['sha256']+'  '+f['filename']+'\n')
+          PY
+          curl --proto '=https' --tlsv1.2 -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$work/go1.27.5.linux-amd64.tar.gz"
+          test "$(stat -c %s "$work/go1.27.5.linux-amd64.tar.gz")" = "$(jq -r .size "$work/evidence/go-archive.json")"
+          (cd "$work" && sha256sum -c go.sha256 && tar -xzf go1.27.5.linux-amd64.tar.gz -C toolchain)
+          export PATH="$work/toolchain/go/bin:/usr/bin:/bin" HOME="$work/home" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org GOMODCACHE="$work/modules" GOCACHE="$work/cache-a" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off
+          go version | grep -Fx 'go version go1.27.5 linux/amd64'
+          (
+            cd "$work"
+            git init -q source-revision
+            git -C source-revision fetch --depth=1 https://github.com/canonical/pebble.git refs/tags/v1.33.4
+            test "$(git -C source-revision rev-parse FETCH_HEAD)" = bad280dd3d3142a913ab8ce009a31992f4bfcd1c
+            git -C source-revision checkout --detach FETCH_HEAD
+            git -C source-revision rev-parse HEAD > evidence/upstream-revision.txt
+            git -C source-revision status --porcelain > evidence/upstream-status.txt
+            test ! -s evidence/upstream-status.txt
+            git -C source-revision ls-tree -r HEAD > evidence/upstream-tree.txt
+            cp source-revision/go.mod evidence/upstream-go.mod
+            cp source-revision/go.sum evidence/upstream-go.sum
+            cd source-revision
+            go mod download
+            go mod verify
+            go list -mod=readonly -m all > "$work/evidence/before-modules.txt"
+            go list -mod=readonly -m -f '{{.Version}}' golang.org/x/net | grep -Fx v0.62.0
+            # Negative control: the actual upstream dependency must fail the
+            # target-version admission before any changes are made.
+            if go list -mod=readonly -m -f '{{.Version}}' golang.org/x/net | grep -Fx v0.64.0; then exit 1; fi
+            printf '%s\n' EXPECTED_OLD_VERSION_REJECTED > "$work/evidence/red-control.txt"
+            go get golang.org/x/net@v0.64.0
+            go mod download
+            go mod verify | tee "$work/evidence/module-verification.txt"
+            go list -mod=readonly -m all > "$work/evidence/after-modules.txt"
+            go list -mod=readonly -m -f '{{.Version}}' golang.org/x/net | grep -Fx v0.64.0
+            go list -mod=readonly -deps -test ./cmd/pebble ./client >/dev/null
+            git diff --check
+            git diff -- go.mod go.sum > "$work/evidence/dependency.patch"
+            cp go.mod go.sum "$work/evidence/"
+            git status --porcelain > "$work/evidence/modified-status.txt"
+            # Only go.mod/go.sum may change. Preserve honest modified-source VCS
+            # metadata; no replacement directives or unrelated module upgrades.
+            python3 - "$work/evidence" <<'PY'
+          import pathlib,sys,re,json
+          p=pathlib.Path(sys.argv[1])
+          assert {x.strip() for x in (p/"modified-status.txt").read_text().splitlines()}=={"M go.mod","M go.sum"}
+          def graph(name):
+              lines=(p/name).read_text().splitlines()
+              assert lines[0]=="github.com/canonical/pebble"
+              rows=[x.split() for x in lines[1:]]
+              assert all(len(x)==2 for x in rows)
+              return dict(rows)
+          before,after=graph("before-modules.txt"),graph("after-modules.txt")
+          assert before.keys()<=after.keys()
+          changed={k:{"old":before.get(k),"new":v} for k,v in after.items() if before.get(k)!=v}
+          assert changed["golang.org/x/net"]=={"old":"v0.62.0","new":"v0.64.0"}
+          allowed={"golang.org/x/net","golang.org/x/sys","golang.org/x/term","golang.org/x/text","golang.org/x/crypto","golang.org/x/sync"}
+          assert set(changed)<=allowed,changed
+          for row in changed.values():
+              def ver(s):
+                  assert re.fullmatch(r"v\d+\.\d+\.\d+",s),s
+                  return tuple(map(int,s[1:].split(".")))
+              if row["old"] is not None:assert ver(row["new"])>ver(row["old"])
+          assert not re.search(r"(?m)^\s*replace\b",(p/"go.mod").read_text())
+          (p/"module-delta.json").write_text(json.dumps(changed,indent=2)+"\n")
+          PY
+            sha256sum go.mod go.sum > "$work/evidence/lock.sha256"
+          )
+          # Rebuild and test in an isolated offline namespace, preserving the
+          # actual patched dependency graph and original upstream revision.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$HOME" GOTOOLCHAIN=local GOSUMDB=sum.golang.org GOPROXY=off GOMODCACHE="$GOMODCACHE" CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOWORK=off WORK="$work" /bin/bash -ec '
+            set -o pipefail
+            cd "$WORK/source-revision"
+            sha256sum -c "$WORK/evidence/lock.sha256"
+            go mod verify
+            GOCACHE="$WORK/cache-a" go build -trimpath -buildvcs=true -mod=readonly -o "$WORK/evidence/pebble" ./cmd/pebble
+            GOCACHE="$WORK/cache-b" go build -trimpath -buildvcs=true -mod=readonly -o "$WORK/repeat/pebble" ./cmd/pebble
+            cmp "$WORK/evidence/pebble" "$WORK/repeat/pebble"
+            go version -m "$WORK/evidence/pebble" | tee "$WORK/evidence/candidate-go-build-info.txt"
+            grep -E "go1[.]27[.]5$" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -F "vcs.revision=bad280dd3d3142a913ab8ce009a31992f4bfcd1c" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -F "vcs.modified=true" "$WORK/evidence/candidate-go-build-info.txt"
+            grep -E "dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0[[:space:]]+h1:" "$WORK/evidence/candidate-go-build-info.txt"
+            "$WORK/evidence/pebble" --help > "$WORK/evidence/help.txt"
+            GOCACHE="$WORK/cache-a" go test -mod=readonly -count=1 -timeout=3m ./client | tee "$WORK/evidence/client-tests.txt"
+            sha256sum -c "$WORK/evidence/lock.sha256"
+            cd "$WORK/evidence"; sha256sum pebble > binary.sha256
+            printf "%s\n" "{\"classification\":\"SCOPED_PEBBLE_XNET_DEPENDENCY_REBUILD\",\"upstream_revision\":\"bad280dd3d3142a913ab8ce009a31992f4bfcd1c\",\"patched_go\":\"1.27.5\",\"xnet\":\"v0.64.0\",\"vcs_modified\":true,\"offline_build\":\"PASS\",\"repeat_build\":\"PASS\",\"client_tests\":\"PASS\",\"full_runtime_scan\":\"NOT_RUN\",\"release_authorized\":false}" > report.json
+          '
+          (cd "$work/evidence" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: pebble-xnet-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
