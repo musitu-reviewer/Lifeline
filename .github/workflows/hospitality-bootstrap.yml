@@ -1,0 +1,163 @@
+# Scoped migration bootstrap. No deployment, production data, or release authorization.
+name: Hospitality V4 scoped GitHub bootstrap
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-bootstrap.yml'
+      - 'ci/**'
+      - 'tests/**'
+      - 'lifeline_hospitality/**'
+      - 'MIGRATION_MANIFEST.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hospitality-bootstrap-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONPATH: lifeline_hospitality
+jobs:
+  source_provenance:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify GitHub source identity and recovered provenance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          baseline=16b59b10b297000cfef9c5783d4fb1fcb614a76376119e61a5a6c2db714986fa
+          git cat-file -e "$baseline^{commit}"
+          git merge-base --is-ancestor "$baseline" HEAD
+          mkdir -p bootstrap-evidence
+          git ls-tree -r "$baseline" > bootstrap-evidence/recovered-tree.txt
+          git diff --name-status "$baseline" HEAD > bootstrap-evidence/changes-from-recovery.txt
+          python3 - <<'PY'
+          import ast, json, os, pathlib, subprocess
+          p = pathlib.Path
+          baseline = '16b59b10b297000cfef9c5783d4fb1fcb614a76376119e61a5a6c2db714986fa'
+          m = json.loads(subprocess.check_output(['git','show',baseline+':MIGRATION_MANIFEST.json']))
+          assert m['source_project'] == 90373863
+          assert m['source_ref'] == 'bd35fd62b34cddf1c1e53154849a6675a12f3395'
+          assert m['source_file_count'] == 103 and m['unchanged_file_count'] == 93
+          assert len(m['customer_name_redacted_paths']) == 10
+          assert m['release_authorized'] is False
+          for f in p('.').rglob('*.py'):
+              ast.parse(f.read_text(encoding='utf-8'), filename=str(f))
+          for f in p('lifeline_hospitality').rglob('*.json'):
+              json.loads(f.read_text(encoding='utf-8'))
+          report = {'classification':'GITHUB_SNAPSHOT_PROVENANCE_AND_STATIC_PARSE_ONLY',
+                    'source_commit':os.environ['GITHUB_SHA'],
+                    'repository_id':os.environ['GITHUB_REPOSITORY_ID'],
+                    'run_id':os.environ['GITHUB_RUN_ID'],
+                    'run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],
+                    'snapshot_commit':baseline,
+                    'historical_gitlab_commit':m['source_ref'],
+                    'historical_original_bytes_verified':False,
+                    'release_authorized':False}
+          p('bootstrap-evidence/source-provenance.json').write_text(json.dumps(report,indent=2)+'\n')
+          PY
+          (cd bootstrap-evidence && sha256sum *.json *.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: github-source-provenance-${{ github.run_attempt }}
+          path: bootstrap-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  unit_regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run recovered application unit tests on runner Python
+        run: |
+          set -euo pipefail
+          mkdir -p bootstrap-evidence
+          python3 --version | tee bootstrap-evidence/python-version.txt
+          python3 - <<'PY' 2>&1 | tee bootstrap-evidence/unit-tests.log
+          import pathlib, unittest
+          # The original-history gate runs separately and is not silently skipped.
+          print('Scope: recovered unit suites excluding test_source_recovery.py; see historical_source_gate.', flush=True)
+          loader = unittest.TestLoader()
+          suite = unittest.TestSuite()
+          for path in sorted(pathlib.Path('tests').glob('test_*.py')):
+              if path.name != 'test_source_recovery.py':
+                  suite.addTests(loader.discover('tests', pattern=path.name))
+          assert suite.countTestCases() > 0
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() and not result.skipped else 1)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: github-unit-regression-${{ github.run_attempt }}
+          path: bootstrap-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  historical_source_gate:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Original source-transfer test (fail closed if historical objects absent)
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_source_recovery.py -v
+  client_regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run client pending-request regression
+        run: |
+          set -euo pipefail
+          mkdir -p bootstrap-evidence
+          node --version | tee bootstrap-evidence/node-version.txt
+          node --test --test-reporter=tap tests/browser_pending_request.test.cjs | tee bootstrap-evidence/client-tests.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: github-client-regression-${{ github.run_attempt }}
+          path: bootstrap-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  pdf_regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run actual PDF extraction regression
+        run: |
+          set -euo pipefail
+          command -v pdftotext
+          python3 ci/pdf_extraction_probe.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: github-pdf-regression-${{ github.run_attempt }}
+          path: pdf-evidence/
+          if-no-files-found: error
+          retention-days: 14
