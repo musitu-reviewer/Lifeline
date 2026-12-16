@@ -47,11 +47,18 @@ def _revision(v):
     return policy.parse_revision(v)
 
 def _command(operation, request_id, payload, actor, action):
-    # A unique name enforces database uniqueness. Concurrent first-use races
-    # fail/roll back one whole transaction; caller may read back using same key.
-    # Never catch duplicate errors or commit within this boundary.
+    # Serialize synthetic application commands on an existing unique row
+    # before taking any command-key gap locks. The database holds this lock
+    # until the caller's transaction commits or rolls back. Never commit or
+    # swallow a database error here. This deliberately coarse synthetic
+    # boundary does not qualify independent ERPNext writers or throughput.
+    _gate()
     cid=policy.fingerprint(operation,{"key":_key(request_id)})
     phash=policy.fingerprint(operation,payload)
+    company=frappe.db.sql("SELECT name FROM `tabCompany` WHERE name=%s FOR UPDATE",
+        ("LIFELINE SYNTHETIC",))
+    if len(company)!=1 or company[0][0]!="LIFELINE SYNTHETIC":
+        frappe.throw("Synthetic command serialization row required")
     prior=frappe.db.sql("""SELECT actor,payload_sha256,result_json
         FROM `tabLifeline Command` WHERE name=%s FOR UPDATE""",(cid,),as_dict=True)
     if prior:
