@@ -95,13 +95,44 @@ def ensure_fixture_uom(frappe):
     return uom.name
 
 
-def setup_fixture(frappe,path):
+def complete_browser_site_setup(frappe):
+    # The actual Frappe setup engine must run before Desk navigation. Do not
+    # edit installed-app completion flags, browser boot state or router logic.
+    from github_browser_context import validate
+    validate(os.environ)
+    if frappe.session.user!="Administrator" or frappe.local.site!=SITE or frappe.db.count("Company")!=0:
+        raise ValueError("Native setup requires fresh synthetic administrator fixture")
+    if frappe.conf.get("db_host")!="127.0.0.1" or int(frappe.conf.get("db_port",0))!=13306:
+        raise ValueError("Local fixture database required")
+    from frappe.utils.telemetry.pulse.client import is_enabled
+    if frappe.conf.get("pulse_api_key") or is_enabled():
+        raise ValueError("Telemetry must be unavailable in disposable fixture")
+    from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+    year=dt.date.today().year
+    result=setup_complete({"language":"English","country":"Zimbabwe","timezone":"UTC","currency":"USD",
+        "company_name":COMPANY,"company_abbr":"LFS","chart_of_accounts":"Standard",
+        "fy_start_date":f"{year}-01-01","fy_end_date":f"{year}-12-31",
+        "enable_telemetry":0})
+    if not isinstance(result,dict) or result.get("status")!="ok":
+        raise ValueError("Native setup engine did not complete")
+    completed={r.app_name:int(r.is_setup_complete or 0) for r in frappe.get_all("Installed Application",fields=["app_name","is_setup_complete"])}
+    if any(completed.get(name)!=1 for name in ("frappe","erpnext")) or frappe.db.count("Company")!=1 or not frappe.db.exists("Company",COMPANY):
+        raise ValueError("Native setup engine readback incomplete")
+    if frappe.db.get_single_value("System Settings","time_zone")!="UTC":
+        raise ValueError("Native setup changed UTC contract")
+    if any(frappe.db.count(name) for name in COUNTED):
+        raise ValueError("Native setup introduced financial fixture data")
+    frappe.db.commit()
+    print(json.dumps({"classification":"NATIVE_SYNTHETIC_SETUP_WIZARD","frappe":"PASS","erpnext":"PASS","company":"PASS","telemetry":"DISABLED","completion_flags_manually_changed":False,"release_authorized":False}),flush=True)
+
+def setup_fixture(frappe,path,native_setup=False):
     if frappe.db.count('Company')!=0 or frappe.db.count('Lifeline Room')!=0:
         raise ValueError('Fixture creation requires an empty site')
     if frappe.db.get_single_value('System Settings','time_zone')!='UTC': raise ValueError('UTC site required')
     if not set(ROLES).issubset(set(frappe.get_all('Role',pluck='name'))): raise ValueError('Roles must precede app install')
     for role in ('Accounts User','Accounts Manager'):
         if not frappe.db.exists('Role',role): raise ValueError('Native accounts roles missing')
+    if native_setup: complete_browser_site_setup(frappe)
     today=dt.date.today(); fiscal=str(today.year)
     if not frappe.db.exists('Fiscal Year',{'year_start_date':('<=',today),'year_end_date':('>=',today)}):
         frappe.get_doc({'doctype':'Fiscal Year','year':'LIFELINE '+fiscal,'year_start_date':f'{fiscal}-01-01','year_end_date':f'{fiscal}-12-31'}).insert()
@@ -109,7 +140,12 @@ def setup_fixture(frappe,path):
     if not frappe.db.exists('Warehouse Type','Transit'):
         transit=frappe.get_doc({'doctype':'Warehouse Type','name':'Transit','warehouse_type':'Transit'}).insert()
         if transit.name!='Transit': raise ValueError('Unexpected transit warehouse type naming')
-    company=frappe.get_doc({'doctype':'Company','company_name':COMPANY,'abbr':'LFS','country':'Zimbabwe','default_currency':'USD','create_chart_of_accounts_based_on':'Standard Template','chart_of_accounts':'Standard'}).insert()
+    if native_setup:
+        company=frappe.get_doc("Company",COMPANY)
+        if company.abbr!="LFS" or company.country!="Zimbabwe" or company.default_currency!="USD":
+            raise ValueError("Native wizard company differs from fixture contract")
+    else:
+        company=frappe.get_doc({'doctype':'Company','company_name':COMPANY,'abbr':'LFS','country':'Zimbabwe','default_currency':'USD','create_chart_of_accounts_based_on':'Standard Template','chart_of_accounts':'Standard'}).insert()
     if company.name!=COMPANY: raise ValueError('Unexpected native company naming')
     company.reload()
     cash=account(frappe,COMPANY,company.default_cash_account,'Cash')
@@ -174,7 +210,8 @@ def setup_fixture(frappe,path):
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--sites-path',type=pathlib.Path,required=True);parser.add_argument('--phase',choices=('roles','fixture','counts'),required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--sites-path',type=pathlib.Path,required=True);parser.add_argument('--phase',choices=('roles','fixture','counts'),required=True);parser.add_argument('--complete-native-setup',action='store_true');args=parser.parse_args()
+    if args.complete_native_setup and args.phase!='fixture': raise ValueError('Native setup applies only to fixture phase')
     path=config_path(args.sites_path);cfg=json.loads(path.read_text())
     if type(cfg.get('lifeline_synthetic_demo')) is not int or cfg['lifeline_synthetic_demo']!=1:
         raise ValueError('Synthetic opt-in required')
@@ -185,7 +222,7 @@ def main():
         if args.phase=='roles': setup_roles(frappe)
         elif args.phase=='fixture':
             if 'lifeline_hospitality' not in frappe.get_installed_apps(): raise ValueError('Native app required')
-            setup_fixture(frappe,path)
+            setup_fixture(frappe,path,args.complete_native_setup)
         else:
             counts={name:frappe.db.count(name) for name in COUNTED}
             print(json.dumps({'classification':'INDEPENDENT_CONNECTION_ROLLBACK_READBACK','counts':counts}))

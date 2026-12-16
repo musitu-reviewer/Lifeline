@@ -86,6 +86,7 @@ as_frappe test -r "$bench_dir/apps/lifeline_hospitality/pyproject.toml" || { ech
 as_frappe id | tee -a "$out/application-identity.txt"
 echo 'Application ownership and readability verified'
 cp "$repo/ci/native_fixture.py" "$tmp/native_fixture.py"; chmod 644 "$tmp/native_fixture.py"
+cp "$repo/ci/github_browser_context.py" "$tmp/github_browser_context.py"; chmod 644 "$tmp/github_browser_context.py"
 cd "$bench_dir"
 as_frappe bench version | tee "$out/bench-version.txt"
 grep -E '^erpnext[[:space:]]+16\.63\.0([[:space:]]|$)' "$out/bench-version.txt"
@@ -115,7 +116,7 @@ as_frappe bench --site lifeline-v4.test set-config -p lifeline_synthetic_demo 1
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase roles
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
-as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture --complete-native-setup | tee "$out/fixture.json"
 # The digest-pinned production publisher stores built assets outside sites.
 # CI overrides the publisher entrypoint, so restore the normal asset link
 # before invoking the real native login and Desk templates.

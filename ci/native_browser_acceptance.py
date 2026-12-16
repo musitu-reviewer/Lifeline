@@ -26,6 +26,7 @@ def frappe_action(args,mode):
         api._gate()
         require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Synthetic company")
         if mode=="prepare":
+            require(frappe.is_setup_complete(),"Native setup wizard incomplete in fresh connection")
             # Confirm the native Page, permission registry, and delivered script
             # before any browser test. Never install or evaluate a bypass page.
             from frappe.desk.desk_page import get
@@ -147,10 +148,10 @@ def browser(args):
         # not guess an /app URL or inject the Page's script into the browser.
         try:
             wait.until(lambda d:d.execute_script("return typeof frappe!=='undefined' && !!frappe.boot?.page_info && typeof frappe.set_route==='function' && !!frappe.container"))
-            boot=driver.execute_script("return {page_admitted:!!frappe.boot.page_info['lifeline-reception'],router_ready:!!frappe.router,container_ready:!!frappe.container}")
+            boot=driver.execute_script("return {page_admitted:!!frappe.boot.page_info['lifeline-reception'],router_ready:!!frappe.router,container_ready:!!frappe.container,setup_complete:!!frappe.boot.setup_complete}")
             page_status=driver.execute_async_script("""const done=arguments[0];fetch('/api/method/frappe.desk.desk_page.getpage?name=lifeline-reception',{credentials:'same-origin',cache:'no-store'}).then(async r=>{let j=await r.json();let docs=Array.isArray(j.docs)?j.docs:[];let p=docs.find(d=>d.name==='lifeline-reception');done({status:r.status,page_present:!!p,script_present:!!(p&&p.script),exception_type:j.exc_type||null});}).catch(()=>done({status:0}));""")
             print(json.dumps({"classification":"NATIVE_PAGE_BROWSER_PREFLIGHT","boot":boot,"page_endpoint":page_status,"release_authorized":False}),flush=True)
-            require(boot["page_admitted"] and boot["router_ready"] and boot["container_ready"],"Native Desk Page not admitted in boot registry")
+            require(boot["setup_complete"] and boot["page_admitted"] and boot["router_ready"] and boot["container_ready"],"Native setup or Desk Page admission incomplete")
             require(page_status.get("status")==200 and page_status.get("page_present") and page_status.get("script_present"),"Native authenticated Page endpoint did not return script")
             route=driver.execute_async_script("""const done=arguments[0];Promise.resolve(frappe.set_route('lifeline-reception')).then(()=>done(true),()=>done(false));""")
             require(route is True,"Native Desk router navigation failed")
