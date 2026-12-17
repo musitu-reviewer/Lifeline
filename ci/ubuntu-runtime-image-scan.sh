@@ -30,4 +30,11 @@ bash ci/verified-scanner-release.sh "$work/input/image.tar" "$out" "$work/scanne
 # Bind the archive to the same image before and after scanning.
 test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat "$out/image-id.txt")"
 printf '%s  %s\n' "$(cat "$out/archive-sha256.txt")" "$work/input/image.tar" | sha256sum -c -
+# Preserve the unfiltered scan regardless of publisher-integrity outcome.
+if bash ci/verify_exact_shadow_package.sh "$(cat "$out/image-id.txt")" "$out" > "$out/shadow-package-proof.log" 2>&1; then
+    test -s "$out/shadow-package-proof.json"
+else
+    rm -f "$out/shadow-package-proof.json"
+    echo 'Exact-image Shadow package integrity not established; residual risk cannot be accepted.' >&2
+fi
 python3 ci/verify_ubuntu_runtime_image.py "$out"

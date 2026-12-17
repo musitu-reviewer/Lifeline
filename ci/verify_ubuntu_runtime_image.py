@@ -1,6 +1,7 @@
 """Strict scoped image verification: no release claims or ignored findings."""
 import json,pathlib,re,sys
 from verify_p0_scan import trivy_debian_version
+from phase1_risk import evaluate
 def canon(n):return re.sub(r"[-_.]+","-",n).lower()
 def main(out):
     def load(name):return json.loads((out/name).read_text())
@@ -24,9 +25,13 @@ def main(out):
     secrets=load("secret-count.json")["detected"]
     assert type(secrets) is int and secrets>=0
     runtime=int((out/"runtime-exit.txt").read_text())
-    ok=not any(missing.values()) and not ignored and not secrets and runtime==0 and all(x["critical"]==0 and x["high"]==0 for x in severe.values())
-    report={"classification":"SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN","os_packages":len(os_expected),"python_distributions":len(py_expected),"missing_coverage":missing,"severe_counts":severe,"ignored_records":ignored,"secret_count":secrets,"runtime_exit":runtime,"image_security_gate":ok,"native_site":"NOT_RUN","native_browser":"NOT_RUN","native_financial":"NOT_RUN","release_authorized":False}
+    baseline=not any(missing.values()) and not ignored and not secrets and runtime==0
+    ok=baseline and all(x["critical"]==0 and x["high"]==0 for x in severe.values())
+    proof=load("shadow-package-proof.json") if (out/"shadow-package-proof.json").is_file() else None
+    risk=evaluate(t,s,g,(out/"dpkg.tsv").read_text(),proof,(out/"image-id.txt").read_text().strip())
+    phase1_ok=baseline and risk["accepted"] is True
+    report={"classification":"SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN","os_packages":len(os_expected),"python_distributions":len(py_expected),"missing_coverage":missing,"severe_counts":severe,"ignored_records":ignored,"secret_count":secrets,"runtime_exit":runtime,"image_security_gate":ok,"phase1_security_gate":phase1_ok,"phase1_residual_risk":risk,"native_site":"NOT_RUN","native_browser":"NOT_RUN","native_financial":"NOT_RUN","release_authorized":False}
     (out/"summary.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
-    return 0 if ok else 1
+    return 0 if phase1_ok else 1
 if __name__=="__main__":raise SystemExit(main(pathlib.Path(sys.argv[1])))
