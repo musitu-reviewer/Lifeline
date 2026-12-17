@@ -1,0 +1,79 @@
+{
+  "classification": "SCOPED_NATIVE_VOICE_FLOW_AND_SHADOW_CONTINUATION_NOT_RELEASE",
+  "previous_checkpoint": "306bf1d6a4ba2bb8f369d6ea22ae1ed4496ee3caa5dbfa32057598a11cd24b90",
+  "integration_head_before_checkpoint": "46e22a687af433828a28f3fd23f03fcd15d76b680dab3368ae3a661734a136e2",
+  "voice": {
+    "failed_run": 50031564895,
+    "failure": "Shared inventory helper rejected scoped branch",
+    "corrective_commit": "1a07efed2935feb63d287bb481096658670dbcb39e3a962e2c028fd054a41f7c",
+    "run": 50033038984,
+    "artifact": 17105496615,
+    "artifact_sha256": "ad8ef426992e4b23b19cdf41cd31baf8b0991d660a9dc7fd29bd60e34089b3f2",
+    "manifest_entries_verified": 27,
+    "context_regression_tests": 8,
+    "read_admissions": 4,
+    "unsupported_abstentions": 12,
+    "silence_abstention": true,
+    "unauthorized_actors_denied": [
+      "Guest",
+      "Administrator"
+    ],
+    "persisted_state_unchanged": true,
+    "financial_mutations": 0,
+    "pr": 12,
+    "publisher_fixture_only": true,
+    "live_microphone": "NOT_RUN",
+    "voice_engine_in_same_image": "NOT_RUN"
+  },
+  "flow": {
+    "branch": "qualification/flow-local-session-20261217",
+    "source_commit": "f4f2af37a054e0a5cd91e472fb79300feda4426b651253cbebd577f102cd2022",
+    "run": 50034192233,
+    "mock_job": 154239418574,
+    "mock_artifact": 17104954713,
+    "mock_artifact_sha256": "13a0d424a077b183a6fa7bca17a1f541585d772941d233465d374861de7bf9b6",
+    "mock_manifest_entries_verified": 3,
+    "real_daemon": "PASS_SCOPED_MOCK_MODEL",
+    "two_tenant_partition": "PASS",
+    "restart_session_persistence": "PASS",
+    "post_restart_turn": "PASS",
+    "tenant_delete_isolation": "PASS",
+    "wrong_token_denied": true,
+    "anonymous_denied": true,
+    "tools_executed": 0,
+    "external_network": false,
+    "local_model_job": 154239419103,
+    "local_model_status": "IN_PROGRESS_WHEN_OBSERVED",
+    "native_frappe_site_integration": "NOT_RUN",
+    "exact_final_image": "NOT_RUN"
+  },
+  "security": {
+    "prior_full_image_high_each": 3,
+    "shadow_signed_package_scan": "FAIL",
+    "shadow_solver_failed_run": 50033452224,
+    "failure": "Shell format substitution",
+    "diagnostic_corrective_commit": "46e22a687af433828a28f3fd23f03fcd15d76b680dab3368ae3a661734a136e2",
+    "new_solver_run": 50034377241,
+    "status": "IN_PROGRESS_WHEN_OBSERVED",
+    "threshold_unchanged": true,
+    "packages_removed": false
+  },
+  "cumulative": {
+    "active_run": 50027249790,
+    "successor_run": 50032748906,
+    "successor_source": "a45c92d3973d582c2ce256d881e525bb72e8e1d992cc978bc8cb709a75a34ff1",
+    "active_status": "IN_PROGRESS_WHEN_OBSERVED",
+    "successor_status": "PENDING_WHEN_OBSERVED"
+  },
+  "archives": {
+    "restored_pair_regression_run": 50032748953,
+    "artifact": 17105412448,
+    "artifact_sha256": "7facef5d9763a74355c2984c42d09ed5c303b8da618538936e5f77c00ce6e687",
+    "regression": "PASS_SCOPED",
+    "actual_final_archives": "NOT_GENERATED",
+    "repository_visibility": "public",
+    "binary_distribution": "NOT_AUTHORIZED",
+    "required": "Accepted exact image pair, full restore evidence, authorized private retention location, distribution review"
+  },
+  "release_authorized": false
+}
