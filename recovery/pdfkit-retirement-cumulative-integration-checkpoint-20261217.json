@@ -28,7 +28,8 @@
       "financial_mutations": 0,
       "unauthorized_guest_denied": true,
       "unsupported_renderer_denied": true,
-      "physical_print": "NOT_RUN"
+      "physical_print": "NOT_RUN",
+      "repeated_success_run": 50016352894
     },
     "rollback": {
       "run": 50014036649,
@@ -116,11 +117,15 @@
     "atomic_cumulative_wiring": "a7a8c3399a1abf6989d429056c6f406606ffede1f5084b02a5cf4717fa044066",
     "regression_fixtures": "d30cad6897abbbb9f4040de9913d5c47a1c5b588a82769bdba1085050a304d0e",
     "cumulative_run": 50016352906,
-    "cumulative_status": "PENDING_WHEN_OBSERVED",
+    "cumulative_status": "CANCELLED_BY_QUEUE_SUPERSESSION",
     "prior_banking_cumulative_run": 50011538607,
     "prior_banking_status": "IN_PROGRESS_WHEN_OBSERVED",
     "operator_guide": "specification/RECEPTION_OPERATOR_ACCEPTANCE_GUIDE.md",
-    "administrator_guide": "specification/ADMINISTRATOR_RUNTIME_RECOVERY_GUIDE.md"
+    "administrator_guide": "specification/ADMINISTRATOR_RUNTIME_RECOVERY_GUIDE.md",
+    "replacement_cumulative_run": 50017010680,
+    "replacement_commit": "f4712f16e93b129a3d724463c2fd398ef7444df1f924a248a956b07e097d470a",
+    "replacement_status": "PENDING_WHEN_OBSERVED",
+    "replacement_contains_pdfkit_integration": true
   },
   "failure_history": {
     "red_original_pdfkit": 50012683052,
