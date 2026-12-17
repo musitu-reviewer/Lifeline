@@ -37,8 +37,8 @@ jobs:
           root=pathlib.Path(os.environ['VOICE_ROOT'])
           out=root/'voice-evidence'
           assert os.getuid()!=0
-          interfaces=sorted(os.listdir('/sys/class/net'))
-          # Namespace must expose only loopback, not any external interface.
+          interfaces=sorted(name for _,name in socket.if_nameindex())
+          # Query kernel interface indices in the current network namespace; sysfs may reflect the mount namespace.
           if interfaces != ['lo']:
               raise RuntimeError(f'Unexpected network interfaces: {interfaces}')
           def norm(x): return ' '.join(re.findall(r'[a-z0-9]+',x.lower()))
