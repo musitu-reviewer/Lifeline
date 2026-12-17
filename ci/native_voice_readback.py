@@ -106,7 +106,7 @@ def main():
             spoken=synthesize(result, a.asr_root)
             expected_text='I cannot answer that request.' if oracle[phrase] is None else {
                 'rooms.list_available':'Room test zero one is available.',
-                'stays.list_due':'The stay in room test zero two is overdue.'
+                'stays.list_due':'The stay in room test zero two is past the scheduled end time.'
             }[oracle[phrase][0]]
             require(spoken['text']==expected_text,'Speech readback differs from authoritative result')
             output.append({'voice':row['voice'],'input_phrase':phrase,**spoken})
