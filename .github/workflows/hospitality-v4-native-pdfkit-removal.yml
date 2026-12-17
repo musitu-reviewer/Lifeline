@@ -34,6 +34,57 @@ jobs:
           test "$GITHUB_REPOSITORY_ID" = 1498891738
           test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p native-evidence
+          # Derive and build an explicitly versioned wheel inside this disposable
+          # publisher container; only the exact authenticated builder input is fetched.
+          bench=/home/frappe/frappe-bench
+          py="$bench/env/bin/python"
+          work=$(mktemp -d /tmp/lifeline-pdf-wheel.XXXXXXXX)
+          trap 'rm -rf "$work"' EXIT
+          test ! -e "$bench/sites/lifeline-v4.test"
+          "$py" -c 'import importlib.metadata as m; assert m.version("frappe")=="16.65.0" and m.version("pdfkit")=="1.0.0"'
+          "$py" ci/parallel-security/pdfkit_source_migration.py --bench "$bench" --out "$PWD/native-evidence"
+          mkdir "$work/wheels" "$work/builder" "$work/derived"
+          PYTHONPATH="$PWD/ci" "$py" - "$work" "$PWD/native-evidence" <<'PY'
+          import json,pathlib,sys
+          import ubuntu_wheel_resolution as w
+          w.OUT=pathlib.Path(sys.argv[1])
+          row=w.verify(w.select({"name":"flit-core","version":"3.12.0","origin":"REGISTRY_OR_UNKNOWN"}))
+          assert row["status"]=="WHEEL_BYTES_VERIFIED",row
+          (pathlib.Path(sys.argv[2])/"flit-builder-input.json").write_text(json.dumps(row,indent=2)+"\n")
+          PY
+          uid=$(id -u frappe); gid=$(id -g frappe)
+          test "$uid" != 0
+          if [ "$gid" = 0 ]; then gid=$(getent group nogroup | cut -d: -f3); fi
+          test "$gid" != 0
+          chown -R "$uid:$gid" "$work"
+          as_app() { setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env HOME=/home/frappe PYTHONNOUSERSITE=1 PIP_NO_INDEX=1 "$@"; }
+          as_app "$py" -m pip --isolated install --no-index --no-deps --target "$work/builder" "$work"/wheels/flit_core-3.12.0-*.whl
+          (
+            cd "$bench/apps/frappe"
+            as_app env PYTHONPATH="$work/builder" "$py" -c 'import sys;from flit_core.buildapi import build_wheel;print(build_wheel(sys.argv[1]))' "$work/derived"
+          )
+          wheels=("$work"/derived/frappe-16.65.0+lifeline.pdf1-*.whl)
+          test "${#wheels[@]}" = 1
+          test -f "${wheels[0]}"
+          wheel_hash=$(sha256sum "${wheels[0]}" | cut -d ' ' -f 1)
+          printf '%s --hash=sha256:%s\n' "file://${wheels[0]}" "$wheel_hash" > "$work/requirements.txt"
+          as_app "$py" -m pip --isolated install --no-deps --no-index --force-reinstall --require-hashes -r "$work/requirements.txt"
+          as_app "$py" -m pip --isolated uninstall -y pdfkit
+          printf '%s\n' "$wheel_hash" > native-evidence/derived-frappe-wheel.sha256
+          "$py" - "$PWD/native-evidence" "$bench" <<'PY'
+          import hashlib,importlib.metadata as md,importlib.util,json,pathlib,sys
+          out,bench=map(pathlib.Path,sys.argv[1:])
+          report=json.loads((out/"pdfkit-source-migration.json").read_text())
+          assert md.version("frappe")=="16.65.0+lifeline.pdf1"
+          dist=md.distribution("frappe")
+          assert not any(r.lower().startswith("pdfkit") for r in dist.requires)
+          spec=importlib.util.find_spec("frappe")
+          root=pathlib.Path(spec.origin).parent
+          for name,record in report["changes"].items():
+              if name.endswith(".py"):
+                  path=root/name.removeprefix("frappe/")
+                  assert hashlib.sha256(path.read_bytes()).hexdigest()==record["after_sha256"]
+          PY
           /home/frappe/frappe-bench/env/bin/python -c 'import importlib.util as u; assert u.find_spec("pdfkit") is None, "PDFKit remains installed in actual publisher environment"'
           /home/frappe/frappe-bench/env/bin/python -m pip check
       - name: Exercise native invoice and payment print pipeline on an actual synthetic site
@@ -51,6 +102,10 @@ jobs:
           python3 - "$work" <<'PY'
           import pathlib,sys
           src=pathlib.Path("ci/native-erpnext-smoke.sh").read_text()
+          old=r"^frappe[[:space:]]+16\.65\.0([[:space:]]|$)"
+          new=r"^frappe[[:space:]]+16\.65\.0\+lifeline\.pdf1([[:space:]]|$)"
+          assert src.count(old)==1
+          src=src.replace(old,new,1)
           anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
           assert src.count(anchor)==1
           insertion=r'''
