@@ -1,0 +1,87 @@
+name: Hospitality V4 latest app and Tari security owner review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-latest-security-owner-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved artifacts and record scoped functional and dependency evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p owner-review
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          acquire() {
+            local run="$1" id="$2" commit="$3" digest="$4" label="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" '.head_sha==$sha and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --argjson run "$run" '.workflow_run.id==$run and .digest==$digest and .expired==false' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$label.zip"
+            printf '%s  %s\n' "$digest" "$work/$label.zip" | sha256sum -c -
+            python3 - "$work/$label.zip" "$work/$label" <<'PY'
+          import pathlib,sys,zipfile,stat
+          archive,dest=map(pathlib.Path,sys.argv[1:])
+          dest.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and p.parts and ".." not in p.parts and "\\" not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall(dest)
+          PY
+          }
+          acquire 49980342182 17085495331 b9d974afab8e2472bbee16380a40c73db3e5c87743270f561f8b0bf1f9fe6e45 897fa85c8234d9bd7d169a08b81d9106c65062cce77918110e7880c636443e5e combined
+          PYTHONPATH=ci python3 - "$work/combined" <<'PY'
+          import json,pathlib,sys
+          from collect_release_dossier import inventory
+          root=pathlib.Path(sys.argv[1]); count=len(inventory(root))
+          out=pathlib.Path("owner-review")
+          def load(p):return json.loads(p.read_text())
+          def owners(path):
+              t,g,s=[load(path/n) for n in ("trivy.json","grype.json","syft.json")]
+              rows=[]
+              for r in t["Results"]:
+                  for v in r.get("Vulnerabilities") or []:
+                      if v["Severity"] in ("HIGH","CRITICAL"):
+                          rows.append({"scanner":"trivy","name":v["PkgName"],"version":v["InstalledVersion"],"fixed":v.get("FixedVersion"),"severity":v["Severity"],"target":r["Target"],"id":v["VulnerabilityID"]})
+              for m in g["matches"]:
+                  v,a=m["vulnerability"],m["artifact"]
+                  if v["severity"].upper() in ("HIGH","CRITICAL"):
+                      rows.append({"scanner":"grype","name":a["name"],"version":a["version"],"fixed":v.get("fix",{}).get("versions"),"severity":v["severity"],"locations":a.get("locations"),"id":v["id"]})
+              legacy=[{"target":r["Target"],"package":a} for r in t["Results"] for a in r.get("Packages") or [] if a.get("Name","").lower()=="setuptools" and a.get("Version")=="70.3.0"]
+              return {"findings":rows,"legacy_setuptools":legacy,"syft_legacy":[a for a in s["artifacts"] if a["name"].lower()=="setuptools" and a["version"]=="70.3.0"]}
+          models=list((root/"native-tari/model-runtime").rglob("trivy.json"))
+          assert len(models)==1,models
+          report={"classification":"LATEST_APP_AND_TARI_SECURITY_OWNER_REVIEW","verified_files":count,"app":owners(root/"runtime-image"),"tari":owners(models[0].parent),"release_authorized":False}
+          (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+      - name: Hash review evidence
+        if: always()
+        run: |
+          if [ -d owner-review ]; then
+            (cd owner-review && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: latest-security-owner-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: owner-review/
+          if-no-files-found: error
+          retention-days: 14
