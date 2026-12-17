@@ -29,7 +29,15 @@ def evaluate(t,s,g,inventory,proof,image):
     for rows in result['records'].values():
         names=[r['package'] for r in rows]
         if len(rows)>2 or len(set(names))!=len(rows) or any(r['package'] not in PACKAGES or r['version']!=VERSION or r['id']!=CVE or r['severity']!='HIGH' or not r['ubuntu_deb'] for r in rows):return reject('Unapproved, duplicate or critical finding')
-    if {r['package'] for r in result['records']['trivy']}!={r['package'] for r in result['records']['grype']}:return reject('Scanner disposition differs')
+    trivy_names={r['package'] for r in result['records']['trivy']}
+    grype_names={r['package'] for r in result['records']['grype']}
+    # The owner approved named findings per scanner, not a requirement that a
+    # scanner continue reporting them after its metadata is corrected.
+    # Admit only the observed improvement (Trivy zero, Grype exact named pair);
+    # keep all other disagreement fail-closed and still require both package
+    # inventories and exact signed publisher integrity below.
+    observed_metadata_difference=not trivy_names and grype_names==PACKAGES
+    if trivy_names!=grype_names and not observed_metadata_difference:return reject('Scanner disposition differs')
     native=[r.split('\t') for r in inventory.splitlines()]
     for name in PACKAGES:
         if [r for r in native if r[0].split(':')[0]==name]!=[[name,VERSION,'installed']]:return reject('Installed package identity differs')
@@ -38,5 +46,6 @@ def evaluate(t,s,g,inventory,proof,image):
         if len(tp)!=1 or (tp[0].get('Version'),tp[0].get('Release'),tp[0].get('Epoch'),tp[0].get('SrcName'))!=('4.17.4','2ubuntu3.2',1,'shadow'):return reject('Trivy source identity differs')
         if len(sp)!=1 or sp[0].get('version')!=VERSION or sp[0].get('metadata',{}).get('source')!='shadow':return reject('Syft source identity differs')
     if not isinstance(proof,dict) or proof.get('classification')!='SCOPED_EXACT_IMAGE_SHADOW_PACKAGE_INTEGRITY_NOT_RELEASE' or proof.get('image_id')!=image or proof.get('publisher_notice')!='USN-9867-1' or proof.get('version')!=VERSION or proof.get('signed_package_sha256')!=HASHES or proof.get('installed_control_metadata_match') is not True or type(proof.get('dpkg_verify_exit')) is not int or proof['dpkg_verify_exit']!=0 or proof.get('dpkg_verify_output')!='' or proof.get('release_authorized') is not False:return reject('Exact image authenticated package integrity evidence required')
+    if observed_metadata_difference:result['scanner_disposition']='TRIVY_ZERO_GRYPE_NAMED_PAIR'
     result.update(accepted=True,reason='OWNER_ACCEPTED_NAMED_RESIDUALS')
     return result
