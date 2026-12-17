@@ -1,0 +1,54 @@
+{
+  "classification": "VERIFIED_BANKING_OFFLINE_AND_FINANCIAL_EVIDENCE_REGRESSION_CHECKPOINT_NOT_RELEASE",
+  "previous_checkpoint": "6b62e27dc94a951ff950020088548209a81f72bed20e7cb72325013f94a03d33",
+  "banking": {
+    "run": 49990038427,
+    "job": 154091206368,
+    "source_commit": "1322635edbbd3a507556893fcb1f2d9f79329407bf6412129d4caaa0478c9a73",
+    "artifact_id": 17087345178,
+    "artifact_digest": "sha256:b22d3a145aaeb26797a37e4714b0e2d601f5ddc22183f2e9390b213299bb0430",
+    "offline_build": "PASS",
+    "chain": {
+      "frappe-react-sdk": "1.17.1-lifeline.1",
+      "socket.io-client": "4.8.4",
+      "engine.io-client": "6.6.9",
+      "ws": "8.23.3"
+    },
+    "independent_review": "REQUIRED",
+    "native_banking_acceptance": "NOT_RUN",
+    "release_admission": false
+  },
+  "finance_verifier": {
+    "commit": "1045005e0a8f9d76750e63ee478929bbd726e85a477f3692c4f10cbf55e7ec38",
+    "fixture_commit": "2a9009ebb47bbd64b93b2c43678ce6e0070cee64dceb777419c58c96318fcb51",
+    "regression_run": 49990466533,
+    "python_tests": 185,
+    "regression_jobs": 4,
+    "conclusion": "success",
+    "required_concurrent_requests": 400
+  },
+  "pdf": {
+    "failed_run": 49990069719,
+    "artifact_id": 17086093165,
+    "artifact_digest": "sha256:ea3a03d4893c5a7a85924de472f03a3637ea5f67672139cb8b8b5c3587829487",
+    "failure": "Native print CSS absent from assumed sites/assets root",
+    "correction_commit": "5358632a1abb7f06f4d720c19f61a8d96c5fa560a024f0048fbf88fb80c5bf23",
+    "retry": 49990579866,
+    "qualified": false
+  },
+  "cumulative": {
+    "active": 49984027738,
+    "latest": 49990287142,
+    "final_security": "NOT_ESTABLISHED"
+  },
+  "remaining": [
+    "Independent downstream banking review and native banking acceptance",
+    "Native renderer parity and PDFKit removal",
+    "Main application OS package security remediation",
+    "Cumulative security and native acceptance",
+    "Flow service lifecycle",
+    "Final installation and rollback",
+    "Physical-host restoration, key custody and hardware acceptance"
+  ],
+  "release_authorized": false
+}
