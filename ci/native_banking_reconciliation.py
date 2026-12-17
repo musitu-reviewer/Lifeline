@@ -63,11 +63,25 @@ def main():
             require(accounting.receive_tenders(ROOM,stay["stay_id"],stay["revision"],legs,request,shift["shift_id"])==result,"Split replay changed identity")
             frappe.db.commit()
         require(count(frappe)==posted,"Split replay duplicated records")
+        # The fixture manager exercises business operations; the independent
+        # synthetic operator oracle is deliberately not available to that actor.
+        denied_manager_oracle=False
+        try:
+            verify_voucher("Sales Invoice",invoice["invoice_id"],vector(native["receivable_account"],native["income_account"],"1500"),"0")
+        except frappe.PermissionError:
+            denied_manager_oracle=True
+        require(denied_manager_oracle,"Qualification oracle must deny fixture manager")
         def ledgers():
-            return {"invoice":verify_voucher("Sales Invoice",invoice["invoice_id"],vector(native["receivable_account"],native["income_account"],"1500"),"0"),
-                    "cash":verify_voucher("Payment Entry",cash_id,vector(native["cash_account"],native["receivable_account"],"500")),
-                    "bank":verify_voucher("Payment Entry",bank_id,vector(bank["account"],native["receivable_account"],"1000"))}
+            require(frappe.session.user==MANAGER,"Expected synthetic business actor")
+            frappe.set_user("Administrator")
+            try:
+                return {"invoice":verify_voucher("Sales Invoice",invoice["invoice_id"],vector(native["receivable_account"],native["income_account"],"1500"),"0"),
+                        "cash":verify_voucher("Payment Entry",cash_id,vector(native["cash_account"],native["receivable_account"],"500")),
+                        "bank":verify_voucher("Payment Entry",bank_id,vector(bank["account"],native["receivable_account"],"1000"))}
+            finally:
+                frappe.set_user(MANAGER)
         before=ledgers()
+        require(frappe.session.user==MANAGER,"Synthetic manager identity not restored")
         pe=frappe.get_doc("Payment Entry",bank_id)
         day=pe.posting_date
         require(not pe.clearance_date and pe.reference_no and pe.paid_to==bank["account"],"Recorded bank leg must remain uncleared before statement matching")
@@ -124,7 +138,7 @@ def main():
         print(json.dumps({"classification":"SCOPED_NATIVE_SYNTHETIC_BANK_RECONCILIATION",
             "invoice_minor":"1500","cash_minor":"500","bank_recorded_minor":"1000",
             "provider_status":"NOT_VERIFIED","native_statement_matching":"PASS","native_reconciliation":"PASS",
-            "cash_clearance_isolated":True,"guest_denied":True,"split_replays":10,"duplicate_reconciliation_rejected":duplicate_rejected,
+            "cash_clearance_isolated":True,"guest_denied":True,"operator_oracle_manager_denied":denied_manager_oracle,"split_replays":10,"duplicate_reconciliation_rejected":duplicate_rejected,
             "duplicate_financial_records":0,"original_ledger_unchanged":True,"shift_expected_minor":"1500","shift_difference_minor":"0",
             "browser":"NOT_RUN","socket_lifecycle":"NOT_RUN","live_provider":"NOT_RUN",
             "whole_runtime":"NOT_RUN","release_authorized":False}),flush=True)
