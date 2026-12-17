@@ -2,7 +2,7 @@
 import argparse,ast,hashlib,json,os,tomllib
 from pathlib import Path
 
-VERSION="16.65.0+lifeline.pdf1"
+VERSION="16.65.0+lifeline.pdf2"
 PAYMENT_CSS='@media print { .section-break:has([data-fieldname="remarks"]) { break-before: page !important; page-break-before: always !important; } }'
 def require(v,m):
     if not v:raise ValueError(m)
@@ -46,7 +46,7 @@ def pdf(s):
         frappe.throw(_("This print format requires an unqualified PDF renderer"))
     supported = {"page-size", "page-width", "page-height", "orientation",
                  "margin-top", "margin-bottom", "margin-left", "margin-right",
-                 "header-spacing", "fit-height", "scale", "password",
+                 "header-spacing", "header-includes-top-margin", "fit-height", "scale", "password",
                  "block-external-requests", "page-ranges", "encoding",
                  "print-media-type", "background", "images", "quiet",
                  "disable-javascript", "disable-local-file-access",
@@ -71,11 +71,18 @@ def pdf(s):
     ast.parse(s);return s
 def print_utils(s):
     anchor='\tsettings = settings or local.form_dict.get("settings")'
-    s=once(s,anchor,'\tif as_pdf:\n\t\tif generator == "wkhtmltopdf":\n\t\t\tgenerator = "PlutoPrint"\n\t\tif generator != "PlutoPrint":\n\t\t\tfrappe.throw("This PDF renderer is not qualified for this runtime")\n\t\tif uses_beta_renderer(pf_doc):\n\t\t\tfrappe.throw("Builder PDF formats require separate qualification")\n\n'+anchor)
+    s=once(s,anchor,'\tif as_pdf:\n\t\trequested = local.form_dict.get("pdf_generator") or pdf_generator\n\t\tif requested == "chrome":\n\t\t\tfrappe.throw("Chromium PDF rendering is not qualified for this runtime")\n\t\tif generator == "wkhtmltopdf" or (generator == "chrome" and uses_beta_renderer(pf_doc)):\n\t\t\tgenerator = "PlutoPrint"\n\t\tif generator != "PlutoPrint":\n\t\t\tfrappe.throw("This PDF renderer is not qualified for this runtime")\n\n'+anchor)
     anchor='\t\thtml = str(response.data, "utf-8")'
     extra='\n\t\tif as_pdf and doctype == "Payment Entry" and pf_doc is None and not style:\n\t\t\tif html.count("</head>") != 1:\n\t\t\t\tfrappe.throw("Native payment print layout is not recognized")\n\t\t\thtml = html.replace("</head>", '+repr("<style>"+PAYMENT_CSS+"</style></head>")+', 1)'
     s=once(s,anchor,anchor+extra)
     ast.parse(s);return s
+def builder(s):
+    # Native attachment generation can go directly through the builder rather
+    # than get_print. Preserve the actual layout and permissions; select the
+    # offline renderer only for compatible HTML and reject all other engines.
+    old='\t\tgenerator_name = pf.get("pdf_generator") or "chrome"\n\t\tif generator_name == "PlutoPrint":\n\t\t\tfrom frappe.utils.print_utils import resolve_pdf_generator\n\n\t\t\tgenerator_name = resolve_pdf_generator(pf)'
+    new='\t\tfrom frappe.utils.pdf_generator.pluto import plutoprint_blockers\n\t\tgenerator_name = pf.get("pdf_generator") or "PlutoPrint"\n\t\tif generator_name in ("chrome", "wkhtmltopdf"):\n\t\t\tgenerator_name = "PlutoPrint"\n\t\tif generator_name != "PlutoPrint" or plutoprint_blockers(pf):\n\t\t\tfrappe.throw(_("This builder PDF format requires an unqualified renderer"))'
+    s=once(s,old,new);ast.parse(s);return s
 def imports_pdfkit(s):
     return any((isinstance(n,ast.Import) and any(x.name.split(".")[0]=="pdfkit" for x in n.names)) or (isinstance(n,ast.ImportFrom) and (n.module or "").split(".")[0]=="pdfkit") for n in ast.walk(ast.parse(s)))
 def main():
@@ -84,7 +91,7 @@ def main():
     require(all(os.environ.get(k)==v for k,v in ctx.items()),"Exact disposable qualification required")
     require(a.bench.resolve()==Path("/home/frappe/frappe-bench") and not (a.bench/"sites/lifeline-v4.test").exists(),"Fresh pinned publisher required")
     root=a.bench/"apps/frappe";require(root.resolve()==root and root.is_dir(),"Unexpected source root")
-    transforms={"frappe/utils/pdf.py":pdf,"frappe/utils/print_utils.py":print_utils,
+    transforms={"frappe/utils/pdf.py":pdf,"frappe/utils/print_utils.py":print_utils,\n                "frappe/utils/print_format_generator.py":builder,
                 "pyproject.toml":lambda s:once(s,'    "pdfkit~=1.0.0",\n',''),
                 "frappe/__init__.py":lambda s:once(s,'__version__ = "16.65.0"','__version__ = "'+VERSION+'"')}
     original={};derived={};changes={}
