@@ -2,7 +2,7 @@ name: Hospitality V4 scoped delivery archive content identity
 on:
   push:
     branches: [qualification/delivery-archive-identity-20261217]
-    paths: ['.github/workflows/hospitality-v4-delivery-archive-identity.yml','ci/verify_delivery_image_archive.py','ci/test_verify_delivery_image_archive.py']
+    paths: ['.github/workflows/hospitality-v4-delivery-archive-identity.yml','ci/verify_delivery_image_archive.py','ci/test_verify_delivery_image_archive.py','ci/stage_delivery_candidate.py','ci/test_stage_delivery_candidate.py','ci/test_delivery_archive_gate.py']
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s ci -p test_verify_delivery_image_archive.py -v
+          python3 -m unittest discover -s ci -p test_stage_delivery_candidate.py -v
+          python3 -m unittest discover -s ci -p test_delivery_archive_gate.py -v
           mkdir archive-identity-evidence
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
