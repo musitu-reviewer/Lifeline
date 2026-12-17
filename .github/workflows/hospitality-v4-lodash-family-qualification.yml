@@ -1,0 +1,120 @@
+name: Hospitality V4 compatible Lodash family qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-lodash-family-qualification.yml'
+      - 'ci/ubuntu_node_bench_lodash_family_trial.py'
+      - 'ci/parallel-security/lodash-family-update.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_node_bench:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        group: [critical-refresh]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require successful authenticated publisher admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            meta=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/49906517996)
+            jq -e '.head_sha=="028fe5470204c050ce55331de510278911f8e0dba67f68ad926c16cadaa082e5" and .head_branch=="integration/hospitality-v4-github-20261216" and .event=="push" and .run_attempt==1' <<<"$meta" >/dev/null
+            if [ "$(jq -r .status <<<"$meta")" = completed ]; then
+              jq -e '.conclusion=="success"' <<<"$meta" >/dev/null
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Authenticated publisher admission has not passed; stopping without another login attempt.' >&2
+          exit 1
+      - name: Authenticate Docker pulls with read-only repository credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo 'Required Docker Hub repository secrets are unavailable.' >&2
+            exit 1
+          fi
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/lifeline-docker.XXXXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+          unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          trap - EXIT
+      - name: Recover publisher source, lock and build exact assets offline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d)
+          mkdir -p node-bench-evidence
+          trap 'rm -rf "$work"' EXIT
+          base=docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          docker pull --platform linux/amd64 "$base"
+          user=$(docker image inspect --format '{{.Config.User}}' "$base")
+          case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
+          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_inputs.py:/probe/recover_publisher_inputs.py:ro" -v "$PWD/ci/publisher_lock.py:/probe/publisher_lock.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe/recover_publisher_inputs.py)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          docker start -a "$cid"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
+          docker cp "$cid:/tmp/publisher-lock" "$work/"
+          docker rm "$cid" >/dev/null
+          cid=$(docker create --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/recover_publisher_node.py:/probe.py:ro" -w /tmp --entrypoint /home/frappe/frappe-bench/env/bin/python "$base" /probe.py)
+          docker start -a "$cid"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
+          docker cp "$cid:/tmp/node-recovery-evidence/assets.json" "$work/publisher-assets.json"
+          docker rm "$cid" >/dev/null
+          trap 'rm -rf "$work"' EXIT
+          docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
+          docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
+          docker image inspect --format '{{.Id}}' lifeline-node-bench:qualification > node-bench-evidence/builder-image-id.txt
+          docker run --rm --network none --entrypoint /bin/cat lifeline-node-bench:qualification /opt/node-provenance/node-archive.sha256 /opt/node-provenance/yarn-archive.sha256 > node-bench-evidence/toolchain-archives.sha256
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_lodash_family_trial.py:/probe/ubuntu_node_bench_lodash_family_trial.py:ro" -v "$PWD/ci/parallel-security/lodash-family-update.cjs:/probe/lodash-family-update.cjs:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/${{ matrix.group }}.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          rc=0
+          docker run "${common[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_lodash_family_trial.py acquire || rc=$?
+          if [ "$rc" = 0 ]; then docker run --network none "${common[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_lodash_family_trial.py build || rc=$?; fi
+          if [ -d "$work/node-bench-evidence" ]; then cp -a "$work/node-bench-evidence/." node-bench-evidence/; fi
+          exit "$rc"
+      - name: Remove temporary registry authentication
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/lifeline-docker.*)
+              docker logout docker.io >/dev/null 2>&1 || true
+              rm -rf "$DOCKER_CONFIG"
+              ;;
+            *) echo 'No job-local Docker credential directory to remove.' ;;
+          esac
+      - name: Hash metadata evidence
+        if: always()
+        run: |
+          if [ -d node-bench-evidence ]; then
+            (cd node-bench-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: lodash-family-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: node-bench-evidence/
+          if-no-files-found: error
+          retention-days: 14
