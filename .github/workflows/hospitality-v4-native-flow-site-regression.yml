@@ -2,7 +2,7 @@ name: Hospitality V4 native Flow site contract regression
 on:
   push:
     branches: [qualification/phase1-native-flow-site-20261217]
-    paths: ['ci/native_flow_site.py','ci/test_native_flow_site.py','ci/native-erpnext-smoke.sh','ci/native-flow-site.sh','ci/qualify_combined_flow_site.sh','ci/qualify_combined_tari.sh','ci/tari-gateway-sidecar.sh','ci/verify_native_flow_site.py','ci/verify_combined_evidence.py','.github/workflows/hospitality-v4-native-flow-site-regression.yml']
+    paths: ['ci/native_flow_site.py','ci/test_native_flow_site.py','tests/test_combined_attachment_admission.py','ci/native-erpnext-smoke.sh','ci/native-flow-site.sh','ci/qualify_combined_flow_site.sh','ci/qualify_combined_tari.sh','ci/tari-gateway-sidecar.sh','ci/verify_native_flow_site.py','ci/verify_combined_evidence.py','.github/workflows/hospitality-v4-native-flow-site-regression.yml']
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -m unittest discover -s ci -p test_native_flow_site.py -v
           python3 -m unittest discover -s tests -v
-          python3 -m py_compile ci/native_flow_site.py
+          python3 -m py_compile ci/native_flow_site.py ci/verify_native_flow_site.py ci/verify_combined_evidence.py
           for script in ci/native-erpnext-smoke.sh ci/native-flow-site.sh ci/qualify_combined_flow_site.sh ci/qualify_combined_tari.sh ci/tari-gateway-sidecar.sh; do
             if [ -e "$script" ]; then bash -n "$script"; fi
           done
