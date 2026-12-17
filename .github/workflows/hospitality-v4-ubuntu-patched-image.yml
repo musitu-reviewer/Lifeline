@@ -78,6 +78,7 @@ on:
       - 'ci/native-flow-site.sh'
       - 'ci/verify_native_flow_site.py'
       - 'ci/banking_asset_preflight.py'
+      - 'ci/reconcile_banking_wheel.py'
       - 'ci/verify_flow_exact_pair.py'
       - 'ci/qualify_combined_tari.sh'
       - 'ci/qualify_tari_runtime_security.sh'
@@ -455,6 +456,9 @@ jobs:
             cp -a "$work/node-bench-evidence/." "$out/node-bench-evidence/"
           fi
           test "$desk_rc" = 0
+          # Synchronize the generated banking route in both source and the installed wheel BEFORE final image construction.
+          docker run --network none "${common[@]}" -v "$PWD/ci/reconcile_banking_wheel.py:/probe/reconcile_banking_wheel.py:ro" -v "$PWD/ci/banking_asset_preflight.py:/probe/banking_asset_preflight.py:ro" lifeline-ubuntu-python:qualification /probe/reconcile_banking_wheel.py
+          cp "$work/banking-wheel-reconciliation.json" "$out/"
           # Derive the qualified PDFKit-free application from exact source and
           # verify the complete wheel payload delta before any runtime layer.
           cp -a qualified-pdfkit-transfer "$work/"
