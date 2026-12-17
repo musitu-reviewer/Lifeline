@@ -1,0 +1,24 @@
+name: Hospitality V4 banking route wheel alignment regression
+on:
+  push:
+    branches: [qualification/phase1-banking-route-wheel-alignment-20261217]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-banking-route-wheel-alignment-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify route wheel correction
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p test_banking_route_wheel.py -v
+          python3 -m py_compile ci/align_banking_wheel.py
+          python3 -m unittest discover -s tests -v

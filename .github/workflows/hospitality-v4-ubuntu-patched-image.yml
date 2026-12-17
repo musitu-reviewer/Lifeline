@@ -78,6 +78,7 @@ on:
       - 'ci/native-flow-site.sh'
       - 'ci/verify_native_flow_site.py'
       - 'ci/banking_asset_preflight.py'
+      - 'ci/align_banking_wheel.py'
       - 'ci/verify_flow_exact_pair.py'
       - 'ci/qualify_combined_tari.sh'
       - 'ci/qualify_tari_runtime_security.sh'
@@ -455,6 +456,9 @@ jobs:
             cp -a "$work/node-bench-evidence/." "$out/node-bench-evidence/"
           fi
           test "$desk_rc" = 0
+          # Synchronize the installed native route with the Vite-built asset tree before any runtime image layer.
+          docker run --network none "${common[@]}" -v "$PWD/ci/align_banking_wheel.py:/probe/align_banking_wheel.py:ro" -v "$PWD/ci/banking_asset_preflight.py:/probe/banking_asset_preflight.py:ro" lifeline-ubuntu-python:qualification /probe/align_banking_wheel.py
+          cp "$work/banking-route-wheel-alignment.json" "$out/"
           # Derive the qualified PDFKit-free application from exact source and
           # verify the complete wheel payload delta before any runtime layer.
           cp -a qualified-pdfkit-transfer "$work/"

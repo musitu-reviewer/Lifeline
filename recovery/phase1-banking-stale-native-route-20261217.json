@@ -1,0 +1,25 @@
+{
+  "classification": "BANKING_NATIVE_ROUTE_STALE_ENTRY_DIAGNOSIS_NOT_RELEASE",
+  "source_run": 50118771566,
+  "source_job": 154535005965,
+  "artifact_id": 17150374148,
+  "artifact_sha256": "bd67b20fd2a09a362a42e6ed05fbd7a38716064023d67efddaaf1b3f1e580aa4",
+  "observed_http_failures": [
+    {
+      "path": "/assets/erpnext/banking/assets/index-DdCjYgZc.css",
+      "status": 404
+    },
+    {
+      "path": "/assets/erpnext/banking/assets/index-qiL-71z3.js",
+      "status": 404
+    }
+  ],
+  "rebuilt_entry_assets": [
+    "/assets/erpnext/banking/assets/index-CQhCUjSZ.js",
+    "/assets/erpnext/banking/assets/index-DCDld9vn.css"
+  ],
+  "emitted_assets_https_passed": 36,
+  "diagnosis": "Python application wheel precedes Vite native route template rebuild; installed wheel route needs synchronization before image scan.",
+  "runtime_correction": "NOT_RUN",
+  "release_authorized": false
+}
