@@ -1,0 +1,37 @@
+name: Hospitality V4 cumulative stage gate regression
+on:
+  push:
+    branches: [qualification/phase1-cumulative-stage-gate-20261217]
+    paths: ['ci/native_browser_acceptance.py','ci/native-browser-host.sh','ci/verify_exact_shadow_package.sh','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','tests/test_cumulative_stage_gate.py','.github/workflows/hospitality-v4-cumulative-stage-gate.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-cumulative-stage-gate-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: lifeline_hospitality
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Run browser and complete Python regressions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir browser-regression
+          bash -n ci/native-browser-host.sh ci/verify_exact_shadow_package.sh
+          python3 -m py_compile ci/native_browser_acceptance.py
+          python3 -m unittest discover -s tests -v 2>&1 | tee browser-regression/unit.log
+          node --test --test-reporter=tap tests/browser_pending_request.test.cjs | tee browser-regression/browser.log
+          printf '%s\n' '{"classification":"SCOPED_CUMULATIVE_STAGE_GATE_REGRESSION_NOT_RELEASE","actual_browser_execution":"NOT_RUN","release_authorized":false}' > browser-regression/scope.json
+          (cd browser-regression && sha256sum *.log scope.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cumulative-stage-gate-NOT-RELEASE
+          path: browser-regression/
+          retention-days: 14
+          if-no-files-found: error
