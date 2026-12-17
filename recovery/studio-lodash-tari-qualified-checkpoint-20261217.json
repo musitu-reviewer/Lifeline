@@ -1,0 +1,155 @@
+{
+  "classification": "SCOPED_STUDIO_LODASH_TARI_VERIFIED_CUMULATIVE_ADMISSION_CHECKPOINT_NOT_RELEASE",
+  "previous": "78b0fa378be9a7e0635213407629cdb511bcf1d8a446256d23a5d555588483fa",
+  "date": "2026-12-17",
+  "studio": {
+    "run": 49987471449,
+    "job": 154082855567,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17085737484,
+      "digest": "sha256:17d9b9f4e47f9122ced5722bdd3796121a8ffa60cc93bb381bfad5258397bbf1"
+    },
+    "tiptap": "3.30.5",
+    "vue": "3.5.42",
+    "offline_bundles": 86,
+    "bench_pip_check": "PASS",
+    "full_image_scan": "NOT_RUN",
+    "failed_previous_run": 49986476990
+  },
+  "lodash": {
+    "run": 49988310087,
+    "job": 154085576135,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17086482156,
+      "digest": "sha256:66d4343a5b34555163cf4407319b6aa4c4d5f8e4c943ef62e077a22398d318f9"
+    },
+    "offline_bundles": 86,
+    "readback": "PASS",
+    "candidate_identity": "Exact approved plan in artifact; cumulative script compares candidate version, archive metadata and affected selectors",
+    "full_image_scan": "NOT_RUN"
+  },
+  "tari": {
+    "run": 49987496895,
+    "job": 154082937683,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17085658438,
+      "digest": "sha256:885b0e6b7464777a276331e91fabb6e1b81639da376dbb382bce2e9102db66fe"
+    },
+    "image": "sha256:73a76363660530377e51492337e4a9f719a654ef34337fff64df4b44d189e98d",
+    "os_packages": 99,
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    },
+    "missing_coverage": {
+      "trivy": [],
+      "syft_grype_input": []
+    },
+    "ignored_records": 0,
+    "secret_count": 0,
+    "inference": "PASS",
+    "request_ms": [
+      1417.607,
+      1450.482,
+      1449.448
+    ],
+    "startup_ms": 3234.063,
+    "application_gateway": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "app_os": {
+    "run": 49987639412,
+    "job": 154083400403,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17085392282,
+      "digest": "sha256:a3c88682ca158fc282636835ff072981e549daf1fe8b98ac3dadf08962c23764"
+    },
+    "candidate": "1:4.17.4-2ubuntu3.2",
+    "removal_permitted": false,
+    "solver_removes_24_packages": true,
+    "critical_service_removal": [
+      "mariadb-server",
+      "redis-server",
+      "python3-opencv"
+    ],
+    "patch_or_architecture_required": true
+  },
+  "banking": {
+    "published_trial": 49986820558,
+    "conclusion": "failure",
+    "reason": "Only compatible SDK release 1.17.1 pins Socket.IO 4.7.1",
+    "downstream_trial": 49988112025,
+    "downstream_source": "PASS",
+    "initial_install": "PASS",
+    "actual_dependency_readback": "FAILED_ENGINE_IO_RANGE",
+    "artifact": {
+      "id": 17085269267,
+      "digest": "sha256:b489ce29e95b7274dfb59d5e461c4d95888891b5c4787dda465c8e23e516c5c8"
+    },
+    "retry": 49989093795,
+    "independent_review": "REQUIRED",
+    "release_admission": false
+  },
+  "pdf": {
+    "trial": 49988800073,
+    "conclusion": "failure",
+    "native_document_creation": "PASS",
+    "reason": "Legacy baseline renderer HostNotFoundError on synthetic asset origin",
+    "retry": 49989485446,
+    "dependency_removed": false
+  },
+  "cumulative": {
+    "prior_running": 49984027738,
+    "latest_run": 49989318830,
+    "source_commit": "740ae8636f603d9bbc9cf27421bd42e107b09f2060b0ccc8b5a71f5361b1783b",
+    "status_at_checkpoint": "pending",
+    "includes": [
+      "corrected pip",
+      "Vite",
+      "Flow restricted layout",
+      "Studio Vue/Tiptap",
+      "Lodash family",
+      "corrected Tari image Dockerfile"
+    ],
+    "final_image": "NOT_ESTABLISHED"
+  },
+  "last_completed_combined": {
+    "run": 49980342182,
+    "image": "sha256:40b9b3fa6f24bd823ded956527847efc788bafb0fac55cea35fb34f5d851d24b",
+    "trivy": {
+      "critical": 4,
+      "high": 11
+    },
+    "grype": {
+      "critical": 0,
+      "high": 9
+    },
+    "legacy_setuptools_records": 0,
+    "financial_concurrent_requests": 400,
+    "duplicate_records": 0,
+    "shift_difference_minor": 0
+  },
+  "remaining": [
+    "Cumulative zero-severe application scan",
+    "Banking parent migration and native banking acceptance",
+    "Native print renderer parity and PDFKit removal",
+    "Main application OS remediation",
+    "Final native scheduler/Flow service operation",
+    "Exact final-image financial/browser/Tari gateway regression",
+    "Physical-host recovery and key custody",
+    "Qualified final image installation and rollback",
+    "Physical printing/audio and payment-provider/fiscal acceptance"
+  ],
+  "verification_boundary": "Observed completed GitHub job logs and artifact metadata. The exact Lodash evidence archive is hash-bound in the new combined workflow; the final cumulative candidate has not yet passed.",
+  "release_authorized": false
+}
