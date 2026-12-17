@@ -184,6 +184,16 @@ def verify_native_browser(root,image):
             br["guest_binding"]==br["payment_gl"]==br["allocations"]==br["explicit_checkout"]=="PASS" and
             br["billed_minor"]=="1500" and br["outstanding_minor"]=="0" and br["room_readiness"]=="DIRTY",
             "Independent cashier readback failed")
+    require(browser.get("banking_browser")=="PASS_SCOPED_READ_ONLY" and
+            browser.get("banking_reload")=="PASS" and browser.get("banking_socket_lifecycle")=="NOT_RUN",
+            "Banking browser acceptance incomplete")
+    shift=br.get("shift_reconciliation")
+    require(br.get("banking_statement_unchanged") is True and br.get("banking_statement_minor")=="1000" and
+            type(br.get("banking_financial_mutations")) is int and br["banking_financial_mutations"]==0 and
+            isinstance(shift,dict) and shift.get("state")=="CLOSED" and
+            shift.get("counted_minor")==shift.get("expected_minor")=="2500" and
+            shift.get("difference_minor")==shift.get("ledger_difference_minor")=="0",
+            "Banking browser independent financial readback failed")
     require(browser["physical_audio"]==browser["physical_print"]==br["physical_audio"]==br["physical_print"]=="NOT_RUN",
             "Unexpected physical acceptance claim")
     return br
