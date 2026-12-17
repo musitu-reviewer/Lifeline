@@ -113,6 +113,11 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in records("UBUNTU_COMBINED_FIXTURE")))
         self.report("native-tari/flow-exact-pair.json","SCOPED_EXACT_IMAGE_PAIR_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
         self.report("native-tari/flow-session-report.json","SCOPED_FLOW_DAEMON_TENANT_SESSION_NOT_RELEASE",model_mode="local",actual_model_execution="PASS",daemon="PASS",two_tenant_partition="PASS",wrong_token_denied=True,anonymous_denied=True,restart_session_persistence="PASS",post_restart_turn="PASS",tenant_delete_isolation="PASS",external_network=False,tools_enabled=0,tools_executed=0,financial_mutations=0,native_frappe_site_integration="NOT_RUN",exact_final_app_image="NOT_RUN",model_sidecar_security="NOT_RUN")
+        # Synthetic verifier fixtures only; not actual native runtime evidence.
+        self.report("native-tari/native-flow-identity.json","SCOPED_EXACT_PAIR_NATIVE_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
+        self.report("native-tari/native-flow/native-flow-site.json","SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE",
+                    **{k:"PASS" for k in ("native_http_authentication","server_authoritative_tenants","two_native_sites","native_lifeline_site","peer_frappe_erpnext_site","actual_local_model","native_session_owner","restart_session_persistence","post_restart_turn","tenant_delete_isolation")},
+                    anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,tools_enabled=0,tools_executed=0,financial_mutations=0,external_network=False,scheduler_integration="NOT_RUN")
         self.manifest()
     def test_reimport_requires_attachment_recovery(self):
         from verify_combined_evidence import verify_archive_native
@@ -158,6 +163,12 @@ class CombinedAttachmentAdmission(unittest.TestCase):
     def test_complete_attachment_evidence_admitted(self):
         self.attachment_reports()
         self.assertEqual(review(self.root)["same_image_attachment_restore"],"PASS")
+    def test_missing_native_flow_site_rejects_cumulative_admission(self):
+        self.attachment_reports()
+        p=self.root/"native-tari/native-flow/native-flow-site.json"
+        data=json.loads(p.read_text());data["native_http_authentication"]="NOT_RUN"
+        self.raw("native-tari/native-flow/native-flow-site.json",json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Native Flow acceptance incomplete"):review(self.root)
     def test_changed_archive_rejected(self):
         self.attachment_reports()
         name="native-financial/encrypted-attachments-restore.json"
