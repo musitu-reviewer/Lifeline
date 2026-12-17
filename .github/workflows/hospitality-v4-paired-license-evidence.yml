@@ -1,0 +1,56 @@
+name: Hospitality V4 scoped paired license evidence
+on:
+  push:
+    branches: [qualification/phase1-paired-license-notices-20261217]
+    paths: ['.github/workflows/hospitality-v4-paired-license-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-paired-license-notices-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify actual paired source artifact and byte digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50027249790" | jq -e '.head_sha=="79f97d3ec7ec1459b2766db0c59dd297d6202da7365d8fb5fb8ef36a21699f69" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17107542560" | jq -e '.workflow_run.id==50027249790 and .expired==false and .digest=="sha256:09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17107542560/zip" > source.zip
+          printf '%s  %s\n' 09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918 source.zip | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,stat,zipfile
+          with zipfile.ZipFile("source.zip") as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert p.parts and not p.is_absolute() and ".." not in p.parts and "\\" not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall("source-evidence")
+          PY
+      - name: Run existing paired inventory tests and generate actual inventory
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ci -p test_runtime_license_pair.py -v
+          python3 -m unittest discover -s tests -p test_runtime_license_inventory.py -v
+          mkdir paired-license-evidence
+          python3 ci/runtime_license_pair.py source-evidence sha256:55288762867fb91b3708d536cd58cc83047b174f80cb4fd6387917c61bd23777 sha256:a3b76d448db17333c1853cf7146e720aee4dfdb5b1261d0a180e1f41431000a0 paired-license-evidence/report.json
+          jq -e '.release_authorized==false and .redistribution_approved==false' paired-license-evidence/report.json >/dev/null
+          jq '{classification,app: .application.review_counts,model: .model_sidecar.review_counts,redistribution_approved}' paired-license-evidence/report.json
+          cp docs/PHASE1_MODEL_AND_VOICE_DISTRIBUTION.md paired-license-evidence/
+          (cd paired-license-evidence && sha256sum report.json PHASE1_MODEL_AND_VOICE_DISTRIBUTION.md > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: paired-license-not-clearance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: paired-license-evidence/
+          if-no-files-found: error
+          retention-days: 14
