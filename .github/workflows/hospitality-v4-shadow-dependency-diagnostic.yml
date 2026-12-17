@@ -53,7 +53,7 @@ jobs:
           docker build --platform linux/amd64 -t lifeline-shadow-dependency:qualification "$work"
           docker image inspect --format '{{.Id}}' lifeline-shadow-dependency:qualification > "$out/image-id.txt"
           runtime=(docker run --rm --network none --security-opt no-new-privileges --entrypoint /bin/sh lifeline-shadow-dependency:qualification)
-          "${runtime[@]}" -ec 'dpkg-query -W -f="${binary:Package}\t${Version}\t${db:Status-Status}\t${Depends}\t${Pre-Depends}\n"; id lifeline; id mysql; id redis; apt-get check; test -z "$(dpkg --audit)"' > "$out/installed-dependencies.txt"
+          "${runtime[@]}" -ec 'dpkg-query -W -f='"'"'${binary:Package}\t${Version}\t${db:Status-Status}\t${Depends}\t${Pre-Depends}\n'"'"'; id lifeline; id mysql; id redis; apt-get check; test -z "$(dpkg --audit)"' > "$out/installed-dependencies.txt"
           for mode in flagged with-login; do
             packages=(passwd login.defs)
             if [ "$mode" = with-login ]; then packages+=(login); fi
