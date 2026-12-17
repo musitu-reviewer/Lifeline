@@ -93,7 +93,7 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         keys=("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload","explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment","visual_alert_reload")
         self.raw("native-browser/browser-result.json",json.dumps([{"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","release_authorized":False,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN",**{k:"PASS" for k in keys}}]))
         self.report("native-browser/browser-readback.json","NATIVE_BROWSER_DB_READBACK",stay_count=1,invoice_count=1,payment_count=2,receipt_intents=2,guest_binding="PASS",payment_gl="PASS",allocations="PASS",explicit_checkout="PASS",billed_minor="1500",outstanding_minor="0",room_readiness="DIRTY",physical_audio="NOT_RUN",physical_print="NOT_RUN")
-        self.report("native-tari/image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY",app_image_id=self.image,model_sidecar_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False,native_authority="PASS",model_sidecar_security="PASS_SCOPED_EXACT_MODEL_IMAGE",physical_audio="NOT_RUN")
+        self.report("native-tari/image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY",app_image_id=self.image,model_sidecar_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False,native_authority="PASS",model_sidecar_security="PASS_SCOPED_EXACT_MODEL_IMAGE",physical_audio="NOT_RUN",speech="PASS_SCOPED_EXACT_PAIR")
         self.report("native-tari/native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME",packages_reinstalled=False)
         self.report("native-tari/gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD",offline_build="PASS",model_sha256="d"*64,server_sha256="e"*64)
         m="native-tari/model-runtime/"
@@ -110,7 +110,19 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.report(m+"inference.json","SCOPED_EXACT_MODEL_IMAGE_INFERENCE",startup="PASS",labels=["A","D","N"],request_latency_ms=[1300,1400,1500])
         from verify_tari_runtime_image import review as review_model
         self.raw(m+"report.json",json.dumps(review_model(self.root/m)))
-        self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in records("UBUNTU_COMBINED_FIXTURE")))
+        # Fabricated unit-test evidence only: no runtime execution is claimed.
+        from voice_input import MODEL_SHA256,PHRASES,norm
+        rows=[];fresh=[]
+        for voice in ('en','en-us'):
+            for i,phrase in enumerate(PHRASES):
+                tool,text={0:('rooms.list_available','Room test zero one is available.'),1:('stays.list_due','The stay in room test zero two is past the scheduled end time.')}.get(i,('ABSTAIN','I cannot answer that request.'))
+                fresh.append(dict(voice=voice,expected=phrase,actual=phrase,exact_match=True,audio_sha256='1'*64))
+                rows.append(dict(voice=voice,input_phrase=norm(phrase),model_readback_latency_ms=1000,result=tool,text=text,output_transcript=text,output_exact_match=True,output_asr_model_sha256=MODEL_SHA256,output_asr_engine_sha256='2'*64,engine_sha256='3'*64,audio_sha256='4'*64,output_pcm_sha256='5'*64))
+        speech=dict(classification='SCOPED_NATIVE_MODEL_SPEECH_NOT_RELEASE',actual_model_gateway='tari.interpret',input_exact_matches=16,output_exact_matches=16,read_admissions=4,unsupported_abstentions=12,silence_abstention=True,network_interfaces=['lo'],physical_audio='NOT_RUN',release_authorized=False,records=rows,fresh_asr_evidence=dict(exact_matches=16,model_sha256=MODEL_SHA256,engine_sha256='2'*64,silence_text='',records=fresh))
+        gateway=records("UBUNTU_COMBINED_FIXTURE")
+        gateway[1]['speech']=speech
+        self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in gateway))
+        self.raw("native-tari/native/native-speech-payload-sha256.txt",f"{'2'*64}  /opt/lifeline-voice/whisper-cli\n{MODEL_SHA256}  /opt/lifeline-voice/small.en.bin\n{'3'*64}  /usr/bin/espeak-ng\n{'6'*64}  /usr/bin/ffmpeg\n")
         self.report("native-tari/flow-exact-pair.json","SCOPED_EXACT_IMAGE_PAIR_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
         self.report("native-tari/flow-session-report.json","SCOPED_FLOW_DAEMON_TENANT_SESSION_NOT_RELEASE",model_mode="local",actual_model_execution="PASS",daemon="PASS",two_tenant_partition="PASS",wrong_token_denied=True,anonymous_denied=True,restart_session_persistence="PASS",post_restart_turn="PASS",tenant_delete_isolation="PASS",external_network=False,tools_enabled=0,tools_executed=0,financial_mutations=0,native_frappe_site_integration="NOT_RUN",exact_final_app_image="NOT_RUN",model_sidecar_security="NOT_RUN")
         self.manifest()
@@ -158,6 +170,19 @@ class CombinedAttachmentAdmission(unittest.TestCase):
     def test_complete_attachment_evidence_admitted(self):
         self.attachment_reports()
         self.assertEqual(review(self.root)["same_image_attachment_restore"],"PASS")
+    def test_missing_speech_blocks_cumulative_admission(self):
+        self.attachment_reports()
+        name="native-tari/image-identity.json"
+        data=json.loads((self.root/name).read_text());data.pop("speech")
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"speech acceptance absent"):review(self.root)
+    def test_changed_speech_meaning_blocks_cumulative_admission(self):
+        self.attachment_reports()
+        name="native-tari/native/native-tari-gateway.json"
+        data=[json.loads(line) for line in (self.root/name).read_text().splitlines()]
+        data[1]['speech']['records'][0]['output_transcript']='Room test zero two is available.'
+        self.raw(name,"\n".join(json.dumps(x) for x in data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Spoken authoritative meaning"):review(self.root)
     def test_changed_archive_rejected(self):
         self.attachment_reports()
         name="native-financial/encrypted-attachments-restore.json"
