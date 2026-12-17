@@ -1,0 +1,77 @@
+{
+  "classification": "PHASE1_NATIVE_BROWSER_REVERIFIED_ISOLATED_SPEECH_CORRECTIONS_NOT_RELEASE",
+  "date": "2026-12-17",
+  "previous_checkpoint": "b78f8aebd92bf1fccc411141b24b4bd64ba607812a51971b4f9a2e4546ed8290",
+  "integration_head_before_checkpoint": "b78f8aebd92bf1fccc411141b24b4bd64ba607812a51971b4f9a2e4546ed8290",
+  "browser": {
+    "run": 50096807352,
+    "artifact": 17137905695,
+    "sha256": "5408cade0815448f6d035b8e25540214b235a0639ac1c0ac6b40bb24e4423787",
+    "manifest_entries_verified": 27,
+    "scope": "SCOPED_NATIVE_PUBLISHER",
+    "banking_browser": "PASS_SCOPED_READ_ONLY",
+    "banking_reload": "PASS",
+    "banking_statement_unchanged": true,
+    "banking_financial_mutations": 0,
+    "shift_difference_minor": "0",
+    "ledger_difference_minor": "0",
+    "physical_audio": "NOT_RUN",
+    "exact_final_image": "NOT_RUN"
+  },
+  "browser_verifier": {
+    "pr": 26,
+    "commit": "08f8c355c775e0a222c2e9f99b5d3231b121b690bd47353a2c43fa5994b03a43",
+    "red_run": 50099999379,
+    "red_assertions": 6,
+    "green_run": 50100146053,
+    "focused_tests": 27,
+    "full_python_tests": 265,
+    "merged": false,
+    "reason": "Preserve current cumulative run; assess exact-image browser evidence before next integration"
+  },
+  "speech": {
+    "branch": "qualification/phase1-isolated-native-speech-20261217",
+    "failed_mount_run": 50096682541,
+    "mount_fix": "1ff62b0a17c72a5ab4199ee7f75b81e15c2bca390cf3f156a669b10bbf1ecbdb",
+    "subsequent_context_failure": 50099633237,
+    "red_context_test_run": 50100524353,
+    "inventory_context_fix": "508f63c062e185eeba63627a87db061be99a3d486913b12ff77a074e446f5828",
+    "trigger_fix": "b803ac430d8a732f37745bb2697d444b226bc74d4d4022679a45d9da8eaf824d",
+    "corrected_run": 50100682673,
+    "network_isolation_acceptance": "NOT_YET_ESTABLISHED",
+    "exact_final_image_audio": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "cumulative": {
+    "50096807197": [
+      {
+        "id": 154457540210,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Acquire exact public inputs and integrate without network"
+        ]
+      }
+    ],
+    "50096807352": [
+      {
+        "id": 154457539023,
+        "status": "completed",
+        "conclusion": "success",
+        "active": []
+      }
+    ],
+    "50100682673": [
+      {
+        "id": 154471162177,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Prepare pinned public speech inputs and disposable fixture image"
+        ]
+      }
+    ]
+  },
+  "archives": "NOT_GENERATED_OR_RESTORED",
+  "release_authorized": false
+}
