@@ -48,6 +48,42 @@ def verify_flow_lifecycle(root,image):
             "Flow lifecycle restricted daemon evidence incomplete")
     return report
 
+def verify_scheduler_lifecycle(root,image):
+    reports={"scheduler-prepare.json":"SCOPED_SCHEDULER_PREPARE",
+             "scheduler-observe.json":"SCOPED_NATIVE_SCHEDULER_EXECUTION",
+             "scheduler-stopped.json":"SCOPED_NATIVE_SCHEDULER_STOP",
+             "scheduler-restart.json":"SCOPED_NATIVE_SCHEDULER_RESTART",
+             "scheduler-final-stop.json":"SCOPED_NATIVE_SCHEDULER_STOP",
+             "scheduler-worker-stop.json":"SCOPED_NATIVE_RQ_WORKER_STOP"}
+    d=root/"native-scheduler"
+    require((root/"scheduler-runtime-result.json").is_file() and all((d/name).is_file() for name in reports),
+            "Scheduler lifecycle evidence missing")
+    identity=read(root,"scheduler-runtime-result.json")
+    require(identity.get("classification")=="EXACT_COMBINED_IMAGE_NATIVE_SCHEDULER_QUALIFICATION" and
+            identity.get("release_authorized") is False and identity.get("image_id")==image and
+            type(identity.get("native_exit")) is int and identity["native_exit"]==0 and
+            identity.get("network")=="none" and identity.get("runtime_packages_reinstalled") is False,
+            "Scheduler lifecycle image identity or runtime isolation differs")
+    data={name:read(d,name) for name in reports}
+    require(all(row.get("classification")==reports[name] and row.get("release_authorized") is False
+                for name,row in data.items()),"Scheduler lifecycle evidence scope differs")
+    prepare=data["scheduler-prepare.json"]
+    observe=data["scheduler-observe.json"]
+    restart=data["scheduler-restart.json"]
+    worker=data["scheduler-worker-stop.json"]
+    def exact_int(row,key,value):
+        return type(row.get(key)) is int and row[key]==value
+    require(prepare.get("registered_job")=="lifeline_hospitality.api.scan_due" and exact_int(prepare,"enabled_jobs",1) and
+            observe.get("scheduler_lock")=="PASS" and observe.get("native_job_log")=="Complete" and
+            exact_int(observe,"alert_count",1) and exact_int(observe,"financial_mutations",0) and
+            restart.get("scheduler_lock")=="PASS" and type(restart.get("completed_jobs")) is int and restart["completed_jobs"]>=2 and
+            exact_int(restart,"duplicate_alerts",0) and exact_int(restart,"financial_mutations",0) and
+            all(data[name].get("scheduler_lock_released") is True and exact_int(data[name],"persisted_alerts",1)
+                for name in ("scheduler-stopped.json","scheduler-final-stop.json")) and
+            worker.get("process_exited") is True and type(worker.get("exit_code")) is int and worker["exit_code"] in (0,143),
+            "Scheduler lifecycle execution, restart or shutdown incomplete")
+    return restart
+
 def review(root):
     files=inventory(root)
     image=bind_image(root)
@@ -61,6 +97,7 @@ def review(root):
         type(r["high"]) is int and r["high"]==0 for r in counts.values()),
         "Severity threshold not met")
     verify_flow_lifecycle(root,image)
+    verify_scheduler_lifecycle(root,image)
     desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
     require(desk["bundles"]==86 and desk["asset_byte_match"]==desk["bench_pip_check"]=="PASS",
             "Desk or Bench incomplete")
@@ -132,7 +169,7 @@ def review(root):
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
             "finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
-            "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_scheduler":"NOT_RUN","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
+            "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_scheduler":"PASS_SCOPED_EXACT_APP_IMAGE","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 
 if __name__=="__main__":

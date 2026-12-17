@@ -11,7 +11,11 @@ def main():
     p.add_argument("--sites-path",type=pathlib.Path,required=True)
     p.add_argument("--phase",choices=("prepare","observe","stopped","restart"),required=True)
     a=p.parse_args()
-    require(os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 isolated native scheduler lifecycle","Exact disposable workflow required")
+    mode=os.environ.get("LIFELINE_RUNTIME_MODE","publisher")
+    workflows={"publisher":"Hospitality V4 isolated native scheduler lifecycle",
+               "ubuntu-combined":"Hospitality V4 Ubuntu patched service image integration"}
+    require(mode in workflows and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and
+            os.environ.get("GITHUB_WORKFLOW")==workflows[mode],"Exact disposable workflow required")
     require(os.getuid()!=0 and os.getgid()!=0,"Nonroot application identity required")
     require(a.sites_path.resolve()==pathlib.Path(native_runtime(os.environ))/"sites","Unexpected fixture root")
     cfg=json.loads((a.sites_path/SITE/"site_config.json").read_text())

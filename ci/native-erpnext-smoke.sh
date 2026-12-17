@@ -16,7 +16,7 @@ app_user=frappe
 if [ "$runtime_mode" = ubuntu-combined ]; then
   app_user=lifeline
   case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
-    financial|tari-gateway) ;;
+    financial|tari-gateway|scheduler-lifecycle) ;;
     *) exit 1;;
   esac
   test "$(readlink -f "$bench_dir/env")" = /work/qualified-venv
@@ -218,6 +218,10 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = scheduler-lifecycle ]; then
+  source "$repo/ci/native-scheduler-rehearsal.sh"
+  exit 0
+fi
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = tari-gateway ]; then
   source "$repo/ci/native-tari-gateway.sh"
   exit 0
