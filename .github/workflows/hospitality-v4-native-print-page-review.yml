@@ -1,0 +1,88 @@
+name: Hospitality V4 native print page parity evidence review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-native-print-page-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved artifacts and record scoped functional and dependency evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p owner-review
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          acquire() {
+            local run="$1" id="$2" commit="$3" digest="$4" label="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" '.head_sha==$sha and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --argjson run "$run" '.workflow_run.id==$run and .digest==$digest and .expired==false' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$label.zip"
+            printf '%s  %s\n' "$digest" "$work/$label.zip" | sha256sum -c -
+            python3 - "$work/$label.zip" "$work/$label" <<'PY'
+          import pathlib,sys,zipfile,stat
+          archive,dest=map(pathlib.Path,sys.argv[1:])
+          dest.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and p.parts and ".." not in p.parts and "\\" not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall(dest)
+          PY
+          }
+          acquire 49992592295 17087654182 c086b4e8798ad61f2adbd9ec940372fcd3c3ce29192f57ff83fdf89a83e35a98 d7c8ffd0938a09d3442226d333bd0c92a820aad14bb4ea4721a5581f985ece03 print
+          command -v pdfinfo
+          command -v pdftotext
+          PYTHONPATH=ci python3 - "$work/print" <<'PY'
+          import hashlib,json,pathlib,re,subprocess,sys
+          from collect_release_dossier import inventory
+          root=pathlib.Path(sys.argv[1]); count=len(inventory(root))
+          reports={}
+          for doc in ("invoice","payment"):
+              rows={}
+              for renderer in ("legacy","candidate"):
+                  p=root/f"{doc}-{renderer}.pdf"
+                  assert p.is_file() and p.stat().st_size<20*1024*1024
+                  info=subprocess.check_output(["pdfinfo",str(p)],text=True,timeout=20)
+                  pages=int(re.search(r"^Pages:\s+(\d+)",info,re.M)[1])
+                  assert 1<=pages<=20
+                  page_rows=[]
+                  for i in range(1,pages+1):
+                      text=subprocess.check_output(["pdftotext","-f",str(i),"-l",str(i),"-layout",str(p),"-"],text=True,timeout=20)
+                      normalized=" ".join(text.split())
+                      page_rows.append({"page":i,"text_chars":len(normalized),"blank_text":not normalized,"voucher_ids":sorted(set(re.findall(r"ACC-(?:SINV|PAY)-2026-\d+",normalized))),"amount_present":bool(re.search(r"(?<!\d)15[.,]00(?!\d)",normalized)),"text_sha256":hashlib.sha256(normalized.encode()).hexdigest()})
+                  rows[renderer]={"pages":pages,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"page_readbacks":page_rows}
+              reports[doc]=rows
+          report={"classification":"NATIVE_PRINT_PAGE_PARITY_DIAGNOSTIC","verified_files":count,"documents":reports,"strict_pagination_parity":all(x["legacy"]["pages"]==x["candidate"]["pages"] for x in reports.values()),"pdfkit_removed":False,"release_authorized":False}
+          pathlib.Path("owner-review/report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+      - name: Hash review evidence
+        if: always()
+        run: |
+          if [ -d owner-review ]; then
+            (cd owner-review && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-print-page-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: owner-review/
+          if-no-files-found: error
+          retention-days: 14
