@@ -43,3 +43,27 @@ class BankingAssetDiagnostics(unittest.TestCase):
             for path in ('https://example.test/a.js','/assets/erpnext/banking/../main.js','/assets/erpnext/banking/a.js?x=y'):
                 (root/'index.html').write_text(f'<script type="module" src="{path}"></script>')
                 with self.subTest(path=path),self.assertRaises(ValueError): entry_assets(root)
+
+    def test_inventory_includes_emitted_lazy_chunk(self):
+        import tempfile
+        from banking_asset_preflight import entry_assets
+        with tempfile.TemporaryDirectory() as directory:
+            root=pathlib.Path(directory)
+            (root/'assets').mkdir()
+            (root/'index.html').write_text('<script type="module" src="/assets/erpnext/banking/assets/main.js"></script>')
+            (root/'assets/main.js').write_text('import("./lazy.js")')
+            (root/'assets/lazy.js').write_text('export const value = 1')
+            (root/'assets/lazy.css').write_text('body {}')
+            self.assertEqual([r['path'] for r in entry_assets(root)], ['/assets/erpnext/banking/assets/lazy.css','/assets/erpnext/banking/assets/lazy.js','/assets/erpnext/banking/assets/main.js'])
+
+    def test_empty_emitted_chunk_denied(self):
+        import tempfile
+        from banking_asset_preflight import entry_assets
+        with tempfile.TemporaryDirectory() as directory:
+            root=pathlib.Path(directory)
+            (root/'assets').mkdir()
+            (root/'index.html').write_text('<script type="module" src="/assets/erpnext/banking/assets/main.js"></script>')
+            (root/'assets/main.js').write_text('import("./lazy.js")')
+            (root/'assets/lazy.js').touch()
+            with self.assertRaises(ValueError):
+                entry_assets(root)
