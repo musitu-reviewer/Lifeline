@@ -32,23 +32,40 @@ model=$(jq -er '.model_sidecar_image_id' "$out/native-tari/image-identity.json")
 test "$model" = "$(cat "$out/native-tari/model-runtime/image-id.txt")"
 test "$model" = "$(docker image inspect --format '{{.Id}}' lifeline-tari-runtime:qualification)"
 rehearse_archive() {
-  local image="$1" tag="$2" prefix="$3"
+  local image="$1" tag="$2" prefix="$3" source_tag="$4"
   local archive="$work/$prefix.tar.gz"
+  # This is an exclusive synthetic runner. Refuse to touch an image that
+  # has additional tags, registry digests or any dependent containers.
+  test "$image" = "$(docker image inspect --format '{{.Id}}' "$source_tag")" || return 1
+  docker image inspect --format '{{json .RepoTags}}' "$image" | jq -e --arg t "$source_tag" '. == [$t]' >/dev/null || return 1
+  docker image inspect --format '{{json .RepoDigests}}' "$image" | jq -e '(. // []) | length == 0' >/dev/null || return 1
+  test -z "$(docker ps -aq --filter "ancestor=$image")" || return 1
   if docker image inspect "$tag" >/dev/null 2>&1; then return 1; fi
-  docker tag "$image" "$tag"
-  docker save "$tag" | gzip -n > "$archive"
-  gzip -t "$archive"
-  sha256sum "$archive" > "$work/$prefix.sha256"
-  stat -c '%s' "$archive" > "$work/$prefix.bytes"
-  docker image rm "$tag"
-  sha256sum -c "$work/$prefix.sha256"
-  gzip -dc "$archive" | docker load
-  test "$image" = "$(docker image inspect --format '{{.Id}}' "$tag")"
-  sha256sum -c "$work/$prefix.sha256"
+  docker tag "$image" "$tag" || return 1
+  docker save "$tag" | gzip -n > "$archive" || return 1
+  gzip -t "$archive" || return 1
+  sha256sum "$archive" > "$work/$prefix.sha256" || return 1
+  stat -c '%s' "$archive" > "$work/$prefix.bytes" || return 1
+  # Remove both exact local tags, without force or broader pruning.
+  # The archive cannot pass by merely reattaching a tag to an image
+  # that remained registered in the daemon throughout the rehearsal.
+  docker image rm "$tag" "$source_tag" || return 1
+  docker info --format '{{.ServerVersion}}' >/dev/null || return 1
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    echo 'Archive rehearsal image remains registered' >&2
+    return 1
+  fi
+  printf '%s\n' "$image" > "$work/$prefix.absent-before-load"
+  sha256sum -c "$work/$prefix.sha256" || return 1
+  gzip -dc "$archive" | docker load || return 1
+  test "$image" = "$(docker image inspect --format '{{.Id}}' "$tag")" || return 1
+  sha256sum -c "$work/$prefix.sha256" || return 1
+  docker tag "$image" "$source_tag" || return 1
+  test "$image" = "$(docker image inspect --format '{{.Id}}' "$source_tag")" || return 1
   # Keep only one large archive in scratch at any time. No redistribution.
   rm "$archive"
 }
-rehearse_archive "$expected" "$app_tag" runtime-image
+rehearse_archive "$expected" "$app_tag" runtime-image lifeline-ubuntu-runtime:qualification
 docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$app_tag" -ec 'test "$(id -u)" != 0; python -m pip check; python -c "import frappe,erpnext,lifeline_hospitality,cv2"; /work/bench-venv/bin/bench --version; node --version; yarn --version; restic version; mariadb --version; redis-server --version' > "$work/reimport-smoke.txt"
 # Re-run the actual clean synthetic native installation/finance/recovery
 # harness on the exact reimported app, not just package imports.
@@ -56,7 +73,7 @@ mkdir "$out/archive-reimport-native"
 test "$expected" = "$(docker image inspect --format '{{.Id}}' "$app_tag")"
 bash ci/qualify_combined_native.sh "$out/archive-reimport-native" "$expected"
 bash ci/qualify_combined_native.sh "$out/archive-reimport-native" "$expected" scheduler-lifecycle
-rehearse_archive "$model" "$model_tag" tari-image
+rehearse_archive "$model" "$model_tag" tari-image lifeline-tari-runtime:qualification
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$model_tag" -ec 'test "$(id -u)" != 0; sha256sum /opt/llama-server /model.gguf' > "$work/model-reimport-payload.txt"
 cmp "$out/native-tari/model-runtime/image-payload-sha256.txt" "$work/model-reimport-payload.txt"
 mkdir -m 700 "$work/bridge"
@@ -121,6 +138,8 @@ def archive(name):
     return value,size
 app_sha,app_bytes=archive("runtime-image")
 model_sha,model_bytes=archive("tari-image")
+assert (work/"runtime-image.absent-before-load").read_text().strip()==image
+assert (work/"tari-image.absent-before-load").read_text().strip()==model
 (out/"tari-archive-reimport-payload.txt").write_bytes((work/"model-reimport-payload.txt").read_bytes())
 (out/"tari-archive-reimport-inference.json").write_bytes((work/"model-reimport-inference.json").read_bytes())
 
@@ -129,7 +148,7 @@ licenses["source_sbom_sha256"]=digest(out/"runtime-image/syft.json")
 (out/"runtime-license-inventory.json").write_text(json.dumps(licenses,indent=2)+"\n")
 (out/"combined-independent-verification.json").write_bytes((work/"combined-verification.json").read_bytes())
 (out/"runtime-archive-reimport-smoke.txt").write_bytes((work/"reimport-smoke.txt").read_bytes())
-report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":"PASS","reimport_scheduler_lifecycle":"PASS","upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
+report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":"PASS","reimport_scheduler_lifecycle":"PASS","upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","original_image_registration_absent_before_load":True,"offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
 (out/"runtime-package-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
