@@ -65,6 +65,8 @@ def main():
     if a.asr_root is not None:
         from voice_input import run_corpus
         fresh=run_corpus(a.asr_root)
+        if isolated:
+            fresh['external_network_isolation']='PASS_LOOPBACK_ONLY'
         require(fresh['exact_matches']==16,'Fresh ASR corpus incomplete')
         require({(r['voice'],normalize(r['expected']),normalize(r['actual'])) for r in fresh['records']}=={(r['voice'],normalize(r['expected']),normalize(r['actual'])) for r in report['records']},'Fresh and qualified corpus differ')
         report={**report,'records':fresh['records'],'silence_text':fresh['silence_text']}
