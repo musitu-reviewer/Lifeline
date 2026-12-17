@@ -10,6 +10,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from verify_delivery_image_archive import verify_stream
 
 NAMES = ('runtime-image.tar.gz', 'tari-image.tar.gz', 'NOTICE.txt',
          'accepted-evidence-SHA256SUMS', 'runtime-package-rehearsal.json')
@@ -68,6 +69,9 @@ def stage(root, output):
             z.writestr('candidate-manifest.json', json.dumps(manifest, sort_keys=True, indent=2))
         with zipfile.ZipFile(tmp) as z:
             require(z.testzip() is None, 'ZIP readback failed')
+            for name, image in zip(NAMES[:2], images, strict=True):
+                with z.open(name) as member:
+                    verify_stream(member, image)
         os.link(tmp, output)
         return manifest
     finally:
