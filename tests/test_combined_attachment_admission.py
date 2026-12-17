@@ -24,6 +24,13 @@ class CombinedAttachmentAdmission(unittest.TestCase):
             self.raw(name,self.image+"\n")
         self.report("native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION",image_id=self.image,native_exit=0,network="none",runtime_packages_reinstalled=False)
         self.report("flow-lifecycle-identity.json","EXACT_COMBINED_FLOW_LIFECYCLE",image_id=self.image,exit=0,network="none",agent_execution="NOT_RUN")
+        self.report("scheduler-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_SCHEDULER_QUALIFICATION",image_id=self.image,native_exit=0,network="none",runtime_packages_reinstalled=False)
+        self.report("native-scheduler/scheduler-prepare.json","SCOPED_SCHEDULER_PREPARE",registered_job="lifeline_hospitality.api.scan_due",enabled_jobs=1)
+        self.report("native-scheduler/scheduler-observe.json","SCOPED_NATIVE_SCHEDULER_EXECUTION",scheduler_lock="PASS",native_job_log="Complete",alert_count=1,financial_mutations=0)
+        self.report("native-scheduler/scheduler-restart.json","SCOPED_NATIVE_SCHEDULER_RESTART",scheduler_lock="PASS",completed_jobs=2,duplicate_alerts=0,financial_mutations=0)
+        for name in ("scheduler-stopped.json","scheduler-final-stop.json"):
+            self.report("native-scheduler/"+name,"SCOPED_NATIVE_SCHEDULER_STOP",scheduler_lock_released=True,persisted_alerts=1)
+        self.report("native-scheduler/scheduler-worker-stop.json","SCOPED_NATIVE_RQ_WORKER_STOP",process_exited=True,exit_code=0)
         self.report("flow-lifecycle.json","SCOPED_PUBLISHER_FLOW_DAEMON_LIFECYCLE",
                     startup="PASS",health="PASS",idempotent_start="PASS",restart="PASS",shutdown="PASS",
                     start_after_stop="PASS",nonroot_uid_gid="PASS",no_effective_capabilities=True,
@@ -143,3 +150,31 @@ class CombinedAttachmentAdmission(unittest.TestCase):
             with self.subTest(key=key):
                 data={**baseline,key:value};self.raw(name,json.dumps(data));self.manifest()
                 with self.assertRaisesRegex(ValueError,"Flow lifecycle"):review(self.root)
+
+    def test_scheduler_missing_native_evidence_rejected(self):
+        self.attachment_reports()
+        (self.root/"native-scheduler/scheduler-restart.json").unlink();self.manifest()
+        with self.assertRaisesRegex(ValueError,"Scheduler lifecycle"):review(self.root)
+
+    def test_scheduler_wrong_image_rejected(self):
+        self.attachment_reports()
+        name="scheduler-runtime-result.json"
+        data=json.loads((self.root/name).read_text());data["image_id"]="sha256:"+"b"*64
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Scheduler lifecycle"):review(self.root)
+
+    def test_scheduler_mutation_and_duplicates_rejected(self):
+        self.attachment_reports()
+        name="native-scheduler/scheduler-restart.json"
+        baseline=json.loads((self.root/name).read_text())
+        for key,value in (("financial_mutations",1),("duplicate_alerts",1),("completed_jobs",1)):
+            with self.subTest(key=key):
+                self.raw(name,json.dumps({**baseline,key:value}));self.manifest()
+                with self.assertRaisesRegex(ValueError,"Scheduler lifecycle"):review(self.root)
+
+    def test_scheduler_shutdown_and_worker_exit_required(self):
+        self.attachment_reports()
+        name="native-scheduler/scheduler-final-stop.json"
+        data=json.loads((self.root/name).read_text());data["scheduler_lock_released"]=False
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Scheduler lifecycle"):review(self.root)
