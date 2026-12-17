@@ -1,0 +1,26 @@
+{
+  "classification": "OWNER_APPROVAL_FOR_CUMULATIVE_BANKING_QUALIFICATION_NOT_RELEASE",
+  "approval_by": "Evans Musitu",
+  "approval_statement": "Fully approved by Evans Musitu",
+  "approval_date": "2026-12-17",
+  "scope": "Admit the reviewed downstream banking dependency candidate to synthetic cumulative qualification only",
+  "candidate": {
+    "frappe-react-sdk": "1.17.1-lifeline.1",
+    "socket.io-client": "4.8.4",
+    "engine.io-client": "6.6.9",
+    "ws": "8.23.3"
+  },
+  "source_run": 49990038427,
+  "source_commit": "1322635edbbd3a507556893fcb1f2d9f79329407bf6412129d4caaa0478c9a73",
+  "source_artifact": 17087345178,
+  "source_artifact_sha256": "b22d3a145aaeb26797a37e4714b0e2d601f5ddc22183f2e9390b213299bb0430",
+  "automated_review_run": 49993340176,
+  "automated_review_commit": "d6d695c6fb06b52cd5a9908a348a5b7f885487583904634d92e1facfade2dd8c",
+  "automated_review_artifact": 17087638122,
+  "automated_review_artifact_sha256": "80ad501977c5b7fe30e65244558a9f5e3e365563e8cfc70859abd8e1fa274ef7",
+  "review_files": 53,
+  "repository_protections": "UNCHANGED",
+  "separate_repository_reviewer_approval": "NOT_ASSERTED",
+  "native_banking_acceptance": "NOT_RUN",
+  "release_authorized": false
+}
