@@ -1,5 +1,5 @@
 """Scoped same-major Vite root upgrade; preserve the already-qualified dependency graph."""
-import json, os, pathlib, sys
+import json, os, pathlib, sys, urllib.parse
 import ubuntu_node_bench as original
 import ubuntu_node_bench_ws_parent_trial as previous
 
@@ -70,7 +70,16 @@ if(l.type!=='success')throw Error('Invalid lock');
 const row=l.object['vite@8.2.6'];if(!row)throw Error('Exact selector missing');
 console.log(JSON.stringify(row))"""
         row=json.loads(original.run("vite-lock-readback-"+str(len(changes)),["node","-e",lock_js],folder,original.env()))
-        require(row["version"]==TARGET and row["integrity"]==candidate["integrity"] and row["resolved"]==candidate["resolved"],"Candidate lock integrity differs")
+        # Yarn may record the approved registry mirror instead of npm's
+        # canonical URL. Accept only the exact same archive path, SHA1 and
+        # SHA512, under one of the two previously approved HTTPS origins.
+        actual=urllib.parse.urlsplit(row["resolved"])
+        expected=urllib.parse.urlsplit(candidate["resolved"])
+        diagnostic={"directory":directory,"actual":{k:row.get(k) for k in ("version","integrity","resolved")},"verified":candidate}
+        write("vite-candidate-lock-"+str(len(changes))+".json",diagnostic)
+        print(json.dumps({"classification":"SCOPED_VITE_CANDIDATE_LOCK_READBACK",**diagnostic}),flush=True)
+        require(row["version"]==TARGET and row["integrity"]==candidate["integrity"],"Candidate archive digest differs")
+        require(actual.scheme==expected.scheme=="https" and actual.netloc in {"registry.yarnpkg.com","registry.npmjs.org"} and expected.netloc=="registry.npmjs.org" and not actual.query and actual.path==expected.path and actual.fragment==expected.fragment,"Candidate archive locator differs")
         changes.append({"directory":directory,"group":group,"from":old,"to":TARGET,"before_manifest":before,"after_manifest":original.sha(manifest),"lock_sha256":original.sha(folder/"yarn.lock")})
     original.run("vite-preserve-prior-overlay",["node","/probe/yarn_security_overlay.cjs","verify"],env=original.env(True))
     previous.verify("after-vite-upgrade")
