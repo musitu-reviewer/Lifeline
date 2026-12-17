@@ -1,0 +1,91 @@
+{
+  "classification": "VITE_COMBINED_AND_FLOW_BANKING_REVIEW_CHECKPOINT_NOT_RELEASE",
+  "previous_checkpoint": "6b889ea524d7d78bafd6db9b8a046a8ca82afd7b458f6035eb578838ddfbfafd",
+  "reviewed_combined": {
+    "run": 49984027738,
+    "image_id": "sha256:03b87abbaac15dd5ee32ce61e416acd0cf13dfca5d5822760b6c9e92a0e799b4",
+    "artifact_id": 17087596574,
+    "artifact_digest": "sha256:c127e26d6e9c45c6cff4e71d2f23348166ff4e308741ede16df8cf74ed1128e1",
+    "review_run": 49993280903,
+    "review_artifact": 17087827424,
+    "review_digest": "sha256:2e649b3e81874a84047a2c404a25898cfb222b97a71a91b2f773336f30340a8d",
+    "verified_files": 172,
+    "financial_requests": 400,
+    "distinct_commands": 10,
+    "browser_checks": 16,
+    "legacy_setuptools": 0,
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 9
+      },
+      "grype": {
+        "critical": 0,
+        "high": 7
+      }
+    },
+    "release_gate": false
+  },
+  "flow": {
+    "run": 49992825781,
+    "artifact_id": 17087028512,
+    "artifact_digest": "sha256:a99c16ba851689ffa722830dd2e00f6b9b1b99483039904aef7230346cdeff2d",
+    "startup": "PASS",
+    "restart": "PASS",
+    "shutdown": "PASS",
+    "health": "PASS",
+    "idempotent_start": "PASS",
+    "start_after_stop": "PASS",
+    "private_socket": true,
+    "nonroot": true,
+    "unprovisioned_read_denied": [
+      401,
+      401,
+      401
+    ],
+    "agent_execution": "NOT_RUN",
+    "scheduler": "NOT_RUN",
+    "final_image": "NOT_RUN",
+    "cumulative_source": "363c36663e0e6fd991e2ef623a4fc89803dfb51bd08e9fffd00353aafda77332",
+    "cumulative_run": 49993568790
+  },
+  "banking": {
+    "review_run": 49993340176,
+    "artifact_id": 17087638122,
+    "artifact_digest": "sha256:80ad501977c5b7fe30e65244558a9f5e3e365563e8cfc70859abd8e1fa274ef7",
+    "verified_files": 53,
+    "publisher_archive": "PASS",
+    "only_manifest_changed": true,
+    "license_retained": true,
+    "offline_build": "PASS",
+    "human_independent_review": "REQUIRED",
+    "native_banking_acceptance": "NOT_RUN"
+  },
+  "tari": {
+    "qualified_image": "sha256:73a76363660530377e51492337e4a9f719a654ef34337fff64df4b44d189e98d",
+    "qualification_run": 49987496895,
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    },
+    "latest_completed_combined_used_older_model": true,
+    "exact_final_gateway": "NOT_ESTABLISHED"
+  },
+  "remaining": [
+    "Cumulative final image scan",
+    "PDFKit renderer parity and removal",
+    "Main application signed OS package fix",
+    "Human banking review and native banking acceptance",
+    "Exact image Flow and scheduler",
+    "Exact image Tari gateway",
+    "Final installation, upgrade, rollback",
+    "Physical host, hardware, payment provider and key custody"
+  ],
+  "release_authorized": false
+}
