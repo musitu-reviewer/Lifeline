@@ -1,0 +1,91 @@
+name: Hospitality V4 Shadow runtime dependency retirement diagnostic
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-shadow-dependency-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retirement_plan:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Authenticate the exact existing Restic transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49798581789 | jq -e '.head_sha=="e4f1dd7c0b8d2aa12f9157cf6d55ad81992dd7218cc7ddf9998ec284f4a81b3c" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17000640287 | jq -e '.workflow_run.id==49798581789 and .expired==false and .digest=="sha256:60d51724f4b5d9dc64e439a8a9885d97e22012661e2654e51d35c65bd625ffa4"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49798581789
+          name: restic-xnet-qualified-package-49798581789-1
+          path: qualified-restic-transfer
+      - name: Derive actual service OS recipe and simulate retirement without changing it
+        run: |
+          set -euo pipefail
+          mkdir shadow-dependency-evidence
+          out="$PWD/shadow-dependency-evidence"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          python3 ci/verify_restic_xnet_transfer.py qualified-restic-transfer > "$out/restic-transfer-verification.json"
+          mkdir "$work/restic-transfer"
+          cp qualified-restic-transfer/restic_0.20.0+lifeline2_amd64.deb "$work/restic-transfer/"
+          python3 - "$work/Dockerfile" <<'PY'
+          import pathlib,sys
+          src=pathlib.Path("ci/Dockerfile.ubuntu-patched-runtime").read_text()
+          start=src.index("FROM ubuntu@sha256:")
+          end=src.index("# Reuse the independently qualified runtime-only Node architecture")
+          recipe=src[start:end]
+          assert recipe.count("FROM ")==1 and "useradd --system" in recipe and "mariadb-server redis-server" in recipe
+          pathlib.Path(sys.argv[1]).write_text(recipe)
+          PY
+          sha256sum ci/Dockerfile.ubuntu-patched-runtime "$work/Dockerfile" > "$out/recipe-hashes.txt"
+          docker build --platform linux/amd64 -t lifeline-shadow-dependency:qualification "$work"
+          docker image inspect --format '{{.Id}}' lifeline-shadow-dependency:qualification > "$out/image-id.txt"
+          runtime=(docker run --rm --network none --security-opt no-new-privileges --entrypoint /bin/sh lifeline-shadow-dependency:qualification)
+          "${runtime[@]}" -ec 'dpkg-query -W -f="${binary:Package}\t${Version}\t${db:Status-Status}\t${Depends}\t${Pre-Depends}\n"; id lifeline; id mysql; id redis; apt-get check; test -z "$(dpkg --audit)"' > "$out/installed-dependencies.txt"
+          for mode in flagged with-login; do
+            packages=(passwd login.defs)
+            if [ "$mode" = with-login ]; then packages+=(login); fi
+            rc=0
+            "${runtime[@]}" -ec 'apt-get -s purge "$@"' sh "${packages[@]}" > "$out/$mode-plan.txt" 2>&1 || rc=$?
+            printf '%s\n' "$rc" > "$out/$mode-exit.txt"
+          done
+          python3 - "$out" <<'PY'
+          import json,pathlib,re,sys
+          p=pathlib.Path(sys.argv[1])
+          result={}
+          for mode,requested in (("flagged",{"passwd","login.defs"}),("with-login",{"passwd","login.defs","login"})):
+              lines=(p/(mode+"-plan.txt")).read_text().splitlines()
+              changes=[line.split()[:2] for line in lines if re.match(r"^(Purg|Remv|Inst|Conf) ",line)]
+              removed={name.split(":")[0] for action,name in changes if action in ("Purg","Remv")}
+              other=[row for row in changes if row[0] not in ("Purg","Remv")]
+              exit_code=int((p/(mode+"-exit.txt")).read_text())
+              result[mode]={"requested":sorted(requested),"removed":sorted(removed),"unexpected_removals":sorted(removed-requested),"other_changes":other,"solver_exit":exit_code,"exact_removal_plan":exit_code==0 and removed==requested and not other}
+          report={"classification":"SCOPED_ACTUAL_SERVICE_OS_DEPENDENCY_SIMULATION_NOT_RELEASE","image_id":(p/"image-id.txt").read_text().strip(),"plans":result,"packages_removed":False,"full_application_qualification":"NOT_RUN","scanner_gate":"UNCHANGED","release_authorized":False}
+          (p/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+      - name: Preserve diagnostic evidence
+        if: always()
+        run: |
+          if [ -d shadow-dependency-evidence ]; then
+            (cd shadow-dependency-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: shadow-service-dependency-simulation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: shadow-dependency-evidence/
+          if-no-files-found: error
+          retention-days: 14

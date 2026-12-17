@@ -1,0 +1,48 @@
+{
+  "classification": "SCOPED_RESTORED_PAIR_AND_NATIVE_RENDERER_CONTINUATION_NOT_RELEASE",
+  "integration_head_before_checkpoint": "a45c92d3973d582c2ce256d881e525bb72e8e1d992cc978bc8cb709a75a34ff1",
+  "native_pdfkit": {
+    "run": 50032005422,
+    "artifact": 17105062549,
+    "artifact_sha256": "9aa51ea4feb9a670e1dd24f655597ba12581a7c9ce2767567dbb915351c4b06e",
+    "documents": 7,
+    "financial_mutations": 0,
+    "scope": "PUBLISHER_NATIVE_SYNTHETIC",
+    "result": "PASS"
+  },
+  "restored_pair": {
+    "implementation": "a45c92d3973d582c2ce256d881e525bb72e8e1d992cc978bc8cb709a75a34ff1",
+    "regression_run": 50032748759,
+    "python_tests": 228,
+    "bootstrap_jobs": 4,
+    "archive_regression_run": 50032748953,
+    "artifact": 17105412448,
+    "artifact_sha256": "7facef5d9763a74355c2984c42d09ed5c303b8da618538936e5f77c00ce6e687",
+    "full_pair_reimport": "NOT_RUN"
+  },
+  "cumulative": {
+    "completed_failed_run": 50017140217,
+    "artifact": 17103770305,
+    "artifact_sha256": "0770f47435fe0da7aff0487c5e2211b1a1fb7327c75cebdfd9ce791a39f8917c",
+    "app_image": "sha256:c891f62a760017b39559b44d5e0917deaa5bc60d69d620660b8259d903fd3344",
+    "model_image": "sha256:fde45ac3e9fc7610900c8bf980ef0bff6ec52e7b945656425fcb9b6185410e0b",
+    "critical_each": 0,
+    "high_each": 2,
+    "remaining": [
+      "passwd",
+      "login.defs"
+    ],
+    "native_print_failure": "Relative Frappe manifest lookup; scoped correction passed",
+    "active_run": 50027249790,
+    "successor_run": 50032748906,
+    "zero_high_gate_unchanged": true
+  },
+  "voice": {
+    "failed_run": 50031564895,
+    "reason": "Publisher inventory rejected dedicated branch context",
+    "concurrent_corrective_run": 50033038984,
+    "status": "IN_PROGRESS_WHEN_OBSERVED",
+    "merge_authorized": false
+  },
+  "release_authorized": false
+}
