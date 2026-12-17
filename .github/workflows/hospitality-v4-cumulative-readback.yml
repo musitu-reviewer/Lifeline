@@ -1,0 +1,112 @@
+name: Hospitality V4 exact cumulative diagnostic readback
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-cumulative-readback.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved artifacts and record scoped functional and dependency evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p owner-review
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          acquire() {
+            local run="$1" id="$2" commit="$3" digest="$4" label="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" '.head_sha==$sha and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --argjson run "$run" '.workflow_run.id==$run and .digest==$digest and .expired==false' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$label.zip"
+            printf '%s  %s\n' "$digest" "$work/$label.zip" | sha256sum -c -
+            python3 - "$work/$label.zip" "$work/$label" <<'PY'
+          import pathlib,sys,zipfile,stat
+          archive,dest=map(pathlib.Path,sys.argv[1:])
+          dest.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and p.parts and ".." not in p.parts and "\\" not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall(dest)
+          PY
+          }
+          acquire 50032748906 17111902716 a45c92d3973d582c2ce256d881e525bb72e8e1d992cc978bc8cb709a75a34ff1 cb6ded9fb54bbc81e849760a57f6e1423cc8ec3550dd6d0d9685f0b1297f1127 combined
+          PYTHONPATH=ci python3 - "$work/combined" <<'PY'
+          import json,pathlib,sys
+          from collect_release_dossier import inventory
+          from verify_phase1_residual_risk import assess
+          from verify_combined_evidence import (
+              bind_image, verify_pdfkit_native, verify_flow_lifecycle,
+              verify_scheduler_lifecycle, verify_native_financial,
+              verify_native_banking, verify_native_browser, verify_native_tari, review)
+          root=pathlib.Path(sys.argv[1])
+          n=len(inventory(root))
+          image=bind_image(root)
+          assert image=="sha256:0d74ea6af3c7bf9c5af0e46fa538ae6777aafedf897e7750be462fb801328b80"
+          app=root/"runtime-image"
+          load=lambda p:json.loads(p.read_text())
+          scan=load(app/"summary.json")
+          identity=assess(load(app/"trivy.json"),load(app/"syft.json"),load(app/"grype.json"),(app/"dpkg.tsv").read_text())
+          assert identity["identity_match"] and identity["raw_counts"]==scan["severe_counts"]
+          assert scan["image_security_gate"] is False and scan["runtime_exit"]==scan["secret_count"]==scan["ignored_records"]==0
+          assert not any(scan["missing_coverage"].values())
+          try:
+              review(root)
+          except ValueError as exc:
+              assert str(exc)=="Security or package coverage failed"
+          else:
+              raise AssertionError("Strict security gate unexpectedly accepted blocked artifact")
+          # Individual diagnostic checks cannot authorize a release.
+          results={}
+          probes={
+              "pdfkit":lambda:verify_pdfkit_native(root,image),
+              "flow_daemon":lambda:verify_flow_lifecycle(root,image),
+              "scheduler":lambda:verify_scheduler_lifecycle(root,image),
+              "finance_and_recovery":lambda:verify_native_financial(root),
+              "banking":lambda:verify_native_banking(root,image),
+              "browser":lambda:verify_native_browser(root,image),
+              "tari_gateway":lambda:verify_native_tari(root,image),
+          }
+          for name,probe in probes.items():
+              try:
+                  result=probe()
+                  if name=="tari_gateway":
+                      assert result["model_sidecar_image_id"]=="sha256:b549b2c573b77a21388aa091430a3316a89c6528742e013ad52e7b30bc88de84"
+                  results[name]={"status":"PASS_SCOPED"}
+              except (AssertionError,ValueError,KeyError,TypeError,OSError) as exc:
+                  results[name]={"status":"FAILED","reason":str(exc)[:250]}
+          report={"classification":"FAILED_CUMULATIVE_ARTIFACT_DIAGNOSTIC_NOT_RELEASE","source_run":50032748906,"source_artifact":17111902716,"verified_files":n,"app_image_id":image,"raw_counts":identity["raw_counts"],"residual_identities":identity["matched_packages"],"strict_security_gate":"FAIL","exact_image_signed_provenance":"NOT_ESTABLISHED","functional_readback":results,"full_archive_reimport":"NOT_RUN","independent_human_review":"REQUIRED","release_authorized":False}
+          out=pathlib.Path("owner-review")
+          (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          assert all(x["status"]=="PASS_SCOPED" for x in results.values()), "One or more scoped readbacks failed"
+          PY
+      - name: Hash review evidence
+        if: always()
+        run: |
+          if [ -d owner-review ]; then
+            (cd owner-review && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cumulative-diagnostic-readback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: owner-review/
+          if-no-files-found: error
+          retention-days: 14
