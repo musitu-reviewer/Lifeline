@@ -5,6 +5,7 @@ from verify_native_tari_gateway import check_records
 from verify_tari_runtime_image import review as review_model
 from verify_pdfkit_retirement import retirement_report
 from verify_flow_exact_pair import read_pair as verify_flow_pair
+from verify_native_flow_site import read_pair as verify_native_flow
 from phase1_risk import evaluate as evaluate_phase1_risk
 
 def bind_image(root):
@@ -212,9 +213,10 @@ def verify_archive_pair(root,image,model):
     identity=verify_native_tari(root,image)
     require(identity["model_sidecar_image_id"]==model,"Reimport Tari model identity differs")
     verify_flow_pair(root/"native-tari",image,model)
+    verify_native_flow(root/"native-tari",image,model)
     t=root/"native-tari"
     require((t/"reimport-model-payload.txt").read_bytes()==(t/"model-runtime/image-payload-sha256.txt").read_bytes(),"Reimport Tari payload differs")
-    return {"classification":"SCOPED_REIMPORTED_APP_MODEL_PAIR_NOT_RELEASE","app_image_id":image,"model_image_id":model,"browser":"PASS","flow_daemon":"PASS","flow_local_sessions":"PASS_SCOPED_EXACT_PAIR","tari_gateway":"PASS","release_authorized":False}
+    return {"classification":"SCOPED_REIMPORTED_APP_MODEL_PAIR_NOT_RELEASE","app_image_id":image,"model_image_id":model,"browser":"PASS","flow_daemon":"PASS","flow_local_sessions":"PASS_SCOPED_EXACT_PAIR","native_flow_site":"PASS_SCOPED_EXACT_PAIR","tari_gateway":"PASS","release_authorized":False}
 
 
 def review(root):
@@ -252,6 +254,7 @@ def review(root):
     verify_native_browser(root,image)
     tari_identity=verify_native_tari(root,image)
     verify_flow_pair(root/"native-tari",image,tari_identity["model_sidecar_image_id"])
+    verify_native_flow(root/"native-tari",image,tari_identity["model_sidecar_image_id"])
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"phase1_residual_risk":risk,"desk_bundles":86,"media":"PASS",
             "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"native_banking":"PASS_SCOPED_EXACT_APP_IMAGE","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
