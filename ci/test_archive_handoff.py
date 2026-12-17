@@ -61,3 +61,28 @@ class PrivateHandoff(unittest.TestCase):
             self.assertFalse(result['release_authorized'])
             self.assertFalse(stage(target,root/'candidate.zip')['release_authorized'])
             with self.assertRaises(ValueError):complete(target,source)
+
+    def test_actual_encrypted_handoff_restore(self):
+        import json,os,subprocess
+        from archive_handoff import copy_archive,complete
+        from test_delivery_archive_gate import DeliveryArchiveGate
+        from retain_runtime_pair import retain
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d);source=root/'source';source.mkdir()
+            target=root/'private';target.mkdir(mode=0o700)
+            repository=root/'encrypted-repository';repository.mkdir(mode=0o700)
+            key=root/'synthetic-key';key.write_text('synthetic-only-'+os.urandom(24).hex());key.chmod(0o600)
+            env={'PATH':os.environ['PATH'],'HOME':str(root),'RESTIC_PASSWORD_FILE':str(key),'RESTIC_REPOSITORY':str(repository)}
+            subprocess.run(['restic','init'],env=env,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            DeliveryArchiveGate().inputs(source)
+            receipt=source/'runtime-package-rehearsal.json';report=json.loads(receipt.read_text())
+            report['archive_config_and_layer_identity']='PASS';receipt.write_text(json.dumps(report))
+            for name,h,s,i in (('runtime-image.tar.gz','archive_sha256','archive_bytes','image_id'),('tari-image.tar.gz','model_archive_sha256','model_archive_bytes','model_image_id')):
+                copy_archive(source/name,target,report[h],report[s],report[i])
+            complete(target,source)
+            result=retain(target,repository,key)
+            self.assertEqual(result['encrypted_snapshot_readback'],'PASS')
+            self.assertEqual(result['restored_archive_bytes'],'PASS')
+            self.assertEqual(result['app_image_id'],report['image_id'])
+            self.assertEqual(result['model_image_id'],report['model_image_id'])
+            self.assertFalse(result['release_authorized'])
