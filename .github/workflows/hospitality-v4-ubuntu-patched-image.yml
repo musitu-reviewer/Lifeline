@@ -558,6 +558,12 @@ jobs:
             printf '%s\n' 'No original Pebble executable in reconstructed image; no new service installed.' > "$out/pebble-integration-note.txt"
           fi
           docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/combined-image-id.txt"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/reconcile_banking_wheel.py:/probe/reconcile_banking_wheel.py:ro" -v "$PWD/ci/banking_asset_preflight.py:/probe/banking_asset_preflight.py:ro" --entrypoint /work/qualified-venv/bin/python "$(cat "$out/combined-image-id.txt")" /probe/reconcile_banking_wheel.py verify-runtime > "$out/banking-wheel-runtime-readback.json"
+          python3 - "$out" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]); prior=json.loads((p/'banking-wheel-reconciliation.json').read_text()); actual=json.loads((p/'banking-wheel-runtime-readback.json').read_text())
+          assert prior['entry_sha256']==actual['entry_sha256'] and actual['route_template']==actual['public_asset_bytes']=='PASS'
+          PY
           # Requalify the real daemon on the exact combined image, with
           # no provisioned tenants, external network or agent execution.
           flow_rc=0

@@ -29,11 +29,13 @@ def sha(path):
 def files(root):
     root=Path(root)
     require(root.is_dir() and not root.is_symlink(),'Invalid generated banking directory')
-    result={}
+    result={}; total=0
     for p in sorted(root.rglob('*')):
         require(not p.is_symlink(),'Generated banking symlink refused')
         if p.is_dir(): continue
-        require(p.is_file() and p.stat().st_size<=64*1024*1024,'Invalid generated banking file')
+        require(p.is_file() and 0<p.stat().st_size<=64*1024*1024,'Invalid generated banking file')
+        total+=p.stat().st_size
+        require(total<=512*1024*1024,'Generated banking payload exceeds size bound')
         result[p.relative_to(root).as_posix()]=sha(p)
         require(len(result)<=1024,'Generated banking inventory exceeds bound')
     require(result,'Empty banking payload')
@@ -77,6 +79,18 @@ def command(*args):
 
 def inventory(py):
     return json.loads(subprocess.check_output([str(py),'-c',"import importlib.metadata as m,json;print(json.dumps(sorted((d.metadata['Name'].lower(),d.version) for d in m.distributions())))"],text=True))
+
+def verify_runtime():
+    import importlib.util
+    installed=Path(importlib.util.find_spec('erpnext').origin).parent
+    require(os.getuid()!=0 and installed.is_relative_to(ROOT/'qualified-venv'),'Exact installed package required')
+    source=ROOT/'bench/apps/erpnext/erpnext'
+    rebuilt=source/'public/banking'
+    expected=sha(rebuilt/'index.html')
+    require(sha(source/'www/banking.html')==sha(installed/'www/banking.html')==expected,'Route differs from built entry')
+    require(files(installed/'public/banking')==files(rebuilt),'Installed banking asset bytes differ')
+    entry_assets(rebuilt)
+    print(json.dumps({'classification':'EXACT_COMBINED_BANKING_PAYLOAD_READBACK_NOT_RELEASE','entry_sha256':expected,'route_template':'PASS','public_asset_bytes':'PASS','release_authorized':False},sort_keys=True))
 
 def main():
     require(os.getuid()!=0 and os.getgid()!=0 and Path.cwd()==ROOT,'Restricted offline builder required')
@@ -124,4 +138,7 @@ assert {p.relative_to(public).as_posix():sha(p) for p in public.rglob('*') if p.
     (ROOT/'banking-wheel-reconciliation.json').write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
     print(json.dumps({k:v for k,v in result.items() if k!='generated_assets'},sort_keys=True))
 
-if __name__=='__main__': main()
+if __name__=='__main__':
+    if sys.argv[1:]==['verify-runtime']: verify_runtime()
+    elif not sys.argv[1:]: main()
+    else: raise SystemExit('Unexpected banking reconciliation stage')

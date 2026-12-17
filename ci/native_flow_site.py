@@ -208,7 +208,7 @@ def write_report(path):
     report=main()
     with path.open('x',encoding='utf-8') as stream:
         json.dump(report,stream,sort_keys=True,allow_nan=False)
-        stream.write('\n')
+        stream.write('\n');stream.flush();os.fsync(stream.fileno())
 
 if __name__=='__main__':
     if sys.argv[1:]==['--serve']:serve()
