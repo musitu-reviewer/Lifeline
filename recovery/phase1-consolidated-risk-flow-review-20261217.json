@@ -1,0 +1,54 @@
+{
+  "classification": "SCOPED_CONSOLIDATED_PHASE1_RISK_FLOW_REVIEW_NOT_RELEASE",
+  "integration_head_before_checkpoint": "41ab5f742e013eb906240f6d88b620fe8d9f51ef4ec38e54e83ea7ef716e2ce8",
+  "previous_checkpoint": "41ab5f742e013eb906240f6d88b620fe8d9f51ef4ec38e54e83ea7ef716e2ce8",
+  "candidate": {
+    "base": "41ab5f742e013eb906240f6d88b620fe8d9f51ef4ec38e54e83ea7ef716e2ce8",
+    "branch": "qualification/phase1-consolidated-review-20261217",
+    "commit": "c80548c78aff1fcdb554084fe92bf5294d19f3bf41f85a4d4b9a6b2daa5a97b0",
+    "pr": 19,
+    "reconciled_prs": [
+      17,
+      18
+    ],
+    "run": 50047860175,
+    "artifact": 17112910623,
+    "archive_sha256": "75ea65ab908526fe9002aceb91c64d12aad19b1a7fb64bbf66c33fc33616fea2",
+    "manifest_entries_verified": 1,
+    "regressions": {
+      "historical_raw_risk": 5,
+      "residual_identity": 13,
+      "flow_exact_pair": 4,
+      "combined_evidence": 11,
+      "tari_evidence": 3,
+      "total": 36
+    },
+    "syntax": "PASS",
+    "actual_cumulative_runtime": "NOT_RUN",
+    "independent_human_review": "OUTSTANDING",
+    "merged": false
+  },
+  "cumulative": {
+    "50032748906": [
+      {
+        "id": 154252434377,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Acquire exact public inputs and integrate without network"
+        ]
+      }
+    ],
+    "50040285900": []
+  },
+  "voice": {
+    "pr": 12,
+    "native_readback": "SCOPED_PASS",
+    "exact_image_audio": "NOT_RUN"
+  },
+  "archives": {
+    "pr": 14,
+    "actual_final_archives": "NOT_GENERATED"
+  },
+  "release_authorized": false
+}
