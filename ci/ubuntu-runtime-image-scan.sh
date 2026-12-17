@@ -30,4 +30,22 @@ bash ci/verified-scanner-release.sh "$work/input/image.tar" "$out" "$work/scanne
 # Bind the archive to the same image before and after scanning.
 test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat "$out/image-id.txt")"
 printf '%s  %s\n' "$(cat "$out/archive-sha256.txt")" "$work/input/image.tar" | sha256sum -c -
+# Capture the build receipt only from this exact disposable image. Do not
+# change production users, packages or scanner settings.
+if "${runtime[@]}" -ec 'test -f /usr/share/doc/lifeline-shadow-provenance/version.txt'; then
+  proof="$out/shadow-provenance"
+  mkdir "$proof"
+  cp "$out/image-id.txt" "$proof/image-id.txt"
+  "${runtime[@]}" -ec 'cat /usr/share/doc/lifeline-shadow-provenance/version.txt' > "$proof/version.txt"
+  for p in passwd login.defs; do
+    for suffix in apt-metadata.txt deb-sha256.txt download-md5sums.txt; do
+      "${runtime[@]}" -ec 'cat "/usr/share/doc/lifeline-shadow-provenance/$1-$2"' sh "$p" "$suffix" > "$proof/$p-$suffix"
+    done
+    "${runtime[@]}" -ec 'count=0; for f in /var/lib/dpkg/info/"$1".md5sums /var/lib/dpkg/info/"$1":*.md5sums; do if [ -f "$f" ]; then cat "$f"; count=$((count+1)); fi; done; test "$count" = 1' sh "$p" > "$proof/$p-installed-md5sums.txt"
+  done
+  verify_rc=0
+  docker run --rm --network none --read-only --user 0:0 --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/bin/dpkg "$image" -V passwd login.defs > "$proof/dpkg-verify.txt" 2>&1 || verify_rc=$?
+  printf '%s\n' "$verify_rc" > "$proof/dpkg-verify-exit.txt"
+  test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat "$proof/image-id.txt")"
+fi
 python3 ci/verify_ubuntu_runtime_image.py "$out"
