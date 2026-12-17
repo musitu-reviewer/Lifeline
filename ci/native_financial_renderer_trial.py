@@ -1,0 +1,90 @@
+"""Actual synthetic native ERPNext print-template qualification using publisher's alternative renderer.
+
+No runtime package removal, no production document, no renderer fallback admission.
+"""
+import argparse,hashlib,io,json,os,pathlib,re
+from github_qualification_context import native_runtime
+from native_durability import SITE,COMPANY,ACTOR,count,verify
+
+def require(ok,msg):
+    if not ok:raise ValueError(msg)
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--sites-path",type=pathlib.Path,required=True)
+    p.add_argument("--state",type=pathlib.Path,required=True)
+    p.add_argument("--out",type=pathlib.Path,required=True)
+    args=p.parse_args()
+    require(os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 native financial renderer migration trial" and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738","Exact disposable qualification workflow required")
+    require(os.getuid()!=0 and os.getgid()!=0,"Restricted application identity required")
+    require(args.sites_path.resolve()==pathlib.Path(native_runtime(os.environ))/"sites","Unexpected runtime")
+    require(args.state.parent.name=="durable" and args.state.parent.parent.name.startswith("lifeline-native."),"Unexpected fixture state")
+    require(args.out.parent==args.state.parent and args.out.name=="renderer-output","Unexpected evidence location")
+    cfg=json.loads((args.sites_path/SITE/"site_config.json").read_text())
+    require(cfg.get("lifeline_synthetic_demo")==1 and cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Synthetic local site required")
+    import frappe
+    from pypdf import PdfReader
+    import pdfkit
+    frappe.init(site=SITE,sites_path=str(args.sites_path));frappe.connect();frappe.set_user("Administrator")
+    try:
+        require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Synthetic company required")
+        from lifeline_hospitality import api
+        api._gate()
+        state=json.loads(args.state.read_text())
+        before=count(frappe); ledger=verify(frappe,state)
+        from frappe.utils import pdf
+        from frappe.utils.pdf_generator import pluto
+        from importlib.metadata import version
+        docs={"invoice":("Sales Invoice",state["invoice"]["invoice_id"]),"payment":("Payment Entry",state["payment"]["payment_id"])}
+        require(not pluto.plutoprint_blockers(),"Publisher native alternative renderer unavailable")
+        # Fail explicitly on any legacy or browser fallback. This is test
+        # instrumentation, not a production monkeypatch or scanner exclusion.
+        old_pdfkit=pdfkit.from_string;old_chrome=pdf.get_chrome_pdf
+        old_fetch=pluto.local_resource_fetcher
+        calls={"pluto":0,"legacy":0,"chrome":0}
+        def legacy(*a,**k):
+            calls["legacy"]+=1;raise AssertionError("Unexpected legacy renderer fallback")
+        def chrome(*a,**k):
+            calls["chrome"]+=1;raise AssertionError("Unexpected browser renderer fallback")
+        def fetcher(*a,**k):
+            require((a and a[0] is True) or k.get("block_external_requests") is True,"External renderer retrieval not blocked")
+            calls["pluto"]+=1
+            return old_fetch(*a,**k)
+        # Existing native ERPNext permission machinery is authoritative.
+        frappe.set_user(ACTOR)
+        rows={}
+        for label,(doctype,name) in docs.items():
+            doc=frappe.get_doc(doctype,name)
+            require(frappe.has_permission(doctype,ptype="read",doc=doc),"Receptionist document permission denied")
+            frappe.local.form_dict=frappe._dict()
+            prior=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="wkhtmltopdf")
+            try:
+                pdfkit.from_string=legacy;pdf.get_chrome_pdf=chrome;pluto.local_resource_fetcher=fetcher
+                frappe.local.form_dict=frappe._dict()
+                candidate=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="PlutoPrint",pdf_options={"block-external-requests":True})
+            finally:
+                pdfkit.from_string=old_pdfkit;pdf.get_chrome_pdf=old_chrome;pluto.local_resource_fetcher=old_fetch
+            outputs={}
+            for kind,data in (("legacy",prior),("candidate",candidate)):
+                require(isinstance(data,bytes) and data.startswith(b"%PDF-") and len(data)<20*1024*1024,"Invalid native financial PDF")
+                reader=PdfReader(io.BytesIO(data),strict=True)
+                text=" ".join(" ".join(page.extract_text().split()) for page in reader.pages)
+                require(name in text and re.search(r"(?<!\d)15[.,]00(?!\d)",text),"Native document identity or amount absent")
+                (args.out/f"{label}-{kind}.pdf").write_bytes(data)
+                outputs[kind]={"sha256":hashlib.sha256(data).hexdigest(),"pages":len(reader.pages),"voucher":name,"amount":"15.00"}
+            require(outputs["legacy"]["pages"]==outputs["candidate"]["pages"],"Native page-count parity differs")
+            rows[label]=outputs
+        require(calls["pluto"]>0 and calls["legacy"]==calls["chrome"]==0,"Native renderer fallback occurred")
+        # Verify the permission boundary using the real native print path.
+        frappe.set_user("Guest");frappe.local.form_dict=frappe._dict()
+        denied=False
+        try:frappe.get_print(docs["invoice"][0],docs["invoice"][1],as_pdf=False,no_letterhead=1)
+        except frappe.PermissionError:denied=True
+        require(denied,"Guest unexpectedly permitted financial print")
+        frappe.set_user("Administrator")
+        require(count(frappe)==before and verify(frappe,state)==ledger,"Print operation changed financial records")
+        report={"classification":"SCOPED_NATIVE_FINANCIAL_RENDERER_MIGRATION","renderer":"PlutoPrint","renderer_version":version("plutoprint"),"documents":rows,"fallback_calls":calls,"guest_denied":True,"financial_mutations":0,"native_folio":"NOT_RUN","physical_print":"NOT_RUN","pdfkit_removed":False,"release_authorized":False}
+        (args.out/"native-renderer-report.json").write_text(json.dumps(report,indent=2)+"\n")
+        print(json.dumps(report))
+    finally:
+        frappe.db.rollback();frappe.destroy()
+if __name__=="__main__":main()
