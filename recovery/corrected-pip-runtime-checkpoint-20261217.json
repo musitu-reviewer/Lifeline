@@ -1,0 +1,59 @@
+{
+  "classification": "SCOPED_CORRECTED_PIP_RUNTIME_SECURITY_CHECKPOINT_NOT_RELEASE",
+  "wheel": {
+    "version": "26.3.1+lifeline.2",
+    "run": 49978982928,
+    "conclusion": "success",
+    "artifacts": [
+      {
+        "id": 17082370631,
+        "digest": "sha256:705ab4b452bffa3f21ee1f48d2d5222bb85b523d17aa9d2080ce3d4d0ea483ec",
+        "name": "pip-component-manifest-49978982928-1"
+      }
+    ],
+    "build": "PASS",
+    "offline_install": "PASS",
+    "pip_check": "PASS"
+  },
+  "scanner": {
+    "run": 49979150493,
+    "job": 154055769230,
+    "conclusion": "success",
+    "image_id": "sha256:8a35c9243693e58fdfeb4c1dd387fc5e0507a4388b0bafc96dd4b3e33fdd4afc",
+    "artifacts": [
+      {
+        "id": 17081707706,
+        "digest": "sha256:6331ec7352a0ed77367bfa9a9c8a95ec8805a16c2cc8c58170291f1aaa8210fb",
+        "name": "corrected-bootstrap-scan-49979150493-1"
+      }
+    ],
+    "legacy_setuptools_records": 0,
+    "trivy_high_critical": 8,
+    "grype_high_critical": 4,
+    "exact_combined_runtime": "NOT_RUN"
+  },
+  "vite": {
+    "run": 49979251955,
+    "acquisition": "PASS",
+    "installed_versions": [
+      "8.2.6"
+    ],
+    "installed_roots": 5,
+    "offline_build": "FAILED_TEST_ENTRY_POINT",
+    "retry": 49980102999
+  },
+  "flow_layout": {
+    "run": 49979554402,
+    "conclusion": "failure",
+    "reason": "Exited before fixture construction, identity diagnostic previously absent",
+    "retry": 49980127558
+  },
+  "cumulative_runtime": {
+    "run": 49980342182,
+    "source_commit": "b9d974afab8e2472bbee16380a40c73db3e5c87743270f561f8b0bf1f9fe6e45",
+    "status_at_observation": "in_progress",
+    "scope": "Corrected pip integrated with existing Desk dependency graph; Vite and Flow retries not yet admitted"
+  },
+  "verification_boundary": "Job logs and artifact metadata verified; corrected pip wheel archive hash enforced by cumulative workflow. Scoped image still has other severe findings.",
+  "release_authorized": false
+}
