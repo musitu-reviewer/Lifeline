@@ -16,6 +16,8 @@ jobs:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      FRAPPE_BENCH_ROOT: /home/frappe/frappe-bench
     container:
       image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
       options: --user 0
@@ -63,7 +65,7 @@ jobs:
             cd "$bench/apps/frappe"
             as_app env PYTHONPATH="$work/builder" "$py" -c 'import sys;from flit_core.buildapi import build_wheel;print(build_wheel(sys.argv[1]))' "$work/derived"
           )
-          wheels=("$work"/derived/frappe-16.65.0+lifeline.pdf1-*.whl)
+          wheels=("$work"/derived/frappe-16.65.0+lifeline.pdf2-*.whl)
           test "${#wheels[@]}" = 1
           test -f "${wheels[0]}"
           wheel_hash=$(sha256sum "${wheels[0]}" | cut -d ' ' -f 1)
@@ -75,7 +77,7 @@ jobs:
           import hashlib,importlib.metadata as md,importlib.util,json,pathlib,sys
           out,bench=map(pathlib.Path,sys.argv[1:])
           report=json.loads((out/"pdfkit-source-migration.json").read_text())
-          assert md.version("frappe")=="16.65.0+lifeline.pdf1"
+          assert md.version("frappe")=="16.65.0+lifeline.pdf2"
           dist=md.distribution("frappe")
           assert not any(r.lower().startswith("pdfkit") for r in dist.requires)
           spec=importlib.util.find_spec("frappe")
@@ -103,7 +105,7 @@ jobs:
           import pathlib,sys
           src=pathlib.Path("ci/native-erpnext-smoke.sh").read_text()
           old=r"^frappe[[:space:]]+16\.65\.0([[:space:]]|$)"
-          new=r"^frappe[[:space:]]+16\.65\.0\+lifeline\.pdf1([[:space:]]|$)"
+          new=r"^frappe[[:space:]]+16\.65\.0\+lifeline\.pdf2([[:space:]]|$)"
           assert src.count(old)==1
           src=src.replace(old,new,1)
           anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
