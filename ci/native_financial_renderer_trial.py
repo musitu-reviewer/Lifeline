@@ -152,6 +152,7 @@ def main():
             asset_checks[bundle]=hashlib.sha256(source.read_bytes()).hexdigest()
         (args.out/"native-asset-readback.json").write_text(json.dumps(asset_checks,indent=2)+"\n")
         rows={}
+        render_settings={}
         for label,(doctype,name) in docs.items():
             doc=frappe.get_doc(doctype,name)
             require(frappe.has_permission(doctype,ptype="read",doc=doc),"Receptionist document permission denied")
@@ -247,6 +248,60 @@ def main():
             for old,new in zip(outputs["legacy"]["page_geometry"],outputs["candidate"]["page_geometry"]):
                 require(all(abs(old[k]-new[k])<=1.0 for k in ("width_pt","height_pt")),"Native paper geometry differs")
             rows[label]=outputs
+            render_settings[label]=(selected_style,dict(candidate_options))
+        # Exercise the native public print API with encryption and writer
+        # append, not an independently composed PDF that bypasses Frappe.
+        import secrets
+        from pypdf import PdfWriter
+        password=secrets.token_urlsafe(32)
+        def render(label,**kwargs):
+            doctype,name=docs[label]
+            style,options=render_settings[label]
+            frappe.local.form_dict=frappe._dict()
+            return frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,
+                                    pdf_generator="PlutoPrint",style=style,
+                                    pdf_options=dict(options),**kwargs)
+        def check_pages(reader,label):
+            expected=rows[label]["candidate"]["pages"]
+            require(len(reader.pages)==expected,"Native output page count differs: "+label)
+            text=" ".join(" ".join((p.extract_text() or "").split()) for p in reader.pages)
+            name=docs[label][1]
+            pattern=r"(?<![A-Za-z0-9-])"+r"\s*".join(re.escape(c) for c in name)+r"(?![A-Za-z0-9-])"
+            require(re.search(pattern,text) and re.search(r"(?<!\d)15[.,]00(?!\d)",text),"Native output identity or amount missing: "+label)
+        encrypted={}
+        merged={}
+        try:
+            pdfkit.from_string=legacy;pdf.get_chrome_pdf=chrome;pluto.local_resource_fetcher=fetcher
+            for label in docs:
+                data=render(label,password=password)
+                require(isinstance(data,bytes) and data.startswith(b"%PDF-") and len(data)<20*1024*1024,"Invalid encrypted native PDF")
+                reader=PdfReader(io.BytesIO(data),strict=True)
+                require(reader.is_encrypted,"Native PDF is not encrypted")
+                require(reader.decrypt("invalid-synthetic-password")==0,"Unexpected incorrect-password acceptance")
+                require(reader.decrypt(password)!=0,"Native PDF decryption failed")
+                check_pages(reader,label)
+                encrypted[label]={"encrypted":True,"wrong_password_denied":True,"decryption":"PASS","pages":len(reader.pages)}
+                # Do not publish the password or encrypted sample bytes.
+            writer=PdfWriter()
+            for label in docs:
+                previous_pages=len(writer.pages)
+                result=render(label,output=writer)
+                require(result is writer,"Native output writer not returned")
+                require(len(writer.pages)-previous_pages==rows[label]["candidate"]["pages"],"Native append page delta differs")
+                check=PdfWriter()
+                for page in list(writer.pages)[previous_pages:]:check.add_page(page)
+                stream=io.BytesIO();check.write(stream)
+                check_pages(PdfReader(io.BytesIO(stream.getvalue()),strict=True),label)
+                merged[label]={"appended_pages":len(writer.pages)-previous_pages,"voucher_readback":"PASS"}
+            stream=io.BytesIO();writer.write(stream)
+            combined=stream.getvalue()
+            require(len(PdfReader(io.BytesIO(combined),strict=True).pages)==3,"Unexpected merged document count")
+            (args.out/"native-merged-financial.pdf").write_bytes(combined)
+        finally:
+            pdfkit.from_string=old_pdfkit;pdf.get_chrome_pdf=old_chrome;pluto.local_resource_fetcher=old_fetch
+        extensions={"classification":"SCOPED_NATIVE_PDF_ENCRYPTION_AND_WRITER_APPEND","encrypted":encrypted,"merged":merged,"total_merged_pages":3,"merged_sha256":hashlib.sha256(combined).hexdigest(),"password_published":False,"release_authorized":False}
+        (args.out/"native-renderer-extensions.json").write_text(json.dumps(extensions,indent=2)+"\n")
+        print(json.dumps(extensions),flush=True)
         require(calls["pluto"]>=len(docs) and calls["legacy"]==calls["chrome"]==0,"Native renderer fallback occurred")
         # Verify the permission boundary using the real native print path.
         frappe.set_user("Guest");frappe.local.form_dict=frappe._dict()
@@ -256,7 +311,7 @@ def main():
         require(denied,"Guest unexpectedly permitted financial print")
         frappe.set_user("Administrator")
         require(count(frappe)==before and verify(frappe,state)==ledger,"Print operation changed financial records")
-        report={"classification":"SCOPED_NATIVE_FINANCIAL_RENDERER_MIGRATION","renderer":"PlutoPrint","renderer_version":version("plutoprint"),"documents":rows,"fallback_calls":calls,"guest_denied":True,"financial_mutations":0,"payment_print_style":"SCOPED_CANDIDATE","default_print_style_changed":False,"native_folio":"NOT_RUN","physical_print":"NOT_RUN","pdfkit_removed":False,"release_authorized":False}
+        report={"classification":"SCOPED_NATIVE_FINANCIAL_RENDERER_MIGRATION","renderer":"PlutoPrint","renderer_version":version("plutoprint"),"documents":rows,"fallback_calls":calls,"guest_denied":True,"financial_mutations":0,"payment_print_style":"SCOPED_CANDIDATE","default_print_style_changed":False,"encrypted_pdf":"PASS","writer_append":"PASS","native_folio":"NOT_RUN","physical_print":"NOT_RUN","pdfkit_removed":False,"release_authorized":False}
         (args.out/"native-renderer-report.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps(report))
     finally:
