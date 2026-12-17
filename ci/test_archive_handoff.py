@@ -36,3 +36,28 @@ class PrivateHandoff(unittest.TestCase):
             with self.assertRaises(ValueError):
                 archive_handoff.copy_archive(src,target,sha,src.stat().st_size,image)
             self.assertEqual(list(target.iterdir()),[])
+
+    def test_complete_handoff_admits_only_accepted_pair(self):
+        import json
+        from archive_handoff import copy_archive,complete
+        from test_delivery_archive_gate import DeliveryArchiveGate
+        from stage_delivery_candidate import stage
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d);source=root/'source';source.mkdir()
+            target=root/'private';target.mkdir(mode=0o700)
+            DeliveryArchiveGate().inputs(source)
+            path=source/'runtime-package-rehearsal.json'
+            report=json.loads(path.read_text())
+            report['archive_config_and_layer_identity']='PASS'
+            for name,h,s,i in (('runtime-image.tar.gz','archive_sha256','archive_bytes','image_id'),('tari-image.tar.gz','model_archive_sha256','model_archive_bytes','model_image_id')):
+                copy_archive(source/name,target,report[h],report[s],report[i])
+            path.write_text(json.dumps(dict(report,reimport_browser='NOT_RUN')))
+            with self.assertRaises(ValueError):complete(target,source)
+            self.assertFalse((target/path.name).exists())
+            path.write_text(json.dumps(report))
+            result=complete(target,source)
+            self.assertEqual(result['archive_bytes_verified'],'PASS')
+            self.assertEqual(result['encrypted_retention'],'NOT_RUN')
+            self.assertFalse(result['release_authorized'])
+            self.assertFalse(stage(target,root/'candidate.zip')['release_authorized'])
+            with self.assertRaises(ValueError):complete(target,source)
