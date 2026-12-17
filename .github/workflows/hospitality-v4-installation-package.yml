@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-installation-package.yml'
       - 'ci/qualify_application_package.py'
+      - 'ci/rollback_pair.py'
+      - 'ci/test_rollback_pair.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,19 +26,28 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          gh api repos/musitu-reviewer/Lifeline/actions/runs/49854072319 | jq -e '.head_sha=="21159bd8766bf88dc4e7363dab78b8f7685f369863e4360170a8e35554a4baff" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
-          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17026743820 | jq -e '.workflow_run.id==49854072319 and .expired==false and .digest=="sha256:8c5dabb151edb9b251205ae6e5d94c6d1ddd6e4527a1a29b61bb3f874a68ee33"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/50014036649 | jq -e '.head_sha=="eaf1b4021049d78d134dfb737141eb8ca06c683829107fa35b5b3983ff2bcd48" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17097361211 | jq -e '.workflow_run.id==50014036649 and .expired==false and .digest=="sha256:39df1e3104ed7b7ef61b9f6ef69c4e0fc3210bbcf05daedccb059206a8f04fa0"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17095569613 | jq -e '.workflow_run.id==50014036649 and .expired==false and .digest=="sha256:a2474083352387b1dddd59521920e7e7e04d4249a876bbcb9d5f02f081a871f2"' >/dev/null
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49854072319
-          name: installation-rehearsal-NOT-RELEASE-49854072319-1
+          run-id: 50014036649
+          name: installation-rehearsal-NOT-RELEASE-success-50014036649-1
           path: preserved-installation
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50014036649
+          name: installation-rehearsal-NOT-RELEASE-failed-post-migration-50014036649-1
+          path: preserved-failed-installation
       - name: Package unchanged tested wheels and verify normal offline hash-required install
         run: |
           set -euo pipefail
-          python3 ci/qualify_application_package.py preserved-installation qualified-application-NOT-RELEASE
+          python3 -m unittest discover -s ci -p test_rollback_pair.py
+          python3 ci/qualify_application_package.py preserved-installation qualified-application-NOT-RELEASE preserved-failed-installation
           (cd qualified-application-NOT-RELEASE && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

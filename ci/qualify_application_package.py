@@ -7,8 +7,8 @@ import base64,csv,hashlib,io,json,os,pathlib,shutil,subprocess,sys,tempfile,zipf
 from collect_release_dossier import inventory,require,digest
 
 FILENAME="lifeline_hospitality-0.1.0-py3-none-any.whl"
-SOURCE_RUN=49854072319
-SOURCE_ARTIFACT=17026743820
+SOURCE_RUN=50014036649
+SOURCE_ARTIFACT=17097361211
 DIST="lifeline_hospitality-0.1.0.dist-info/"
 
 def verify_wheel(path,expected):
@@ -57,12 +57,27 @@ print(json.dumps({str(p):hashlib.sha256(d.locate_file(p).read_bytes()).hexdigest
         subprocess.run([str(py),"-m","pip","--isolated","--disable-pip-version-check","check"],check=True,timeout=30)
     return {"role":role,"wheel_sha256":expected,"application_files":len(hashes),"offline_hash_required_install":"PASS","installed_byte_readback":"PASS"}
 
-def main(source,out):
+def main(source,out,failed_source):
+    from rollback_pair import verify_pair
+    failed_bound=inventory(failed_source)
+    failed=json.loads((failed_source/'installation-rehearsal.json').read_text())
+    pair=verify_pair(json.loads((source/'installation-rehearsal.json').read_text()),failed)
+    require((failed_source/'install-controlled-failure.txt').read_text().strip()=='SYNTHETIC_POST_MIGRATION_ACCEPTANCE_REJECTED','Controlled failure marker missing')
+    fb=json.loads((failed_source/'install-prior-backup.json').read_text()); fr=json.loads((failed_source/'install-rollback-restore.json').read_text())
+    require(fb['ciphertext_sha256']==fr['ciphertext_sha256'] and fb['tamper_rejected'] is True and fb['key_published'] is False and fr['fresh_schema'] is True,'Failed scenario encrypted restore mismatch')
+    for name in ('install-prior-readback.json','install-upgraded-readback.json','install-rollback-readback.json'):
+        r=json.loads((failed_source/name).read_text())
+        require(r['identical_replays']==100 and r['duplicate_records']==0,'Failed scenario financial replay mismatch')
+    for role in ('prior','target'):
+        path='application-package-NOT-RELEASE/'+role+'-'+FILENAME
+        require(failed_bound.get(path)==failed[role+'_wheel_sha256'],'Failed scenario wheel unbound')
+        verify_wheel(failed_source/path,failed[role+'_wheel_sha256'])
+    pair.update(failed_source_run=SOURCE_RUN,failed_source_artifact=17095569613,failed_source_manifest_sha256=digest(failed_source/'SHA256SUMS'))
     require(not out.exists(),"Package destination must be new")
     bound=inventory(source)
     rec=json.loads((source/"installation-rehearsal.json").read_text())
     require(rec.get("classification")=="SCOPED_NATIVE_APPLICATION_UPGRADE_ROLLBACK" and rec.get("release_authorized") is False and rec.get("runtime")=="PUBLISHER_BASELINE_ONLY","Wrong source qualification")
-    require(rec["prior_commit"]=="65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0" and rec["target_commit"]=="21159bd8766bf88dc4e7363dab78b8f7685f369863e4360170a8e35554a4baff","Wrong source revisions")
+    require(rec["prior_commit"]=="65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0" and rec["target_commit"]=="eaf1b4021049d78d134dfb737141eb8ca06c683829107fa35b5b3983ff2bcd48","Wrong source revisions")
     require(rec["upgrade_exit"]==0 and rec["rollback"]==rec["restored_database"]=="PASS" and rec["replays_each_stage"]==100 and rec["duplicates"]==0,"Native rehearsal incomplete")
     before=json.loads((source/"install-prior-backup.json").read_text());after=json.loads((source/"install-rollback-restore.json").read_text())
     require(before["ciphertext_sha256"]==after["ciphertext_sha256"] and before["tamper_rejected"] is True and before["key_published"] is False and after["fresh_schema"] is True,"Encrypted rollback evidence incomplete")
@@ -81,6 +96,7 @@ def main(source,out):
         shutil.copyfile(p,folder/FILENAME)
         (folder/"requirements.txt").write_text("./"+FILENAME+" --hash=sha256:"+expected+"\n")
         rows.append(install_fixture(out,role,expected))
+    (out/"paired-rollback-review.json").write_text(json.dumps(pair,indent=2)+"\n")
     (out/"native-rehearsal.json").write_text(json.dumps(rec,indent=2)+"\n")
     report={"classification":"SCOPED_INSTALLABLE_APPLICATION_WHEEL_PAIR_NOT_RELEASE","source_run":SOURCE_RUN,"source_artifact":SOURCE_ARTIFACT,"source_manifest_sha256":digest(source/"SHA256SUMS"),"packages":rows,"native_application_upgrade":"PASS","native_encrypted_rollback":"PASS","final_runtime_installer":"NOT_ESTABLISHED","physical_host":"NOT_RUN","production_key_custody":"NOT_RUN","release_authorized":False}
     (out/"package-evidence.json").write_text(json.dumps(report,indent=2)+"\n")
@@ -91,5 +107,5 @@ def main(source,out):
     print(json.dumps(report,indent=2))
 
 if __name__=="__main__":
-    require(len(sys.argv)==3,"Expected verified source and new package paths")
-    main(pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]))
+    require(len(sys.argv)==4,"Expected successful source, new package path and failed source")
+    main(pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]))
