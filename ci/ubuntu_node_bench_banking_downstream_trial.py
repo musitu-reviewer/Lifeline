@@ -49,6 +49,8 @@ def acquire():
     previous.require(modules.is_dir() and not modules.is_symlink(),"Expected local dependency tree")
     shutil.rmtree(modules)
     original.run("downstream-sdk-install",["yarn","install","--force","--ignore-scripts","--non-interactive","--production=false"],ROOT,original.env(),timeout=1200)
+    original.run("downstream-sdk-chain-derive",["node","/probe/banking-downstream-chain.cjs"],ROOT,original.env(),timeout=600)
+    original.run("downstream-sdk-chain-resolve",["yarn","install","--ignore-scripts","--non-interactive","--production=false"],ROOT,original.env(),timeout=1200)
     (OUT/"downstream-banking-yarn.lock").write_bytes((ROOT/"yarn.lock").read_bytes())
     (OUT/"downstream-banking-package.json").write_bytes((ROOT/"package.json").read_bytes())
     verify("acquired")
