@@ -61,5 +61,22 @@ class DeliveryArchiveGate(unittest.TestCase):
                     elif case=='count_mismatch': report['raw_application_severity']['trivy']['high']=1
                     else: report['raw_application_severity']['grype']['critical']=1
                     receipt.write_text(json.dumps(report))
-                    with self.assertRaises(ValueError): stage(p,p/'candidate.zip')
-                    self.assertFalse((p/'candidate.zip').exists())
+                    output=p/(case+'.zip')
+                    with self.assertRaises(ValueError): stage(p,output)
+                    self.assertFalse(output.exists())
+
+    def test_named_residuals_can_stage_but_unrelated_high_cannot(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d); self.inputs(p)
+            receipt=p/'runtime-package-rehearsal.json'
+            report=json.loads(receipt.read_text())
+            rows=[{'package':n,'version':'1:4.17.4-2ubuntu3.2','id':'CVE-2026-150246','severity':'HIGH','ubuntu_deb':True} for n in ('passwd','login.defs')]
+            report['phase1_residual_risk']['records']={n:rows for n in ('trivy','grype')}
+            report['phase1_residual_risk']['reason']='OWNER_ACCEPTED_NAMED_RESIDUALS'
+            report['raw_application_severity']={n:{'critical':0,'high':2} for n in ('trivy','grype')}
+            receipt.write_text(json.dumps(report))
+            self.assertFalse(stage(p,p/'candidate.zip')['release_authorized'])
+            report['phase1_residual_risk']['records']['trivy'][0]['package']='unapproved'
+            receipt.write_text(json.dumps(report))
+            with self.assertRaises(ValueError): stage(p,p/'bad.zip')
+            self.assertFalse((p/'bad.zip').exists())
