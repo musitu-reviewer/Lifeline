@@ -193,14 +193,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/musitu-reviewer/Lifeline/actions/runs/49901838098 | jq -e '.head_sha=="978d32ec5ba2623ce4d0f6875e1e95b8bb79b0bba6309e354c8347803316a48c" and .head_branch=="integration/hospitality-v4-github-20261216" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
-          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17046099489 | jq -e '.workflow_run.id==49901838098 and .name=="pip-vendor-remediation-49901838098-1" and .expired==false and .digest=="sha256:5f7eaaf2a6dca0f9c12d416ab0b942a2e52690c8e10f7f88e5a561531d85e623"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49978982928 | jq -e '.head_sha=="d212348c343a7f5235262bac076c14cfbe1c46a431f5b23685e663e875c92fe4" and .head_branch=="integration/hospitality-v4-github-20261216" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17082370631 | jq -e '.workflow_run.id==49978982928 and .name=="pip-component-manifest-49978982928-1" and .expired==false and .digest=="sha256:705ab4b452bffa3f21ee1f48d2d5222bb85b523d17aa9d2080ce3d4d0ea483ec"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49979150493 | jq -e '.head_sha=="a085e36a8c49e5687a0a2e74f4173bd0945ecdad3cd957a9a963ee6eb194a469" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17082370631/zip > "$tmp"
+          printf '%s  %s\n' 705ab4b452bffa3f21ee1f48d2d5222bb85b523d17aa9d2080ce3d4d0ea483ec "$tmp" | sha256sum -c -
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
           repository: musitu-reviewer/Lifeline
-          run-id: 49901838098
-          name: pip-vendor-remediation-49901838098-1
+          run-id: 49978982928
+          name: pip-component-manifest-49978982928-1
           path: qualified-pip-transfer
       - name: Verify exact downstream pip wheel and genuine code removal
         run: |
@@ -208,16 +212,18 @@ jobs:
           cd qualified-pip-transfer
           sha256sum -c SHA256SUMS
           sha256sum -c candidate-wheel.sha256
-          printf '%s  %s\n' 89374c325a07db29af1b1c52c5209d217a0aea68aa36014c9d967c5240df9f73 pip-26.3.1+lifeline.1-py3-none-any.whl | sha256sum -c -
-          jq -e '.classification=="SCOPED_PYTHON314_PIP_VENDOR_REMOVAL" and .red=="PASS" and .green=="PASS" and .offline_build_install_inspect_uninstall=="PASS" and .upstream_revision=="b95c41a579e8dd1cbe06fd2ecd290599acd77d08" and .release_authorized==false' report.json >/dev/null
+          test "$(wc -l < candidate-wheel.sha256)" = 1
+          grep -E '^[a-f0-9]{64}  pip-26[.]3[.]1[+]lifeline[.]2-py3-none-any[.]whl$' candidate-wheel.sha256
+          jq -e '.classification=="SCOPED_PYTHON314_PIP_VENDOR_AND_COMPONENT_MANIFEST_CORRECTION" and .red=="PASS" and .green=="PASS" and .offline_build_install_inspect_uninstall=="PASS" and .upstream_revision=="b95c41a579e8dd1cbe06fd2ecd290599acd77d08" and .release_authorized==false' report.json >/dev/null
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("pip-26.3.1+lifeline.1-py3-none-any.whl") as w:
+          with zipfile.ZipFile("pip-26.3.1+lifeline.2-py3-none-any.whl") as w:
               assert w.testzip() is None
               assert not any("pkg_resources" in n for n in w.namelist())
               assert b"setuptools==" not in w.read("pip/_vendor/vendor.txt")
-              m=w.read("pip-26.3.1+lifeline.1.dist-info/METADATA").decode()
-              assert "Version: 26.3.1+lifeline.1" in m and "Requires-Python: >=3.14,<3.15" in m
+              assert b"pkg:pypi/setuptools@70.3.0" not in w.read("pip/_vendor/bom.cdx.json")
+              m=w.read("pip-26.3.1+lifeline.2.dist-info/METADATA").decode()
+              assert "Version: 26.3.1+lifeline.2" in m and "Requires-Python: >=3.14,<3.15" in m
           PY
       - name: Authenticate Docker pulls with read-only repository credentials
         env:
@@ -326,8 +332,9 @@ jobs:
           docker run --network none "${common[@]}" lifeline-ubuntu-python:qualification -c '
           import hashlib,json,pathlib,subprocess
           root=pathlib.Path("/work")
-          wheel=root/"qualified-pip-transfer/pip-26.3.1+lifeline.1-py3-none-any.whl"
-          digest="89374c325a07db29af1b1c52c5209d217a0aea68aa36014c9d967c5240df9f73"
+          wheel=root/"qualified-pip-transfer/pip-26.3.1+lifeline.2-py3-none-any.whl"
+          digest,filename=(wheel.parent/"candidate-wheel.sha256").read_text().strip().split()
+          assert filename==wheel.name and len(digest)==64
           assert hashlib.sha256(wheel.read_bytes()).hexdigest()==digest
           requirements=root/"pip-remediation-requirements.txt"
           requirements.write_text(wheel.as_uri()+" --hash=sha256:"+digest+"\n")
@@ -341,7 +348,7 @@ jobs:
               subprocess.run([py,"-m","pip","check"],check=True)
               subprocess.run([py,"-c","import importlib.util as u;from pip._internal.metadata import select_backend;assert select_backend().NAME==\"importlib\";assert u.find_spec(\"pip._vendor.pkg_resources\") is None;assert u.find_spec(\"pip._internal.metadata.pkg_resources\") is None"],check=True)
               after=dict(json.loads(subprocess.check_output([py,"-c",code],text=True)))
-              assert after==dict(before,pip="26.3.1+lifeline.1"),"Unapproved distribution drift"
+              assert after==dict(before,pip="26.3.1+lifeline.2"),"Unapproved distribution drift"
               rows[target]={"before":old,"after":after["pip"],"other_distributions_unchanged":True,"pip_check":"PASS","legacy_vendor_present":False}
           (root/"pip-remediation-integration.json").write_text(json.dumps({"classification":"SCOPED_COMBINED_VENV_PIP_REPLACEMENT","wheel_sha256":digest,"venvs":rows,"full_runtime_scan":"NOT_RUN","release_authorized":False},indent=2)+"\n")
           '
@@ -445,12 +452,13 @@ jobs:
           p=pathlib.Path(sys.argv[1])
           t=json.loads((p/"trivy.json").read_text())
           s=json.loads((p/"syft.json").read_text())
-          v="26.3.1+lifeline.1"
+          v="26.3.1+lifeline.2"
           targets=("work/qualified-venv/","work/bench-venv/")
           for prefix in targets:
               assert any(a.get("Name")=="pip" and a.get("Version")==v and str(a.get("FilePath","")).lstrip("/").startswith(prefix) for row in t["Results"] for a in row.get("Packages") or []), "Trivy pip identity absent: "+prefix
               assert any(a.get("name")=="pip" and a.get("version")==v and any(x.get("path","").lstrip("/").startswith(prefix) for x in a.get("locations",[])) for a in s["artifacts"]), "Syft pip identity absent: "+prefix
           assert not any(a.get("Name")=="setuptools" and a.get("Version")=="70.3.0" for row in t["Results"] for a in row.get("Packages") or []),"Legacy Setuptools remains in runtime"
+          assert not any(a.get("name","").lower()=="setuptools" and a.get("version")=="70.3.0" for a in s["artifacts"]),"Legacy Setuptools remains in Syft inventory"
           print(json.dumps({"classification":"COMBINED_PIP_SCANNER_COVERAGE","version":v,"both_venvs_visible":True,"legacy_setuptools_present":False,"release_authorized":False}))
           PY
           coverage_rc=0
