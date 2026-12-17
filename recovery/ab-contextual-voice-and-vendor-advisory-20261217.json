@@ -1,0 +1,69 @@
+{
+  "classification": "SCOPED_AB_CONTINUATION_NOT_RELEASE",
+  "integration_head": "e97fc8dbf3d147b062410a9b75bc40eb40396f3a2fa02147964881561bf61b60",
+  "previous_checkpoint": "10b39d954ee3a1cb8816808dabde0cca398d2d041ce8e6e34b22efdf09df6327",
+  "voice": {
+    "small_unconditioned": {
+      "run": 50017892004,
+      "artifact": 17099865060,
+      "artifact_sha256": "324072031db3fd0cfa76ac6fececb410200734a66fd65afc742f2463cf1c6282",
+      "exact": 6,
+      "total": 8,
+      "network_interfaces": [
+        "lo"
+      ],
+      "nonroot": true,
+      "decision": "REJECTED"
+    },
+    "next": {
+      "run": 50019559076,
+      "source": "a10d312888831b0d8b180c698ea9407f65507ca23482716aea675a91c54fea15",
+      "original_corpus_preserved": true,
+      "extended_samples": 8,
+      "silence_test": true,
+      "contextual_prompt": true,
+      "status": "IN_PROGRESS_WHEN_OBSERVED"
+    }
+  },
+  "security": {
+    "prior_run": 50003238641,
+    "prior_artifact": 17096096413,
+    "prior_image": "sha256:3aace1032076e00cbbc845e121dbc8cfb8715ea74d70ae330a3d3dcac87e3fcf",
+    "scanner_findings": {
+      "trivy": {
+        "critical": 0,
+        "high": 5
+      },
+      "grype": {
+        "critical": 0,
+        "high": 5
+      }
+    },
+    "ubuntu_notice": {
+      "url": "https://ubuntu.com/security/notices/USN-9867-1",
+      "publication": "2026-12-16",
+      "cve": "CVE-2026-150246",
+      "ubuntu": "26.04",
+      "fixed_passwd_version": "1:4.17.4-2ubuntu3.2",
+      "installed_passwd_version": "1:4.17.4-2ubuntu3.2",
+      "installed_login_defs_version": "1:4.17.4-2ubuntu3.2",
+      "cve_page": "https://ubuntu.com/security/CVE-2026-150246",
+      "cve_page_status": "Needs evaluation",
+      "decision": "VENDOR_AND_SCANNER_EVIDENCE_CONFLICT_REVIEW_REQUIRED"
+    },
+    "database": {
+      "trivy_updated": "2026-12-17T07:10:57.883525801Z",
+      "grype_built": "2026-12-17T06:19:49Z"
+    },
+    "release_gate_unchanged": true,
+    "scanner_exclusions_added": false
+  },
+  "pending": {
+    "banking_run": 50011538607,
+    "pdfkit_cumulative_run": 50017010680,
+    "final_exact_image": "NOT_ESTABLISHED",
+    "full_voice_integration": "NOT_ESTABLISHED",
+    "physical_acceptance": "NOT_ESTABLISHED"
+  },
+  "release_authorized": false
+}
