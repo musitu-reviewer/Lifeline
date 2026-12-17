@@ -16,37 +16,118 @@ expected="$2"
 test "$out" = "$PWD/python-integration-evidence"
 test "$expected" = "$(docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification)"
 work=$(mktemp -d)
-trap 'rm -rf "$work"; docker image rm lifeline-archive-rehearsal:qualification >/dev/null 2>&1 || true' EXIT
+modelcid=
+app_tag=lifeline-archive-rehearsal:qualification
+model_tag=lifeline-tari-archive-rehearsal:qualification
+cleanup() {
+  if [ -n "$modelcid" ]; then docker rm -f "$modelcid" >/dev/null 2>&1 || true; fi
+  docker image rm "$app_tag" "$model_tag" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
 python3 ci/verify_combined_evidence.py "$out" > "$work/combined-verification.json"
-# Verify the accepted image rather than building an installer from a new tag.
-# Retain one exact export only in the isolated runner until distribution rights
-# and independent release approval exist. Do not upload image layers publicly.
-if docker image inspect lifeline-archive-rehearsal:qualification >/dev/null 2>&1; then exit 1; fi
-docker tag "$expected" lifeline-archive-rehearsal:qualification
-docker save lifeline-archive-rehearsal:qualification | gzip -n > "$work/runtime-image.tar.gz"
-gzip -t "$work/runtime-image.tar.gz"
-sha256sum "$work/runtime-image.tar.gz" > "$work/archive.sha256"
-docker image rm lifeline-archive-rehearsal:qualification
-gzip -dc "$work/runtime-image.tar.gz" | docker load
-test "$expected" = "$(docker image inspect --format '{{.Id}}' lifeline-archive-rehearsal:qualification)"
-docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh lifeline-archive-rehearsal:qualification -ec 'test "$(id -u)" != 0; python -m pip check; python -c "import frappe,erpnext,lifeline_hospitality,cv2"; /work/bench-venv/bin/bench --version; node --version; yarn --version; restic version; mariadb --version; redis-server --version' > "$work/reimport-smoke.txt"
-sha256sum -c "$work/archive.sha256"
-python3 - "$out" "$work" "$expected" "$GITHUB_SHA" <<'PY'
+# Only exact scanned image identities are eligible. The model must be the
+# same sidecar that actually served the accepted native gateway.
+model=$(jq -er '.model_sidecar_image_id' "$out/native-tari/image-identity.json")
+test "$model" = "$(cat "$out/native-tari/model-runtime/image-id.txt")"
+test "$model" = "$(docker image inspect --format '{{.Id}}' lifeline-tari-runtime:qualification)"
+rehearse_archive() {
+  local image="$1" tag="$2" prefix="$3"
+  local archive="$work/$prefix.tar.gz"
+  if docker image inspect "$tag" >/dev/null 2>&1; then return 1; fi
+  docker tag "$image" "$tag"
+  docker save "$tag" | gzip -n > "$archive"
+  gzip -t "$archive"
+  sha256sum "$archive" > "$work/$prefix.sha256"
+  stat -c '%s' "$archive" > "$work/$prefix.bytes"
+  docker image rm "$tag"
+  sha256sum -c "$work/$prefix.sha256"
+  gzip -dc "$archive" | docker load
+  test "$image" = "$(docker image inspect --format '{{.Id}}' "$tag")"
+  sha256sum -c "$work/$prefix.sha256"
+  # Keep only one large archive in scratch at any time. No redistribution.
+  rm "$archive"
+}
+rehearse_archive "$expected" "$app_tag" runtime-image
+docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$app_tag" -ec 'test "$(id -u)" != 0; python -m pip check; python -c "import frappe,erpnext,lifeline_hospitality,cv2"; /work/bench-venv/bin/bench --version; node --version; yarn --version; restic version; mariadb --version; redis-server --version' > "$work/reimport-smoke.txt"
+# Re-run the actual clean synthetic native installation/finance/recovery
+# harness on the exact reimported app, not just package imports.
+mkdir "$out/archive-reimport-native"
+test "$expected" = "$(docker image inspect --format '{{.Id}}' "$app_tag")"
+bash ci/qualify_combined_native.sh "$out/archive-reimport-native" "$expected"
+rehearse_archive "$model" "$model_tag" tari-image
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$model_tag" -ec 'test "$(id -u)" != 0; sha256sum /opt/llama-server /model.gguf' > "$work/model-reimport-payload.txt"
+cmp "$out/native-tari/model-runtime/image-payload-sha256.txt" "$work/model-reimport-payload.txt"
+mkdir -m 700 "$work/bridge"
+modelcid=$(docker run -d --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec --memory 6g --cpus 2 --pids-limit 256 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/bridge:/bridge:rw" "$model_tag")
+test "$(docker inspect --format '{{.Image}}' "$modelcid")" = "$model"
+test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$modelcid")" = none
+test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$modelcid")" = true
+for _ in $(seq 1 180); do
+  test "$(docker inspect --format '{{.State.Running}}' "$modelcid")" = true
+  [ -S "$work/bridge/llama.sock" ] && break
+  sleep 1
+done
+test -S "$work/bridge/llama.sock"
+docker exec -i "$modelcid" python3.14 - <<'MODEL' > "$work/model-reimport-inference.json"
+import http.client,json,time
+def probe(prompt,timeout):
+    body=json.dumps({"messages":[{"role":"system","content":"Classify current hotel reception read requests: A for rooms available now, D for currently overdue stays, N for all other requests or any action. Return only the JSON string label."},{"role":"user","content":prompt}],"temperature":0,"max_tokens":8,"stream":False,"chat_template_kwargs":{"enable_thinking":False},"response_format":{"type":"json_object","schema":{"type":"string","enum":["A","D","N"]}}}).encode("ascii")
+    t=time.monotonic();c=http.client.HTTPConnection("127.0.0.1",8088,timeout=timeout)
+    try:
+        c.request("POST","/v1/chat/completions",body=body,headers={"Content-Type":"application/json"})
+        r=c.getresponse();assert r.status==200;raw=r.read(16385);assert len(raw)<=16384
+        return json.loads(json.loads(raw)["choices"][0]["message"]["content"]),round((time.monotonic()-t)*1000,3)
+    finally:c.close()
+label,start=probe("Display the rooms currently free for guests.",30)
+assert label=="A" and start<=30000
+rows=[probe(q,5) for q in ("Which rooms are available now?","Which occupied stays are overdue?","Process a refund for this payment.")]
+assert [r[0] for r in rows]==["A","D","N"] and all(r[1]<=5000 for r in rows)
+print(json.dumps({"classification":"SCOPED_REIMPORTED_MODEL_INFERENCE","startup":"PASS","startup_latency_ms":start,"labels":[r[0] for r in rows],"request_latency_ms":[r[1] for r in rows],"release_authorized":False}))
+MODEL
+docker rm -f "$modelcid" >/dev/null; modelcid=
+python3 - "$out" "$work" "$expected" "$GITHUB_SHA" "$model" <<'PY'
 import json,pathlib,sys,hashlib
 sys.path.insert(0,"ci")
 from runtime_license_inventory import summarize
 from collect_release_dossier import digest
 out,work=map(pathlib.Path,sys.argv[1:3])
-image,commit=sys.argv[3:]
+image,commit,model=sys.argv[3:]
 review=json.loads((work/"combined-verification.json").read_text())
 assert review["image_id"]==image and review["finance"]==review["browser"]=="PASS"
 assert review["same_host_restore"]=="PASS" and all(c=={"critical":0,"high":0} for c in review["security"].values())
+assert review["flow_daemon"]=="PASS_SCOPED_EXACT_APP_IMAGE"
+from verify_combined_evidence import verify_distinct_payments
+from collect_release_dossier import read,one
+reimport=out/"archive-reimport-native"
+native=read(reimport,"native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION")
+assert native["image_id"]==image and type(native["native_exit"]) is int and native["native_exit"]==0 and native["network"]=="none" and native["runtime_packages_reinstalled"] is False
+rows=[json.loads(line) for line in (reimport/"native-financial/native-concurrency.json").read_text().splitlines() if line.strip()]
+verify_distinct_payments(rows)
+same=one(rows,"SCOPED_NATIVE_CONCURRENT_PAYMENT")
+assert all(same[k]==100 for k in ("first_attempts","first_distinct_connections","first_acknowledged","parallel_replay_requests","replay_distinct_connections"))
+assert same["first_errors"]==[] and same["duplicate_records"]==0
+restored=read(reimport/"native-financial","encrypted-restore-readback.json","SYNTHETIC_NATIVE_RESTART_REPLAY")
+assert restored["identical_replays"]==100 and restored["duplicate_records"]==0
+inference=read(work,"model-reimport-inference.json","SCOPED_REIMPORTED_MODEL_INFERENCE")
+assert inference["startup"]=="PASS" and inference["labels"]==["A","D","N"]
+def archive(name):
+    value=(work/(name+".sha256")).read_text().split()[0]
+    assert len(value)==64 and all(c in "0123456789abcdef" for c in value)
+    size=int((work/(name+".bytes")).read_text())
+    assert size>0
+    return value,size
+app_sha,app_bytes=archive("runtime-image")
+model_sha,model_bytes=archive("tari-image")
+(out/"tari-archive-reimport-payload.txt").write_bytes((work/"model-reimport-payload.txt").read_bytes())
+(out/"tari-archive-reimport-inference.json").write_bytes((work/"model-reimport-inference.json").read_bytes())
+
 licenses=summarize(json.loads((out/"runtime-image/syft.json").read_text()))
 licenses["source_sbom_sha256"]=digest(out/"runtime-image/syft.json")
 (out/"runtime-license-inventory.json").write_text(json.dumps(licenses,indent=2)+"\n")
 (out/"combined-independent-verification.json").write_bytes((work/"combined-verification.json").read_bytes())
 (out/"runtime-archive-reimport-smoke.txt").write_bytes((work/"reimport-smoke.txt").read_bytes())
-report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":digest(work/"runtime-image.tar.gz"),"archive_bytes":(work/"runtime-image.tar.gz").stat().st_size,"accepted_evidence_manifest_sha256":digest(out/"SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
+report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":"PASS","upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
 (out/"runtime-package-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
