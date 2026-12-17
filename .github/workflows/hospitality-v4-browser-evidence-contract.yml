@@ -1,0 +1,23 @@
+name: Hospitality V4 independent browser evidence contract
+on:
+  push:
+    branches: [qualification/phase1-browser-evidence-contract-20261217]
+    paths: ['tests/test_combined_attachment_admission.py','ci/verify_combined_evidence.py','.github/workflows/hospitality-v4-browser-evidence-contract.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise independent native browser evidence admission
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests -p test_combined_attachment_admission.py -v
+          python3 -m unittest discover -s tests -v

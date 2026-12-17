@@ -92,3 +92,4 @@ report={"speech":"PASS_SCOPED_EXACT_PAIR","classification":"EXACT_COMBINED_APP_I
 print(json.dumps(report))
 PY
 bash ci/qualify_combined_flow_pair.sh "$expected" "$modelimage" "$work/bridge" "$evidence"
+bash ci/qualify_combined_flow_site.sh "$expected" "$modelimage" "$work/bridge" "$evidence"
