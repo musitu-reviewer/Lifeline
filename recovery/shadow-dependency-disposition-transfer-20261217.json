@@ -1,0 +1,53 @@
+{
+  "classification": "SCOPED_SHADOW_DEPENDENCY_DISPOSITION_AND_TRANSFER_CHECKPOINT_NOT_RELEASE",
+  "integration_head_before_checkpoint": "bc5a0dd57234957ba3d3791b37a9bfb8dbdca7aa2ad7260d998a60afaea63d1d",
+  "shadow": {
+    "diagnostic_run": 50034377241,
+    "job": 154240055895,
+    "artifact": 17107771659,
+    "artifact_sha256": "69d95dc206538abbf6003508f36e023327ef4f138468285894026462d7e01b71",
+    "service_os_image": "sha256:9b095df34a0074a0f925e6239f4a6997d4504f6fbf3b1fd3eaa89134495ced0f",
+    "diagnostic": "PASS",
+    "safe_retirement": false,
+    "required_dependencies_removed": [
+      "mariadb-server",
+      "redis-server",
+      "redis-tools",
+      "python3-opencv",
+      "galera-4"
+    ],
+    "packages_removed": false,
+    "installed_version": "1:4.17.4-2ubuntu3.2",
+    "signed_fix_run": 50025995506,
+    "signed_fix_artifact": 17102034468,
+    "signed_fix_artifact_sha256": "cbd4a9c47f4811443d7ca943d234491fc207a0d736c6d99a6d5d8e33f4b1e373",
+    "publisher_notice": "https://ubuntu.com/security/notices/USN-9867-1",
+    "metadata_record": "https://github.com/canonical/ubuntu-security-notices/blob/main/osv/cve/2026/UBUNTU-CVE-2026-150246.json",
+    "metadata_modified": "2026-12-15T12:00:00Z",
+    "metadata_fixed_event_present": false,
+    "unfiltered_shadow_high_each": 2,
+    "disposition": "BLOCKED_UPSTREAM_METADATA_OR_SEPARATELY_QUALIFIED_COMPATIBLE_ARCHITECTURE",
+    "threshold_unchanged": true
+  },
+  "transfer": {
+    "implementation": "bc5a0dd57234957ba3d3791b37a9bfb8dbdca7aa2ad7260d998a60afaea63d1d",
+    "regression_run": 50036584358,
+    "python_tests": 234,
+    "bootstrap_jobs_passed": 4,
+    "complete_rehearsal_required": true,
+    "actual_archive_transfer": "NOT_RUN",
+    "red_green_observed": false
+  },
+  "flow": {
+    "draft_pr": 13,
+    "actual_model_scoped": "PASS",
+    "independent_review": "OUTSTANDING",
+    "exact_image": "NOT_RUN"
+  },
+  "voice": {
+    "draft_pr": 12,
+    "independent_review": "OUTSTANDING",
+    "exact_image": "NOT_RUN"
+  },
+  "release_authorized": false
+}
