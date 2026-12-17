@@ -51,7 +51,6 @@ def verify_flow_lifecycle(root,image):
 def review(root):
     files=inventory(root)
     image=bind_image(root)
-    verify_flow_lifecycle(root,image)
     scan=read(root,"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
     require(scan["image_security_gate"] is True and scan["secret_count"]==0 and
             scan["ignored_records"]==0 and not any(scan["missing_coverage"].values()) and scan["runtime_exit"]==0,
@@ -61,6 +60,7 @@ def review(root):
         type(r["critical"]) is int and r["critical"]==0 and
         type(r["high"]) is int and r["high"]==0 for r in counts.values()),
         "Severity threshold not met")
+    verify_flow_lifecycle(root,image)
     desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
     require(desk["bundles"]==86 and desk["asset_byte_match"]==desk["bench_pip_check"]=="PASS",
             "Desk or Bench incomplete")
