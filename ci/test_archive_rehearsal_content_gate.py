@@ -23,7 +23,7 @@ class RehearsalContentGate(unittest.TestCase):
 set -euo pipefail
 work="$TEST_ROOT/work"; out="$TEST_ROOT/out"
 docker() {
-    case "$1 $2" in
+    case "$1 ${2:-}" in
         "image inspect")
             case "$3" in
                 --format)
