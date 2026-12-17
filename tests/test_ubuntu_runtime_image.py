@@ -10,6 +10,7 @@ class RuntimeImageGate(unittest.TestCase):
         g={"matches":[],"ignoredMatches":[]}
         (d/"dpkg.tsv").write_text("bsdutils:amd64\t1:2.41.3-3ubuntu2.4\tinstalled\n")
         (d/"runtime-exit.txt").write_text("0\n")
+        (d/"image-id.txt").write_text("sha256:"+"a"*64+"\n")
         return {"trivy.json":t,"syft.json":s,"grype.json":g,"python-inventory.json":py,"secret-count.json":{"detected":0}}
     def evaluate(self,edit=lambda r:None):
         with tempfile.TemporaryDirectory() as temp:
@@ -31,7 +32,7 @@ class RuntimeImageGate(unittest.TestCase):
         self.assertEqual(rc,1);self.assertTrue(r["missing_coverage"]["trivy_os"])
     def test_critical_high_and_ignored_findings_block(self):
         def critical(x):x["trivy.json"]["Results"][0]["Vulnerabilities"]=[{"Severity":"CRITICAL"}]
-        def high(x):x["grype.json"]["matches"]=[{"vulnerability":{"severity":"High"}} for _ in range(48)]
+        def high(x):x["grype.json"]["matches"]=[{"vulnerability":{"severity":"High"},"artifact":{"name":"fixture","version":"1.0","type":"python"}} for _ in range(48)]
         def ignored(x):x["grype.json"]["ignoredMatches"]=[{}]
         for edit in (critical,high,ignored):
             with self.subTest(edit=edit.__name__):self.assertEqual(self.evaluate(edit)[0],1)
