@@ -55,3 +55,22 @@ class FlowSiteContract(unittest.TestCase):
             self.assertNotEqual(first,second,'Equal-count financial mutation escaped snapshot')
             rows['Payment Entry'][0]['paid_amount']='15.00'
             self.assertEqual(first,probe.snapshot(probe.SITE_A))
+
+    def test_report_channel_is_independent_of_dependency_stdout(self):
+        import contextlib, io, json, pathlib, tempfile
+        from unittest.mock import patch
+        self.assertTrue(callable(getattr(probe,'write_report',None)), 'Dedicated evidence channel missing')
+        with tempfile.TemporaryDirectory() as d:
+            path=pathlib.Path(d)/'native-flow-site.json'
+            payload={'classification':'SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE','release_authorized':False}
+            def run():
+                print('Provider diagnostic (not JSON)')
+                return payload
+            with patch.object(probe,'main',run),contextlib.redirect_stdout(io.StringIO()):
+                probe.write_report(path)
+            self.assertEqual(json.loads(path.read_text()),payload)
+            with self.assertRaises(FileExistsError): probe.write_report(path)
+            path.unlink()
+            with patch.object(probe,'main',side_effect=ValueError('fixture failed')):
+                with self.assertRaises(ValueError): probe.write_report(path)
+            self.assertFalse(path.exists())
