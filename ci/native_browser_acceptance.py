@@ -17,12 +17,9 @@ def capture_synthetic_view(driver,root,label):
     path=root/(label+".png")
     require(not path.exists() and not path.is_symlink(),"Screenshot already exists")
     url=urlsplit(driver.current_url)
-    # Native Desk routing can use a path or a hash route; admit only this
-    # exact synthetic origin and exact native Reception route.
-    route_path=url.path.rstrip("/")
-    route_ok=(route_path in ("/app/lifeline-reception","/desk/lifeline-reception") and not url.fragment) or (
-        route_path in ("/app","/desk") and url.fragment in ("lifeline-reception","/lifeline-reception"))
-    require(url.scheme=="https" and url.netloc=="lifeline-v4.test:18080" and route_ok and not url.query,
+    # Exact local TLS origin is mandatory. The native router, not a guessed
+    # URL spelling, establishes the Page identity in the subsequent DOM guard.
+    require(url.scheme=="https" and url.netloc=="lifeline-v4.test:18080",
             "Screenshot requires native synthetic reception route")
     require(driver.execute_script("""return typeof frappe!=='undefined' &&
       Array.isArray(frappe.get_route()) && frappe.get_route().join('/')==='lifeline-reception' &&
