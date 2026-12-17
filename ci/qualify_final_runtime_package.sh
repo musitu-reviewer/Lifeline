@@ -31,6 +31,9 @@ python3 ci/verify_combined_evidence.py "$out" > "$work/combined-verification.jso
 model=$(jq -er '.model_sidecar_image_id' "$out/native-tari/image-identity.json")
 test "$model" = "$(cat "$out/native-tari/model-runtime/image-id.txt")"
 test "$model" = "$(docker image inspect --format '{{.Id}}' lifeline-tari-runtime:qualification)"
+# Verify both SBOMs before archive rehearsal mutates the evidence directory.
+python3 -m unittest discover -s ci -p test_runtime_license_pair.py
+python3 ci/runtime_license_pair.py "$out" "$expected" "$model" "$work/paired-license-inventory.json"
 rehearse_archive() {
   local image="$1" tag="$2" prefix="$3" source_tag="$4"
   local archive="$work/$prefix.tar.gz"
@@ -146,6 +149,7 @@ assert (work/"tari-image.absent-before-load").read_text().strip()==model
 licenses=summarize(json.loads((out/"runtime-image/syft.json").read_text()))
 licenses["source_sbom_sha256"]=digest(out/"runtime-image/syft.json")
 (out/"runtime-license-inventory.json").write_text(json.dumps(licenses,indent=2)+"\n")
+(out/"paired-runtime-license-inventory.json").write_bytes((work/"paired-license-inventory.json").read_bytes())
 (out/"combined-independent-verification.json").write_bytes((work/"combined-verification.json").read_bytes())
 (out/"runtime-archive-reimport-smoke.txt").write_bytes((work/"reimport-smoke.txt").read_bytes())
 report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":"PASS","reimport_scheduler_lifecycle":"PASS","upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","original_image_registration_absent_before_load":True,"offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
