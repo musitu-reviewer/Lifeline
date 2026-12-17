@@ -28,6 +28,8 @@ class DeliveryArchiveGate(unittest.TestCase):
                 'accepted_evidence_manifest_sha256':sha(evidence),
                 'reimport_financial_requests':400,
                 'reimport_flow_local_sessions':'PASS_SCOPED_EXACT_PAIR',
+                'reimport_native_flow_site':'PASS_SCOPED_EXACT_PAIR',
+                'reimport_tari_speech':'PASS_SCOPED_EXACT_PAIR',
                 'raw_application_severity':{n:{'critical':0,'high':0} for n in ('trivy','grype')},
                 'phase1_residual_risk':{'classification':'SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE','image_id':app_id,
                     'accepted':True,'release_authorized':False,'owner_checkpoint':'0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db',
@@ -100,3 +102,19 @@ class DeliveryArchiveGate(unittest.TestCase):
             receipt.write_text(json.dumps(report))
             with self.assertRaises(ValueError): stage(p,p/'partial.zip')
             self.assertFalse((p/'partial.zip').exists())
+
+    def test_restored_native_flow_and_tari_speech_are_mandatory(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d); self.inputs(p)
+            receipt=p/'runtime-package-rehearsal.json'
+            base=json.loads(receipt.read_text())
+            for key in ('reimport_native_flow_site','reimport_tari_speech'):
+                for value in (None,'NOT_RUN','PASS_SCOPED'):
+                    with self.subTest(key=key,value=value):
+                        report=dict(base)
+                        if value is None: del report[key]
+                        else: report[key]=value
+                        receipt.write_text(json.dumps(report))
+                        output=p/(key+str(value)+'.zip')
+                        with self.assertRaises(ValueError): stage(p,output)
+                        self.assertFalse(output.exists())

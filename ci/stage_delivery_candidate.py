@@ -43,6 +43,10 @@ def stage(root, output):
     # Receipt consistency only: independent raw evidence provenance remains required.
     require(report.get('reimport_flow_local_sessions')=='PASS_SCOPED_EXACT_PAIR',
             'Restored-pair Flow session qualification missing')
+    require(report.get('reimport_native_flow_site')=='PASS_SCOPED_EXACT_PAIR',
+            'Restored-pair native Flow site qualification missing')
+    require(report.get('reimport_tari_speech')=='PASS_SCOPED_EXACT_PAIR',
+            'Restored-pair Tari speech qualification missing')
     risk=report.get('phase1_residual_risk')
     counts=report.get('raw_application_severity')
     require(isinstance(risk,dict) and risk.get('classification')=='SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE'
