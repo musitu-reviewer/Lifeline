@@ -34,6 +34,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--sites-path', type=pathlib.Path, required=True)
     p.add_argument('--report', type=pathlib.Path, required=True)
+    p.add_argument('--asr-root', type=pathlib.Path)
     a = p.parse_args()
     sites = a.sites_path.resolve()
     require(sites==pathlib.Path('/home/frappe/frappe-bench/sites'), 'Unexpected site root')
@@ -54,6 +55,13 @@ def main():
             'the reservation has been cancelled':None,'please show the outstanding balance':None,
             'do not check out this guest':None,'the receptionist needs a receipt':None}
     from voice_output import synthesize
+    fresh=None
+    if a.asr_root is not None:
+        from voice_input import run_corpus
+        fresh=run_corpus(a.asr_root)
+        require(fresh['exact_matches']==16,'Fresh ASR corpus incomplete')
+        require({(r['voice'],normalize(r['expected']),normalize(r['actual'])) for r in fresh['records']}=={(r['voice'],normalize(r['expected']),normalize(r['actual'])) for r in report['records']},'Fresh and qualified corpus differ')
+        report={**report,'records':fresh['records'],'silence_text':fresh['silence_text']}
     import frappe
     from lifeline_hospitality import api,policy,tari
     frappe.init(site=SITE,sites_path=str(sites));frappe.connect();frappe.set_user('Administrator')
@@ -119,7 +127,8 @@ def main():
                           'read_admissions':admitted,'unsupported_abstentions':abstained,'silence_abstention':True,
                           'unauthorized_actors_denied':denied,'persisted_state_unchanged':True,'financial_mutations':0,
                           'actual_speech_archive':17100605555,'publisher_fixture_only':True,'live_microphone':'NOT_RUN',
-                          'speech_output':'PASS_SCOPED_NATIVE_TTS','spoken_readbacks':output,'live_asr_in_fixture':'NOT_RUN',
+                          'speech_output':'PASS_SCOPED_NATIVE_TTS','spoken_readbacks':output,'live_asr_in_fixture':'PASS_SCOPED_SYNTHETIC' if fresh else 'NOT_RUN',
+                          'fresh_asr_evidence':fresh,
                           'output_transcription':'NOT_RUN','network_isolation':'NOT_ESTABLISHED_FOR_PUBLISHER_FIXTURE',
                           'voice_engine_in_same_image':'NOT_RUN','physical_audio':'NOT_RUN','release_authorized':False}),flush=True)
     finally:
