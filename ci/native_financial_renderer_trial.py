@@ -149,11 +149,33 @@ def main():
             doc=frappe.get_doc(doctype,name)
             require(frappe.has_permission(doctype,ptype="read",doc=doc),"Receptionist document permission denied")
             frappe.local.form_dict=frappe._dict()
-            prior=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="wkhtmltopdf")
+            # Capture only the native baseline's actual layout settings, never
+            # cookies, authorization, passwords, paths or rendered HTML.
+            layout_keys=("page-size","page-width","page-height","orientation",
+                         "margin-top","margin-bottom","margin-left","margin-right")
+            baseline_options=[]
+            def capture_baseline(html,*args,**kwargs):
+                opts=kwargs.get("options") or {}
+                selected={k:opts[k] for k in layout_keys if k in opts}
+                require(all(isinstance(v,(str,int,float)) and not isinstance(v,bool) for v in selected.values()),"Unexpected native page option")
+                baseline_options.append(selected)
+                return old_pdfkit(html,*args,**kwargs)
+            try:
+                pdfkit.from_string=capture_baseline
+                prior=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="wkhtmltopdf")
+            finally:
+                pdfkit.from_string=old_pdfkit
+            require(len(baseline_options)==1,"Ambiguous legacy native render")
+            baseline_layout=baseline_options[0]
+            require("page-size" in baseline_layout or all(k in baseline_layout for k in ("page-width","page-height")),"Legacy paper geometry missing")
+            # Align the supported alternative renderer with explicit actual
+            # native paper choices. Do not invent margins or pad pages.
+            candidate_options={**baseline_layout,"block-external-requests":True}
+            (args.out/f"{label}-native-layout-options.json").write_text(json.dumps({"legacy_layout":baseline_layout,"candidate_layout":candidate_options,"release_authorized":False},indent=2)+"\n")
             try:
                 pdfkit.from_string=legacy;pdf.get_chrome_pdf=chrome;pluto.local_resource_fetcher=fetcher
                 frappe.local.form_dict=frappe._dict()
-                candidate=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="PlutoPrint",pdf_options={"block-external-requests":True})
+                candidate=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="PlutoPrint",pdf_options=dict(candidate_options))
             finally:
                 pdfkit.from_string=old_pdfkit;pdf.get_chrome_pdf=old_chrome;pluto.local_resource_fetcher=old_fetch
             outputs={}
@@ -162,12 +184,19 @@ def main():
                 reader=PdfReader(io.BytesIO(data),strict=True)
                 text=" ".join(" ".join(page.extract_text().split()) for page in reader.pages)
                 (args.out/f"{label}-{kind}.pdf").write_bytes(data)
-                identity_ok=name in text
+                # PDF engines may split a voucher across extraction runs.
+                # Normalize whitespace only between the exact identifier's
+                # characters; retain strict identifier boundaries and digits.
+                voucher_pattern=r"(?<![A-Za-z0-9-])"+r"\s*".join(re.escape(c) for c in name)+r"(?![A-Za-z0-9-])"
+                identity_ok=bool(re.search(voucher_pattern,text))
+                geometry=[{"width_pt":round(float(page.mediabox.width),3),"height_pt":round(float(page.mediabox.height),3)} for page in reader.pages]
                 amount_ok=bool(re.search(r"(?<!\d)15[.,]00(?!\d)",text))
-                print(json.dumps({"classification":"SCOPED_NATIVE_PDF_TEXT_READBACK","document":label,"renderer":kind,"pages":len(reader.pages),"voucher_present":identity_ok,"amount_present":amount_ok,"text_sha256":hashlib.sha256(text.encode()).hexdigest(),"release_authorized":False}),flush=True)
+                print(json.dumps({"classification":"SCOPED_NATIVE_PDF_TEXT_READBACK","document":label,"renderer":kind,"pages":len(reader.pages),"voucher_present":identity_ok,"amount_present":amount_ok,"text_sha256":hashlib.sha256(text.encode()).hexdigest(),"page_geometry":geometry,"release_authorized":False}),flush=True)
                 require(identity_ok and amount_ok,"Native document identity or amount absent: "+label+" "+kind)
-                outputs[kind]={"sha256":hashlib.sha256(data).hexdigest(),"pages":len(reader.pages),"voucher":name,"amount":"15.00"}
+                outputs[kind]={"sha256":hashlib.sha256(data).hexdigest(),"pages":len(reader.pages),"voucher":name,"amount":"15.00","page_geometry":geometry}
             require(outputs["legacy"]["pages"]==outputs["candidate"]["pages"],"Native page-count parity differs")
+            for old,new in zip(outputs["legacy"]["page_geometry"],outputs["candidate"]["page_geometry"]):
+                require(all(abs(old[k]-new[k])<=1.0 for k in ("width_pt","height_pt")),"Native paper geometry differs")
             rows[label]=outputs
         require(calls["pluto"]>=len(docs) and calls["legacy"]==calls["chrome"]==0,"Native renderer fallback occurred")
         # Verify the permission boundary using the real native print path.
