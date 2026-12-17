@@ -2,12 +2,40 @@
 
 No runtime package removal, no production document, no renderer fallback admission.
 """
-import argparse,hashlib,io,json,os,pathlib,re
+import argparse,hashlib,io,json,os,pathlib,re,mimetypes,threading
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from urllib.parse import unquote,urlsplit
 from github_qualification_context import native_runtime
 from native_durability import SITE,COMPANY,ACTOR,count,verify
 
 def require(ok,msg):
     if not ok:raise ValueError(msg)
+def asset_server(sites):
+    # Legacy renderer needs a reachable native asset origin. Serve only the
+    # synthetic bench's public assets over loopback, never a site or DB file.
+    assets=(sites/"assets").resolve()
+    bench=sites.parent.resolve()
+    public=[assets]+[(bench/"apps"/app/app/"public").resolve() for app in ("frappe","erpnext","lifeline_hospitality")]
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            u=urlsplit(self.path);raw=unquote(u.path)
+            if u.scheme or u.netloc or not raw.startswith("/assets/") or "\\" in raw or "\x00" in raw:
+                self.send_error(404);return
+            rel=pathlib.PurePosixPath(raw.removeprefix("/assets/"))
+            if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+                self.send_error(404);return
+            p=(assets/rel).resolve()
+            if not p.is_file() or not any(p.is_relative_to(r) for r in public) or p.stat().st_size>16*1024*1024:
+                self.send_error(404);return
+            data=p.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type",mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+            self.send_header("Content-Length",str(len(data)));self.end_headers();self.wfile.write(data)
+        def log_message(self,*args):
+            pass
+    server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
+    return server,worker
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--sites-path",type=pathlib.Path,required=True)
@@ -25,6 +53,8 @@ def main():
     from pypdf import PdfReader
     import pdfkit
     frappe.init(site=SITE,sites_path=str(args.sites_path));frappe.connect();frappe.set_user("Administrator")
+    server,worker=asset_server(args.sites_path)
+    frappe.local.conf.host_name=f"http://127.0.0.1:{server.server_port}"
     try:
         require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Synthetic company required")
         from lifeline_hospitality import api
@@ -86,5 +116,6 @@ def main():
         (args.out/"native-renderer-report.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps(report))
     finally:
+        server.shutdown();server.server_close();worker.join(timeout=5)
         frappe.db.rollback();frappe.destroy()
 if __name__=="__main__":main()
