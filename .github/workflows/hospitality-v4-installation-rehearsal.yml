@@ -72,3 +72,52 @@ jobs:
           path: native-evidence/
           if-no-files-found: error
           retention-days: 14
+  compare_native_wheels:
+    needs: native_erpnext_baseline
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: installation-rehearsal-NOT-RELEASE-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-pair
+      - name: Bind both native upgrade scenarios to identical wheel bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir native-pair-evidence
+          PYTHONPATH=ci python3 - <<'PY'
+          import json,os,pathlib
+          from collect_release_dossier import inventory,digest,require
+          from rollback_pair import verify_pair
+          from qualify_application_package import FILENAME,verify_wheel
+          rows=[]
+          for scenario in ("success","failed-post-migration"):
+              root=pathlib.Path("native-pair")/f"installation-rehearsal-NOT-RELEASE-{scenario}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+              files=inventory(root)
+              report=json.loads((root/"installation-rehearsal.json").read_text())
+              require(report["target_commit"]==os.environ["GITHUB_SHA"],"Target revision differs")
+              for role in ("prior","target"):
+                  name="application-package-NOT-RELEASE/"+role+"-"+FILENAME
+                  require(files.get(name)==report[role+"_wheel_sha256"],"Wheel manifest mismatch")
+                  verify_wheel(root/name,report[role+"_wheel_sha256"])
+              rows.append(report)
+          result=verify_pair(*rows)
+          require(result["same_wheel_pair"] is True,"Native rehearsal wheel bytes differ")
+          result["native_same_wheel_pair_rehearsal"]="PASS"
+          result["full_runtime_rollback"]="NOT_RUN"
+          pathlib.Path("native-pair-evidence/report.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+          (cd native-pair-evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: native-identical-wheel-rollback-NOT-RELEASE
+          path: native-pair-evidence/
+          if-no-files-found: error
+          retention-days: 14
