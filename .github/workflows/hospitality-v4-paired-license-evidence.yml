@@ -2,7 +2,7 @@ name: Hospitality V4 scoped paired license evidence
 on:
   push:
     branches: [qualification/phase1-paired-license-notices-20261217]
-    paths: ['.github/workflows/hospitality-v4-paired-license-evidence.yml']
+    paths: ['.github/workflows/hospitality-v4-paired-license-evidence.yml', 'ci/runtime_license_pair.py', 'ci/test_runtime_license_pair.py']
 permissions:
   contents: read
   actions: read
