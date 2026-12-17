@@ -1,0 +1,88 @@
+{
+  "classification": "SCOPED_QUALIFIED_FAMILIES_AND_TARI_CHECKPOINT_NOT_RELEASE",
+  "parent_observed": "0da6b0bf6b06f99d9b97b6653f96f20a4e1c2288f9e327000194b9ae87c850fc",
+  "studio": {
+    "runs": [
+      49987533250,
+      49987471449
+    ],
+    "artifacts": [
+      {
+        "id": 17086481166,
+        "digest": "sha256:da5358f6979040b3bd3fb0d23c1c32571d5ae47babc42b46bf709a7267c5ee38"
+      },
+      {
+        "id": 17085737484,
+        "digest": "sha256:17d9b9f4e47f9122ced5722bdd3796121a8ffa60cc93bb381bfad5258397bbf1"
+      }
+    ],
+    "manifest_files_each": 54,
+    "vue": "3.5.42",
+    "tiptap": "3.30.5",
+    "vite": "8.2.6",
+    "bundles": 86,
+    "scope": "offline compilation and installed dependency readback; not full image security"
+  },
+  "lodash": {
+    "run": 49988310087,
+    "artifact": {
+      "id": 17086482156,
+      "digest": "sha256:66d4343a5b34555163cf4407319b6aa4c4d5f8e4c943ef62e077a22398d318f9"
+    },
+    "manifest_files": 54,
+    "version": "4.18.1",
+    "bundles": 86,
+    "scope": "offline compilation and installed dependency readback; not full image security"
+  },
+  "tari": {
+    "run": 49987496895,
+    "artifact": {
+      "id": 17085658438,
+      "digest": "sha256:885b0e6b7464777a276331e91fabb6e1b81639da376dbb382bce2e9102db66fe"
+    },
+    "manifest_files": 28,
+    "image": "sha256:73a76363660530377e51492337e4a9f719a654ef34337fff64df4b44d189e98d",
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      },
+      "secret_count": 0,
+      "ignored_records": 0
+    },
+    "inference": "PASS",
+    "gateway": "NOT_RUN",
+    "physical_audio": "NOT_RUN",
+    "static_cpp_dependency_audit": "NOT_ESTABLISHED"
+  },
+  "banking": {
+    "publisher_run": 49987982898,
+    "publisher_outcome": "NO_COMPATIBLE_PARENT",
+    "downstream_failed_run": 49988112025,
+    "corrective_commit": "0d88b1149a6ade9bdbba93b5c9702a54055efa185e58ae3d73dfed026ca05f40",
+    "qualification_runs": [
+      49988892869,
+      49989064520,
+      49989093795
+    ]
+  },
+  "native_renderer": {
+    "run": 49988800073,
+    "artifact": {
+      "id": 17086096919,
+      "digest": "sha256:d0fe3178c2010bb901e6daeef25ddc47469fe46067dae78d3225a255bfc3bec7"
+    },
+    "outcome": "FAILED_LEGACY_FIXTURE_HOST_NOT_FOUND_BEFORE_CANDIDATE",
+    "pdfkit_removed": false
+  },
+  "cumulative": {
+    "run": 49989318830,
+    "scope": "Studio, Vite, corrected pip, Lodash, Flow and Tari model integration",
+    "status": "PENDING_AT_READBACK"
+  },
+  "release_authorized": false
+}
