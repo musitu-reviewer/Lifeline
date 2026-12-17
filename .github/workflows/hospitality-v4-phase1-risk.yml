@@ -33,7 +33,7 @@ jobs:
           work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
           cat > "$work/Dockerfile" <<'EOF'
           FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-          RUN apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update && apt-get -o APT::Get::AllowUnauthenticated=false -y --no-remove --reinstall install 'passwd=1:4.17.4-2ubuntu3.2' 'login.defs=1:4.17.4-2ubuntu3.2' && rm -rf /var/lib/apt/lists/*
+          RUN apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update && apt-get -o APT::Get::AllowUnauthenticated=false -o 'Dpkg::Options::=--path-include=/usr/share/doc/*' -o 'Dpkg::Options::=--path-include=/usr/share/man/*' -o 'Dpkg::Options::=--path-include=/usr/share/locale/*' -y --no-remove --reinstall install 'passwd=1:4.17.4-2ubuntu3.2' 'login.defs=1:4.17.4-2ubuntu3.2' && rm -rf /var/lib/apt/lists/*
           USER 65534:65534
           EOF
           docker build --platform linux/amd64 -t lifeline-ubuntu-runtime:qualification "$work"
