@@ -1,0 +1,150 @@
+{
+  "classification": "SCOPED_PDFKIT_RETIREMENT_AND_CUMULATIVE_INTEGRATION_CHECKPOINT_NOT_RELEASE",
+  "date": "2026-12-17",
+  "repository": "musitu-reviewer/Lifeline",
+  "branch": "integration/hospitality-v4-github-20261216",
+  "observed_head": "f4712f16e93b129a3d724463c2fd398ef7444df1f924a248a956b07e097d470a",
+  "previous_checkpoint": "6afe0f7155fdf8e0e421324b9fafe68cb21ad176c89c8a661e49b231fc200fbf",
+  "completed": {
+    "pdfkit_native": {
+      "run": 50014372779,
+      "commit": "d4788f5433a537f3e645448f6054f18377134dbdf8a44c8c0fc10a783868a696",
+      "artifact": 17097910425,
+      "artifact_sha256": "bb633b36a20aa5af51104b85f2638018c8a62f580b3fc14d6142357024f3b700",
+      "manifest_files_verified": 36,
+      "frappe_version": "16.65.0+lifeline.pdf2",
+      "wheel_sha256": "9813df1af688a9d87fd03297cc4df1a52ad6e49c10211a4c877af6ac7687d05f",
+      "pdfkit_module_absent": true,
+      "pdfkit_distribution_absent": true,
+      "documents": [
+        "invoice",
+        "invoice_encrypted",
+        "payment",
+        "payment_encrypted",
+        "merged",
+        "folio",
+        "attached_invoice"
+      ],
+      "financial_mutations": 0,
+      "unauthorized_guest_denied": true,
+      "unsupported_renderer_denied": true,
+      "physical_print": "NOT_RUN"
+    },
+    "rollback": {
+      "run": 50014036649,
+      "scope": "PUBLISHER_BASELINE_ONLY",
+      "normal": {
+        "artifact": 17097361211,
+        "sha256": "39df1e3104ed7b7ef61b9f6ef69c4e0fc3210bbcf05daedccb059206a8f04fa0",
+        "manifest_files_verified": 36,
+        "upgrade_exit": 0,
+        "rollback": "PASS",
+        "replays": 100,
+        "duplicates": 0
+      },
+      "failed_post_migration": {
+        "artifact": 17095569613,
+        "sha256": "a2474083352387b1dddd59521920e7e7e04d4249a876bbcb9d5f02f081a871f2",
+        "manifest_files_verified": 37,
+        "upgrade_exit": 86,
+        "rollback": "PASS",
+        "replays": 100,
+        "duplicates": 0
+      },
+      "same_wheel_pair": false,
+      "full_runtime": "NOT_RUN",
+      "physical_host": "NOT_RUN"
+    },
+    "application_package": {
+      "run": 50016213763,
+      "artifact": 17098365551,
+      "sha256": "afb9a235b298ff50e6cf7eacdd989414ce906b7e2768d1f3b5dc694d21b0a974",
+      "manifest_files_verified": 8,
+      "scope": "APPLICATION_WHEEL_PAIR_NOT_RELEASE",
+      "final_runtime_installer": "NOT_ESTABLISHED"
+    },
+    "regression": {
+      "run": 50016578381,
+      "python_tests": 211,
+      "python": "PASS",
+      "browser_request": "PASS",
+      "pdf_extraction": "PASS",
+      "snapshot_integrity": "PASS"
+    }
+  },
+  "latest_completed_combined": {
+    "run": 50003238641,
+    "artifact": 17096096413,
+    "artifact_sha256": "0a56d9e9a6a53415afb603feb6a7f9129e73d1814a94ed57a1babeb279b79e6c",
+    "manifest_files_verified": 213,
+    "app_image_id": "sha256:3aace1032076e00cbbc845e121dbc8cfb8715ea74d70ae330a3d3dcac87e3fcf",
+    "model_image_id": "sha256:6fdd2e319e69348e9432e9d1fcd54b209e51d8e72d7038a70fc6ba2728ab5330",
+    "trivy": {
+      "critical": 0,
+      "high": 5
+    },
+    "grype": {
+      "critical": 0,
+      "high": 5
+    },
+    "secrets": 0,
+    "ignored": 0,
+    "missing_coverage": 0,
+    "finance_requests": 400,
+    "duplicates": 0,
+    "browser": "PASS_SCOPED_NATIVE_RECEPTION",
+    "same_image_db_and_attachments": "PASS",
+    "desk_bundles": 86,
+    "flow_daemon": "PASS_SCOPED",
+    "scheduler": "PASS_SCOPED",
+    "model_scans": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    },
+    "offline_gateway": "PASS",
+    "original_requested_model_image_recovered": false,
+    "security_gate": "FAIL"
+  },
+  "implementation": {
+    "offline_integration": "24bce30c7c8fd32ea24465e73e654c82c75b31339034f5d6ba2dff665f5e7738",
+    "atomic_cumulative_wiring": "a7a8c3399a1abf6989d429056c6f406606ffede1f5084b02a5cf4717fa044066",
+    "regression_fixtures": "d30cad6897abbbb9f4040de9913d5c47a1c5b588a82769bdba1085050a304d0e",
+    "cumulative_run": 50016352906,
+    "cumulative_status": "PENDING_WHEN_OBSERVED",
+    "prior_banking_cumulative_run": 50011538607,
+    "prior_banking_status": "IN_PROGRESS_WHEN_OBSERVED",
+    "operator_guide": "specification/RECEPTION_OPERATOR_ACCEPTANCE_GUIDE.md",
+    "administrator_guide": "specification/ADMINISTRATOR_RUNTIME_RECOVERY_GUIDE.md"
+  },
+  "failure_history": {
+    "red_original_pdfkit": 50012683052,
+    "derived_v1_attachment_failure": 50013307930,
+    "derived_v1_artifact": 17096242960,
+    "derived_v1_sha256": "0b30830dc5c17e03531b800e1144ccfd3004e861f0162f45fa6d8e1cb87ac3d6",
+    "obsolete_partial_edits": [
+      50014261869,
+      50014313150,
+      50014346207
+    ],
+    "initial_strict_combined_fixture_regression": 50016352889,
+    "regression_repaired": 50016578381,
+    "voice_qualification_failed": 50015988500
+  },
+  "remaining": [
+    "PDFKit-free exact cumulative build and same-image scanner/native verification",
+    "Signed compatible OS repair for passwd and login.defs; prior forced removal rejected due essential dependency breakage",
+    "Approved banking SDK integration and actual synthetic banking lifecycle/financial isolation acceptance",
+    "Statement and unqualified custom print formats, explicit resource-block test and independent renderer review",
+    "Final exact-image acceptance, native browser screenshots, speech recognition/synthesis and physical devices",
+    "Exact full-runtime installer, upgrade/failed upgrade rollback, separate authorized host and production key custody",
+    "Full SBOM/license/distribution review, independent human and Redsun acceptance"
+  ],
+  "release_authorized": false,
+  "decision": "NO_GO"
+}
