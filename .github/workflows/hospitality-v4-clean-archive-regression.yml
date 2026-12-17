@@ -1,0 +1,83 @@
+name: Hospitality V4 clean archive reimport regression
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - 'ci/qualify_final_runtime_package.sh'
+      - '.github/workflows/hospitality-v4-clean-archive-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require actual removal and reconstruction of a disposable image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          work=$(mktemp -d)
+          mkdir -p archive-regression-evidence
+          original=lifeline-archive-test-original:qualification
+          alias=lifeline-archive-test-reloaded:qualification
+          extra=lifeline-archive-test-extra:qualification
+          trap 'command docker image rm "$extra" "$alias" "$original" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          for tag in "$original" "$alias" "$extra"; do
+            if command docker image inspect "$tag" >/dev/null 2>&1; then exit 1; fi
+          done
+          mkdir "$work/root"
+          printf 'synthetic archive fixture %s\n' "$GITHUB_RUN_ID" > "$work/root/marker"
+          tar -C "$work/root" -cf - . | command docker import - "$original"
+          image=$(command docker image inspect --format '{{.Id}}' "$original")
+          # Exercise the actual production rehearsal function in isolation.
+          sed -n '/^rehearse_archive() {$/,/^}$/p' ci/qualify_final_runtime_package.sh > "$work/function.sh"
+          test -s "$work/function.sh"
+          source "$work/function.sh"
+          docker() {
+            if [ "$1" = load ]; then
+              if command docker image inspect "$image" >/dev/null 2>&1; then
+                echo 'FAIL: original image still registered before archive load' >&2
+                return 23
+              fi
+              printf '%s\n' 'Original image absent before archive load' >> archive-regression-evidence/readback.txt
+            fi
+            command docker "$@"
+          }
+          rehearse_archive "$image" "$alias" fixture "$original"
+          test "$image" = "$(command docker image inspect --format '{{.Id}}' "$alias")"
+          test "$image" = "$(command docker image inspect --format '{{.Id}}' "$original")"
+          test -s archive-regression-evidence/readback.txt
+          printf '%s\n' 'Exact image restored and original tag recovered' >> archive-regression-evidence/readback.txt
+          # Unexpected third-party tags on the disposable image must block
+          # the operation before modifying any registrations.
+          command docker image rm "$alias"
+          command docker tag "$image" "$extra"
+          if (set -e; rehearse_archive "$image" "$alias" unexpected "$original"); then
+            echo 'FAIL: archive rehearsal accepted unexpected image alias' >&2
+            exit 1
+          fi
+          test "$image" = "$(command docker image inspect --format '{{.Id}}' "$original")"
+          test "$image" = "$(command docker image inspect --format '{{.Id}}' "$extra")"
+          if command docker image inspect "$alias" >/dev/null 2>&1; then exit 1; fi
+          printf '%s\n' 'Unexpected image alias rejected without mutation' >> archive-regression-evidence/readback.txt
+          cat archive-regression-evidence/readback.txt
+      - name: Bind regression evidence
+        if: always()
+        run: |
+          if [ -d archive-regression-evidence ]; then
+            (cd archive-regression-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: clean-archive-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: archive-regression-evidence/
+          if-no-files-found: error
+          retention-days: 14
