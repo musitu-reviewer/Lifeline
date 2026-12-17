@@ -120,9 +120,13 @@ jobs:
               report['archive_sha256']=digest
               report['archive_bytes']=len(archive)
               absent=prefix+"if $admin docker image inspect "+tag+" >/dev/null 2>&1; then exit 1; fi; if $admin docker image inspect "+image+" >/dev/null 2>&1; then exit 1; fi; printf absent"
+              report['stage']='destination_absence'
               require(command(b,bt,absent)=='absent','Restore image already registered')
-              restore=prefix+"umask 077; printf %s "+rows[1]+" | base64 -d > /tmp/lifeline-transfer.tar.gz; printf '%s  %s\\n' "+digest+" /tmp/lifeline-transfer.tar.gz | sha256sum -c - >/dev/null; gzip -dc /tmp/lifeline-transfer.tar.gz | $admin docker load >/dev/null; $admin docker image inspect --format '{{.Id}}' "+tag+"; cid=$($admin docker create --network none --read-only --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges "+tag+" /nonexistent); trap '$admin docker rm \"$cid\" >/dev/null 2>&1 || true' EXIT; $admin docker cp \"$cid:/marker\" /tmp/lifeline-restored-marker; cat /tmp/lifeline-restored-marker"
+              report['destination_image_absent']=True
+              report['stage']='restore_and_readback'
+              restore=prefix+"umask 077; printf %s "+rows[1]+" | base64 -d > /tmp/lifeline-transfer.tar.gz; printf '%s  %s\\n' "+digest+" /tmp/lifeline-transfer.tar.gz | sha256sum -c - >/dev/null; gzip -dc /tmp/lifeline-transfer.tar.gz | $admin docker load >/dev/null; $admin docker image inspect --format '{{.Id}}' "+tag+"; cid=$($admin docker create --network none --read-only --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges "+tag+" /nonexistent); trap '$admin docker rm \"$cid\" >/dev/null 2>&1 || true' EXIT; $admin docker cp \"$cid:/marker\" /tmp/lifeline-restored-marker; $admin cat /tmp/lifeline-restored-marker"
               restored=command(b,bt,restore,60).splitlines()
+              report['stage']='validate_restored_identity'
               require(restored==[image,'lifeline-synthetic-archive-v1'],'Restored image or file differs')
               report['archive_digest_verified_on_restore']=True
               report['exact_image_reimport']=True
