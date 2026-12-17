@@ -1,0 +1,81 @@
+{
+  "classification": "SCOPED_NATIVE_BROWSER_VOICE_POLICY_BANKING_CONTINUATION_NOT_RELEASE",
+  "previous_checkpoint": "14c6f8b6c6eb68bd0ea3faa439a47f5aa3bbdcf4f260351b50a534bcb45e4105",
+  "integration_head_before_checkpoint": "79f97d3ec7ec1459b2766db0c59dd297d6202da7365d8fb5fb8ef36a21699f69",
+  "voice": {
+    "engine_run": 50020248193,
+    "artifact": 17100605555,
+    "sha256": "93727db29a007f24fe9a78b987d2e19e0933eb8ff246368af711ffadc2241d11",
+    "exact_transcriptions": 16,
+    "total": 16,
+    "network_interfaces": [
+      "lo"
+    ],
+    "nonroot": true,
+    "silence_abstention": true,
+    "synthetic_diagnostic": "PASS",
+    "policy_replay_run": 50026540907,
+    "policy_artifact": 17102302376,
+    "policy_artifact_sha256": "080ad07e95ac8f067a9b5a86f319607970e4e6a7de854921a1429d283f4bcff9",
+    "read_admissions": 4,
+    "unsupported_abstentions": 12,
+    "policy_silence_abstention": true,
+    "focused_tests": 4,
+    "pr": 12,
+    "branch": "qualification/tari-voice-read-admission-20261217",
+    "source": "f5dfa1020b53618e2014235c3738a5fa75bc5d8fe1711dcdf3134d2d594b6de7",
+    "native_frappe_readback": "NOT_RUN",
+    "human_audio": "NOT_RUN",
+    "runtime_security": "NOT_RUN",
+    "application_integration": "PARTIAL"
+  },
+  "browser": {
+    "run": 50026055150,
+    "artifact": 17101629381,
+    "sha256": "8fc58283f20223768808d29489198e875d4fe5d6c8160c5fc1f01ca783d3fa00",
+    "manifest_entries_verified": 27,
+    "actual_png_screenshots": 8,
+    "verified_tls": "PASS",
+    "cashier_checkout": "PASS",
+    "native_db_readback": "PASS",
+    "shift_difference_minor": "0",
+    "ledger_difference_minor": "0",
+    "runtime_mode": "publisher",
+    "exact_final_image": "NOT_RUN",
+    "physical_audio": "NOT_RUN",
+    "physical_print": "NOT_RUN"
+  },
+  "shadow": {
+    "run": 50025995506,
+    "artifact": 17102034468,
+    "sha256": "cbd4a9c47f4811443d7ca943d234491fc207a0d736c6d99a6d5d8e33f4b1e373",
+    "signed_package_bytes": "PASS",
+    "installed_integrity": "PASS",
+    "positive_scanner_coverage": "PASS",
+    "trivy_high": 8,
+    "grype_high": 6,
+    "shadow_high_each": 2,
+    "additional_go_findings_trivy": 6,
+    "additional_go_findings_grype": 4,
+    "ignored": 0,
+    "secrets": 0,
+    "scope": "SCOPED_BASE_ONLY",
+    "disposition": "UNFILTERED_SECURITY_FAIL"
+  },
+  "banking": {
+    "failed_run": 50025734614,
+    "failed_artifact": 17101888318,
+    "failure": "Synthetic manager denied operator-only voucher oracle",
+    "corrective_commit": "c2285453654d4fc9915565182e46494e68ec714276f7f9a50e22526d52d41fa8",
+    "application_permissions_unchanged": true,
+    "corrective_run": 50026809225,
+    "corrective_status": "IN_PROGRESS_WHEN_OBSERVED"
+  },
+  "cumulative": {
+    "latest_prior_verified_high_each": 3,
+    "previous_queue_cancelled": 50020136953,
+    "new_run": 50026055135,
+    "new_run_status": "PENDING_WHEN_OBSERVED"
+  },
+  "release_authorized": false
+}
