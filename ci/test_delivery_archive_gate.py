@@ -27,6 +27,11 @@ class DeliveryArchiveGate(unittest.TestCase):
                 'model_archive_sha256':sha(model),'model_archive_bytes':model.stat().st_size,
                 'accepted_evidence_manifest_sha256':sha(evidence),
                 'reimport_financial_requests':400,
+                'reimport_flow_local_sessions':'PASS_SCOPED_EXACT_PAIR',
+                'raw_application_severity':{n:{'critical':0,'high':0} for n in ('trivy','grype')},
+                'phase1_residual_risk':{'classification':'SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE','image_id':app_id,
+                    'accepted':True,'release_authorized':False,'owner_checkpoint':'0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db',
+                    'records':{'trivy':[],'grype':[]},'reason':'ZERO_SEVERE'},
                 **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','reimport_browser','reimport_flow_daemon','reimport_tari_gateway','offline_nonroot_smoke')}}
         (root/'runtime-package-rehearsal.json').write_text(json.dumps(report))
     def test_valid_candidate(self):
@@ -40,3 +45,21 @@ class DeliveryArchiveGate(unittest.TestCase):
             p=pathlib.Path(d); self.inputs(p,bogus=True)
             with self.assertRaises(ValueError): stage(p,p/'candidate.zip')
             self.assertFalse((p/'candidate.zip').exists())
+
+    def test_missing_or_mismatched_revised_receipt_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d); self.inputs(p)
+            receipt=p/'runtime-package-rehearsal.json'
+            base=json.loads(receipt.read_text())
+            for case in ('missing_flow','missing_risk','wrong_image','rejected_risk','count_mismatch','critical'):
+                with self.subTest(case=case):
+                    report=json.loads(json.dumps(base))
+                    if case=='missing_flow': del report['reimport_flow_local_sessions']
+                    elif case=='missing_risk': del report['phase1_residual_risk']
+                    elif case=='wrong_image': report['phase1_residual_risk']['image_id']=report['model_image_id']
+                    elif case=='rejected_risk': report['phase1_residual_risk']['accepted']=False
+                    elif case=='count_mismatch': report['raw_application_severity']['trivy']['high']=1
+                    else: report['raw_application_severity']['grype']['critical']=1
+                    receipt.write_text(json.dumps(report))
+                    with self.assertRaises(ValueError): stage(p,p/'candidate.zip')
+                    self.assertFalse((p/'candidate.zip').exists())
