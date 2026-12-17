@@ -23,6 +23,13 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         for name in ("combined-image-id.txt","runtime-image/image-id.txt","native-browser/browser-image-id.txt"):
             self.raw(name,self.image+"\n")
         self.report("native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION",image_id=self.image,native_exit=0,network="none",runtime_packages_reinstalled=False)
+        self.report("flow-lifecycle-identity.json","EXACT_COMBINED_FLOW_LIFECYCLE",image_id=self.image,exit=0,network="none",agent_execution="NOT_RUN")
+        self.report("flow-lifecycle.json","SCOPED_PUBLISHER_FLOW_DAEMON_LIFECYCLE",
+                    startup="PASS",health="PASS",idempotent_start="PASS",restart="PASS",shutdown="PASS",
+                    start_after_stop="PASS",nonroot_uid_gid="PASS",no_effective_capabilities=True,
+                    private_socket=True,external_network=False,state_directory_marker_preserved=True,
+                    unprovisioned_read_denied_statuses=[401,401,401],tenant_session_persistence="NOT_RUN",
+                    agent_execution="NOT_RUN",scheduler="NOT_RUN",final_image="NOT_RUN")
         self.report("runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN",image_security_gate=True,secret_count=0,ignored_records=0,missing_coverage={},runtime_exit=0,severe_counts={k:{"critical":0,"high":0} for k in ("trivy","grype")})
         self.report("integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME",bundles=86,asset_byte_match="PASS",bench_pip_check="PASS")
         self.report("integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE",coverage_pass=True,missing={},expected_bench_python=1,expected_node=1)
@@ -108,3 +115,31 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         data=json.loads((self.root/name).read_text());data["Results"].append({"Vulnerabilities":[{"Severity":"HIGH"}]})
         self.raw(name,json.dumps(data));self.manifest()
         with self.assertRaisesRegex(ValueError,"gateway model security"):review(self.root)
+
+    def test_missing_flow_lifecycle_cannot_admit_package(self):
+        self.attachment_reports()
+        (self.root/"flow-lifecycle.json").unlink();self.manifest()
+        with self.assertRaisesRegex(ValueError,"Flow lifecycle"):review(self.root)
+
+    def test_flow_lifecycle_different_image_rejected(self):
+        self.attachment_reports()
+        name="flow-lifecycle-identity.json"
+        data=json.loads((self.root/name).read_text());data["image_id"]="sha256:"+"b"*64
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Flow lifecycle"):review(self.root)
+
+    def test_flow_lifecycle_failed_restart_rejected(self):
+        self.attachment_reports()
+        name="flow-lifecycle.json"
+        data=json.loads((self.root/name).read_text());data["restart"]="FAIL"
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Flow lifecycle"):review(self.root)
+
+    def test_flow_lifecycle_network_or_agent_execution_rejected(self):
+        self.attachment_reports()
+        name="flow-lifecycle.json"
+        baseline=json.loads((self.root/name).read_text())
+        for key,value in (("external_network",True),("agent_execution","PASS"),("unprovisioned_read_denied_statuses",[200,401,401])):
+            with self.subTest(key=key):
+                data={**baseline,key:value};self.raw(name,json.dumps(data));self.manifest()
+                with self.assertRaisesRegex(ValueError,"Flow lifecycle"):review(self.root)
