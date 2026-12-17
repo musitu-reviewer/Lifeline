@@ -19,4 +19,16 @@ class TestPair(unittest.TestCase):
     def test_boolean_exit_rejected(self):
         self.s['upgrade_exit']=False
         with self.assertRaises(ValueError): verify_pair(self.s,self.f)
+    def test_interrupted_scenario_requires_real_checkpoint_and_identical_wheels(self):
+        import rollback_pair
+        self.assertTrue(callable(getattr(rollback_pair,'verify_triplet',None)), 'Interrupted native upgrade verifier missing')
+        failed=dict(self.f,prior_wheel_sha256=self.s['prior_wheel_sha256'],target_wheel_sha256=self.s['target_wheel_sha256'])
+        interrupted=dict(failed,scenario='interrupted-post-migration',upgrade_exit=143,controlled_failure=False,interrupted=True,migration_checkpoint='PASS',interrupted_worker_exit=143)
+        result=rollback_pair.verify_triplet(self.s,failed,interrupted)
+        self.assertTrue(result['same_wheel_pair'])
+        self.assertEqual(result['interrupted_native_rehearsal'],'PASS_SCOPED')
+        self.assertEqual(result['full_runtime_rollback'],'NOT_RUN')
+        for change in (dict(interrupted=False),dict(migration_checkpoint='NOT_RUN'),dict(interrupted_worker_exit=0),dict(upgrade_exit=86),dict(target_wheel_sha256='f'*64),dict(duplicates=1)):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                rollback_pair.verify_triplet(self.s,failed,dict(interrupted,**change))
 if __name__=='__main__': unittest.main()
