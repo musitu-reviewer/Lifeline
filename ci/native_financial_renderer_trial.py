@@ -136,8 +136,8 @@ def main():
         # Existing native ERPNext permission machinery is authoritative.
         # Opt-in native Print Style, restricted to the payment document
         # under this disposable test. Preserve original default print style.
-        style_name="LIFELINE Synthetic Payment Reference Pagination"
-        style_css='@media print { .section-break:has([data-fieldname="references"]) { break-before: page !important; page-break-before: always !important; } }'
+        style_name="LIFELINE Synthetic Payment Remarks Pagination"
+        style_css='@media print { .section-break:has([data-fieldname="remarks"]) { break-before: page !important; page-break-before: always !important; } }'
         require(not frappe.db.exists("Print Style",style_name),"Unexpected fixture print style")
         frappe.get_doc({"doctype":"Print Style","print_style_name":style_name,"css":style_css,"disabled":0,"standard":0}).insert()
         frappe.db.commit()
@@ -183,7 +183,7 @@ def main():
             reference=state["invoice"]["invoice_id"]
             if label=="payment":
                 from bs4 import BeautifulSoup
-                # Verify the legacy page boundary is the native reference
+                # Verify the legacy page boundary is the native remarks
                 # section before applying the style. If not, stop rather
                 # than invent a page or move unrelated financial fields.
                 legacy_pages=PdfReader(io.BytesIO(prior),strict=True).pages
@@ -199,15 +199,18 @@ def main():
                                           "text_sha256":hashlib.sha256(extracted.encode()).hexdigest()})
                 (args.out/"payment-legacy-page-boundaries.json").write_text(json.dumps({"classification":"SYNTHETIC_NATIVE_PAYMENT_PAGE_BOUNDARY","pages":page_evidence,"release_authorized":False},indent=2)+"\n")
                 print(json.dumps({"classification":"SYNTHETIC_NATIVE_PAYMENT_PAGE_BOUNDARY","pages":page_evidence,"release_authorized":False}),flush=True)
-                require(membership==[False,True],"Reference section is not the observed legacy page boundary")
+                require(membership==[True,True],"Unexpected legacy invoice reference placement")
+                remarks_pattern=r"\bRemarks\s*:"
+                remarks_membership=[bool(re.search(remarks_pattern," ".join((p.extract_text() or "").split()))) for p in legacy_pages]
+                require(remarks_membership==[False,True],"Remarks section is not the observed legacy page boundary")
                 frappe.local.form_dict=frappe._dict()
                 html=frappe.get_print(doctype,name,as_pdf=False,no_letterhead=1,style=style_name,pdf_generator="PlutoPrint")
                 soup=BeautifulSoup(html,"html.parser")
-                sections=soup.select('.section-break:has([data-fieldname="references"])')
-                require(len(sections)==1 and reference in sections[0].get_text(" ",strip=True),"Native reference section not uniquely identified")
+                sections=soup.select('.section-break:has([data-fieldname="remarks"])')
+                require(len(sections)==1 and reference in sections[0].get_text(" ",strip=True),"Native remarks section not uniquely identified")
                 require(style_css in html,"Native print style not applied")
                 selected_style=style_name
-                (args.out/"payment-pagination-style.json").write_text(json.dumps({"legacy_reference_pages":membership,"css":style_css,"native_section_count":len(sections),"release_authorized":False},indent=2)+"\n")
+                (args.out/"payment-pagination-style.json").write_text(json.dumps({"legacy_reference_pages":membership,"legacy_remarks_pages":remarks_membership,"css":style_css,"native_section_count":len(sections),"release_authorized":False},indent=2)+"\n")
             try:
                 pdfkit.from_string=legacy;pdf.get_chrome_pdf=chrome;pluto.local_resource_fetcher=fetcher
                 frappe.local.form_dict=frappe._dict()
@@ -235,6 +238,7 @@ def main():
                 actual=PdfReader(io.BytesIO(candidate),strict=True)
                 reference_pages=[bool(re.search(pattern," ".join(p.extract_text().split()))) for p in actual.pages]
                 require(reference_pages==membership,"Payment reference page placement differs")
+                require([bool(re.search(remarks_pattern," ".join((p.extract_text() or "").split()))) for p in actual.pages]==remarks_membership,"Payment remarks page placement differs")
                 # Independently require the reference and amount to appear in
                 # the same respective page positions as the legacy output.
                 money=r"(?<!\d)15[.,]00(?!\d)"
