@@ -91,7 +91,8 @@ console.log(JSON.stringify(row))"""
     readback("acquired")
 
 def build():
-    previous.build()
+    previous.previous.build()
+    previous.verify("offline-built")
     readback("offline-built")
     report=json.loads((original.OUT/"report.json").read_text())
     require(report["bundles"]==86 and report["missing_publisher_bundle_names"]==[],"Desk bundle regression")
