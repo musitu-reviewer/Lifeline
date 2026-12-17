@@ -30,3 +30,17 @@ class VoiceContext(unittest.TestCase):
                 native_runtime(dict(isolated,**{key:value}))
         with self.assertRaises(ValueError):
             validate(isolated,'native_erpnext_baseline')
+
+    def test_isolated_voice_inventory_uses_same_context_guard(self):
+        from unittest.mock import patch
+        from native_inventory import main
+        isolated=dict(self.env,GITHUB_REF='refs/heads/qualification/phase1-isolated-native-speech-20261217',GITHUB_WORKFLOW='Hospitality V4 isolated native synthetic speech')
+        # Invalid bench deliberately proves the exact context check was passed
+        # without reading an installed inventory or changing any files.
+        with patch.dict('os.environ',isolated,clear=True),patch.object(sys,'argv',['native_inventory','--bench','/nonexistent-fixture','--out','/nonexistent-output']):
+            with self.assertRaisesRegex(ValueError,'Exact publisher bench and evidence path required'):
+                main()
+        wrong=dict(isolated,GITHUB_REPOSITORY_ID='0')
+        with patch.dict('os.environ',wrong,clear=True),patch.object(sys,'argv',['native_inventory','--bench','/nonexistent-fixture','--out','/nonexistent-output']):
+            with self.assertRaisesRegex(ValueError,'Unexpected scoped native voice context'):
+                main()
