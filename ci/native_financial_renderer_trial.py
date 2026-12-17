@@ -85,11 +85,20 @@ def main():
         # instrumentation, not a production monkeypatch or scanner exclusion.
         old_pdfkit=pdfkit.from_string;old_chrome=pdf.get_chrome_pdf
         old_fetch=pluto.local_resource_fetcher
-        calls={"pluto":0,"legacy":0,"chrome":0}
+        calls={"pluto":0,"legacy":0,"chrome":0,"chrome_hook_declined":0}
         def legacy(*a,**k):
             calls["legacy"]+=1;raise AssertionError("Unexpected legacy renderer fallback")
-        def chrome(*a,**k):
-            calls["chrome"]+=1;raise AssertionError("Unexpected browser renderer fallback")
+        def chrome(print_format,html,options,output,pdf_generator=None):
+            # Frappe dispatches every registered hook before the selected hook.
+            # A non-Chrome selector must return None without rendering. The
+            # actual PlutoPrint fallback explicitly selects chrome; reject it.
+            if pdf_generator=="chrome":
+                calls["chrome"]+=1;raise AssertionError("Unexpected browser renderer fallback")
+            require(pdf_generator=="PlutoPrint","Unexpected renderer selector")
+            result=old_chrome(print_format,html,options,output,pdf_generator=pdf_generator)
+            require(result is None,"Non-selected browser hook returned a document")
+            calls["chrome_hook_declined"]+=1
+            return result
         def fetcher(*a,**k):
             require((a and a[0] is True) or k.get("block_external_requests") is True,"External renderer retrieval not blocked")
             calls["pluto"]+=1
@@ -118,7 +127,7 @@ def main():
                 outputs[kind]={"sha256":hashlib.sha256(data).hexdigest(),"pages":len(reader.pages),"voucher":name,"amount":"15.00"}
             require(outputs["legacy"]["pages"]==outputs["candidate"]["pages"],"Native page-count parity differs")
             rows[label]=outputs
-        require(calls["pluto"]>0 and calls["legacy"]==calls["chrome"]==0,"Native renderer fallback occurred")
+        require(calls["pluto"]>=len(docs) and calls["legacy"]==calls["chrome"]==0,"Native renderer fallback occurred")
         # Verify the permission boundary using the real native print path.
         frappe.set_user("Guest");frappe.local.form_dict=frappe._dict()
         denied=False
