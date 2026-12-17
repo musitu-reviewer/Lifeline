@@ -13,7 +13,7 @@ mkdir "$tmp/target-source" "$tmp/target-wheels" "$tmp/durable"
 cp -a "$repo/lifeline_hospitality/." "$tmp/target-source/"
 chown -R "$frappe_uid:$frappe_gid" "$tmp/target-source" "$tmp/target-wheels" "$tmp/durable"
 chmod 700 "$tmp/durable"
-as_frappe /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/target-wheels" "$tmp/target-source"
+as_frappe env SOURCE_DATE_EPOCH=1704067200 PYTHONHASHSEED=0 /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/target-wheels" "$tmp/target-source"
 target_wheels=("$tmp/target-wheels"/lifeline_hospitality-0.1.0-*.whl)
 test "${#target_wheels[@]}" = 1
 target_wheel="${target_wheels[0]}"

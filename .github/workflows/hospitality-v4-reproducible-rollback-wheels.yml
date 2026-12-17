@@ -1,0 +1,94 @@
+name: Hospitality V4 scoped reproducible rollback wheels
+on:
+  push:
+    branches: [qualification/phase1-reproducible-rollback-wheels-20261217]
+    paths: ['.github/workflows/hospitality-v4-reproducible-rollback-wheels.yml']
+permissions:
+  contents: read
+jobs:
+  wheel_pair:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-reproducible-rollback-wheels-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: '65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
+          path: previous-source
+          persist-credentials: false
+      - name: Reproduce exact wheel bytes across independent clean directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C previous-source rev-parse HEAD)" = '65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
+          test "$(id -u)" != 0
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+          sudo apt-get -y --no-remove --no-install-recommends install python3-setuptools python3-wheel python3-pip
+          mkdir wheel-evidence
+          /usr/bin/python3 -c 'import sys,setuptools,wheel,pip; print(sys.version); print(setuptools.__version__,wheel.__version__,pip.__version__)' > wheel-evidence/build-tools.txt
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          for label in prior target; do
+            source=lifeline_hospitality
+            if [ "$label" = prior ]; then source=previous-source/lifeline_hospitality; fi
+            for mode in baseline normalized; do
+              for attempt in a b; do
+                mkdir -p "$work/$label-$mode-$attempt/source" "$work/$label-$mode-$attempt/out"
+                cp -a "$source/." "$work/$label-$mode-$attempt/source/"
+                stamp=202001010000
+                if [ "$attempt" = b ]; then stamp=202101010000; fi
+                find "$work/$label-$mode-$attempt/source" -type f -exec touch -t "$stamp" {} +
+                if [ "$mode" = baseline ]; then
+                  env -u SOURCE_DATE_EPOCH PYTHONHASHSEED=0 /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$work/$label-$mode-$attempt/out" "$work/$label-$mode-$attempt/source" > "$work/$label-$mode-$attempt.log" 2>&1
+                else
+                  SOURCE_DATE_EPOCH=1704067200 PYTHONHASHSEED=0 /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$work/$label-$mode-$attempt/out" "$work/$label-$mode-$attempt/source" > "$work/$label-$mode-$attempt.log" 2>&1
+                fi
+              done
+            done
+          done
+          /usr/bin/python3 - "$work" "$GITHUB_SHA" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          work=pathlib.Path(sys.argv[1])
+          def wheel(label,mode,attempt):
+              candidates=list((work/f"{label}-{mode}-{attempt}"/"out").glob("*.whl"))
+              assert len(candidates)==1
+              p=candidates[0]
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  assert len(z.namelist())==len(set(z.namelist()))
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          report={"classification":"SCOPED_REPRODUCIBLE_APPLICATION_WHEEL_PAIR_NOT_RELEASE",
+                  "prior_commit":"65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0",
+                  "target_commit":sys.argv[2],"source_date_epoch":1704067200,
+                  "scope":"TWO_CLEAN_BUILD_DIRECTORIES_SAME_HOST",
+                  "publisher_native_upgrade":"NOT_RUN","full_runtime_rollback":"NOT_RUN","release_authorized":False}
+          for label in ("prior","target"):
+              baseline=[wheel(label,"baseline",x) for x in ("a","b")]
+              normalized=[wheel(label,"normalized",x) for x in ("a","b")]
+              report[label]={"baseline_sha256":baseline,"normalized_sha256":normalized,
+                             "baseline_equal":baseline[0]==baseline[1],
+                             "normalized_equal":normalized[0]==normalized[1]}
+          pathlib.Path("wheel-evidence/report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          assert all(report[label]["normalized_equal"] for label in ("prior","target")), "Normalized wheel bytes differ"
+          assert report["prior"]["normalized_sha256"][0]!=report["target"]["normalized_sha256"][0], "Prior and target wheel bytes unexpectedly equal"
+          PY
+      - name: Bind scoped evidence
+        if: always()
+        shell: bash
+        run: |
+          if [ -d wheel-evidence ]; then
+            (cd wheel-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: reproducible-wheel-pair-NOT-RELEASE-${{ github.run_id }}-${{ github.run_attempt }}
+          path: wheel-evidence/
+          if-no-files-found: error
+          retention-days: 14

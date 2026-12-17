@@ -167,7 +167,11 @@ if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" != tari-gateway ]; then
 fi
 /usr/bin/python3 -c 'import setuptools, wheel; print("setuptools",setuptools.__version__,"wheel",wheel.__version__)' | tee "$out/build-tools.txt"
 mkdir "$tmp/wheels"; chown "$frappe_uid:$frappe_gid" "$tmp/wheels"
-as_frappe /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/wheels" apps/lifeline_hospitality
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = installation-rehearsal ]; then
+  as_frappe env SOURCE_DATE_EPOCH=1704067200 PYTHONHASHSEED=0 /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/wheels" apps/lifeline_hospitality
+else
+  as_frappe /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$tmp/wheels" apps/lifeline_hospitality
+fi
 shopt -s nullglob
 wheels=("$tmp/wheels"/lifeline_hospitality-0.1.0-*.whl)
 [ "${#wheels[@]}" -eq 1 ]
