@@ -1,0 +1,26 @@
+name: Hospitality V4 scoped banking asset diagnostics
+on:
+  push:
+    branches: [qualification/phase1-banking-asset-preflight-20261217]
+    paths: ['.github/workflows/hospitality-v4-banking-asset-preflight.yml','ci/banking_asset_preflight.py','ci/native_browser_acceptance.py','ci/native-browser-host.sh','ci/native-browser-smoke.sh','tests/test_banking_asset_preflight.py']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-banking-asset-preflight-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify bounded banking asset diagnostics
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests -p test_banking_asset_preflight.py -v
+          python3 -m unittest discover -s tests -v
+          python3 -m py_compile ci/native_browser_acceptance.py ci/banking_asset_preflight.py
+          bash -n ci/native-browser-host.sh ci/native-browser-smoke.sh

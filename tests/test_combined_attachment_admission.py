@@ -91,8 +91,8 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.report(f+"encrypted-restore.json","SYNTHETIC_ENCRYPTED_DB_RESTORE",ciphertext_sha256="b"*64,fresh_schema=True,source_preserved_offline=True)
         self.report(f+"encrypted-restore-readback.json","SYNTHETIC_NATIVE_RESTART_REPLAY",identical_replays=100,duplicate_records=0)
         keys=("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload","explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment","visual_alert_reload")
-        self.raw("native-browser/browser-result.json",json.dumps([{"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","release_authorized":False,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN",**{k:"PASS" for k in keys}}]))
-        self.report("native-browser/browser-readback.json","NATIVE_BROWSER_DB_READBACK",stay_count=1,invoice_count=1,payment_count=2,receipt_intents=2,guest_binding="PASS",payment_gl="PASS",allocations="PASS",explicit_checkout="PASS",billed_minor="1500",outstanding_minor="0",room_readiness="DIRTY",physical_audio="NOT_RUN",physical_print="NOT_RUN")
+        self.raw("native-browser/browser-result.json",json.dumps([{"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","release_authorized":False,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN",**{k:"PASS" for k in keys},"banking_browser":"PASS_SCOPED_READ_ONLY","banking_reload":"PASS","banking_socket_lifecycle":"NOT_RUN"}]))
+        self.report("native-browser/browser-readback.json","NATIVE_BROWSER_DB_READBACK",stay_count=1,invoice_count=1,payment_count=2,receipt_intents=2,guest_binding="PASS",payment_gl="PASS",allocations="PASS",explicit_checkout="PASS",billed_minor="1500",outstanding_minor="0",room_readiness="DIRTY",banking_statement_unchanged=True,banking_statement_minor="1000",banking_financial_mutations=0,shift_reconciliation={"state":"CLOSED","counted_minor":"2500","expected_minor":"2500","difference_minor":"0","ledger_difference_minor":"0"},physical_audio="NOT_RUN",physical_print="NOT_RUN")
         self.report("native-tari/image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY",app_image_id=self.image,model_sidecar_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False,native_authority="PASS",model_sidecar_security="PASS_SCOPED_EXACT_MODEL_IMAGE",physical_audio="NOT_RUN",speech="PASS_SCOPED_EXACT_PAIR")
         self.report("native-tari/native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME",packages_reinstalled=False)
         self.report("native-tari/gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD",offline_build="PASS",model_sha256="d"*64,server_sha256="e"*64)
@@ -125,6 +125,11 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.raw("native-tari/native/native-speech-payload-sha256.txt",f"{'2'*64}  /opt/lifeline-voice/whisper-cli\n{MODEL_SHA256}  /opt/lifeline-voice/small.en.bin\n{'3'*64}  /usr/bin/espeak-ng\n{'6'*64}  /usr/bin/ffmpeg\n")
         self.report("native-tari/flow-exact-pair.json","SCOPED_EXACT_IMAGE_PAIR_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
         self.report("native-tari/flow-session-report.json","SCOPED_FLOW_DAEMON_TENANT_SESSION_NOT_RELEASE",model_mode="local",actual_model_execution="PASS",daemon="PASS",two_tenant_partition="PASS",wrong_token_denied=True,anonymous_denied=True,restart_session_persistence="PASS",post_restart_turn="PASS",tenant_delete_isolation="PASS",external_network=False,tools_enabled=0,tools_executed=0,financial_mutations=0,native_frappe_site_integration="NOT_RUN",exact_final_app_image="NOT_RUN",model_sidecar_security="NOT_RUN")
+        # Synthetic verifier fixtures only; not actual native runtime evidence.
+        self.report("native-tari/native-flow-identity.json","SCOPED_EXACT_PAIR_NATIVE_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
+        self.report("native-tari/native-flow/native-flow-site.json","SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE",
+                    **{k:"PASS" for k in ("native_http_authentication","server_authoritative_tenants","two_native_sites","native_lifeline_site","peer_frappe_erpnext_site","actual_local_model","native_session_owner","restart_session_persistence","post_restart_turn","tenant_delete_isolation")},
+                    anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,tools_enabled=0,tools_executed=0,financial_mutations=0,external_network=False,scheduler_integration="NOT_RUN")
         self.manifest()
     def test_reimport_requires_attachment_recovery(self):
         from verify_combined_evidence import verify_archive_native
@@ -170,6 +175,12 @@ class CombinedAttachmentAdmission(unittest.TestCase):
     def test_complete_attachment_evidence_admitted(self):
         self.attachment_reports()
         self.assertEqual(review(self.root)["same_image_attachment_restore"],"PASS")
+    def test_missing_native_flow_site_rejects_cumulative_admission(self):
+        self.attachment_reports()
+        p=self.root/"native-tari/native-flow/native-flow-site.json"
+        data=json.loads(p.read_text());data["native_http_authentication"]="NOT_RUN"
+        self.raw("native-tari/native-flow/native-flow-site.json",json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Native Flow acceptance incomplete"):review(self.root)
     def test_missing_speech_blocks_cumulative_admission(self):
         self.attachment_reports()
         name="native-tari/image-identity.json"
@@ -344,3 +355,23 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         (self.root/"flow-lifecycle.json").unlink()
         with self.assertRaisesRegex(ValueError,"Flow lifecycle"):
             verify_archive_pair(self.root,self.image,"sha256:"+"c"*64)
+
+    def test_browser_banking_readback_required(self):
+        from verify_combined_evidence import verify_native_browser
+        for field,value in (("banking_browser","NOT_RUN"),("banking_reload","FAIL")):
+            with self.subTest(field=field):
+                name="native-browser/browser-result.json"
+                original=json.loads((self.root/name).read_text())
+                changed=[dict(row,**{field:value}) for row in original]
+                self.raw(name,json.dumps(changed))
+                with self.assertRaisesRegex(ValueError,"Banking browser"):
+                    verify_native_browser(self.root,self.image)
+                self.raw(name,json.dumps(original))
+        for field,value in (("banking_statement_unchanged",False),("banking_statement_minor","999"),("banking_financial_mutations",1),("shift_reconciliation",{"state":"CLOSED","counted_minor":"2500","expected_minor":"2500","difference_minor":"0","ledger_difference_minor":"1"})):
+            with self.subTest(field=field):
+                name="native-browser/browser-readback.json"
+                original=json.loads((self.root/name).read_text())
+                self.raw(name,json.dumps(dict(original,**{field:value})))
+                with self.assertRaisesRegex(ValueError,"Banking browser"):
+                    verify_native_browser(self.root,self.image)
+                self.raw(name,json.dumps(original))

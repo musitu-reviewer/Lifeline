@@ -16,7 +16,7 @@ app_user=frappe
 if [ "$runtime_mode" = ubuntu-combined ]; then
   app_user=lifeline
   case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
-    financial|tari-gateway|scheduler-lifecycle|banking-reconciliation) ;;
+    financial|tari-gateway|scheduler-lifecycle|banking-reconciliation|flow-native) ;;
     *) exit 1;;
   esac
   test "$(readlink -f "$bench_dir/env")" = /work/qualified-venv
@@ -216,6 +216,12 @@ case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
     ;;
 esac
 as_frappe bench new-site lifeline-v4.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext "${site_db_args[@]}"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = flow-native ]; then
+  test "$runtime_mode" = ubuntu-combined
+  test ! -e "$bench_dir/sites/lifeline-flow-peer.test"
+  as_frappe bench new-site lifeline-flow-peer.test --db-host 127.0.0.1 --db-port 13306 --mariadb-user-host-login-scope=127.0.0.1 --db-root-username lifeline_fixture_admin --db-root-password "$db_admin" --admin-password "$site_admin" --install-app erpnext
+  as_frappe bench --site lifeline-flow-peer.test set-config -p lifeline_synthetic_demo 1
+fi
 unset db_admin site_admin
 as_frappe bench --site lifeline-v4.test set-config -p lifeline_synthetic_demo 1
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase roles
@@ -231,6 +237,10 @@ if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = banking-reconciliation ]; the
 fi
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = scheduler-lifecycle ]; then
   source "$repo/ci/native-scheduler-rehearsal.sh"
+  exit 0
+fi
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = flow-native ]; then
+  source "$repo/ci/native-flow-site.sh"
   exit 0
 fi
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = tari-gateway ]; then

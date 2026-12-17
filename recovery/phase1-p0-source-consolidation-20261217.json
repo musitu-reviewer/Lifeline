@@ -1,0 +1,14 @@
+{
+  "classification": "P0_SOURCE_CONSOLIDATION_NOT_RELEASE",
+  "integration_base": "886dfe2a6fdfe8cd5acb7d247349ca9c29b3907ce75347293ff9c1484e560b99",
+  "source_heads": {
+    "speech": "9f528b151573c464c56411de292049856fafee70defc44cd6b537790226cf933",
+    "bank": "bf50d7e7c6fe1399714f353e2ad745d5bdd5b91ead361d3edebf87c72135b3c7",
+    "flow": "56571ecb57ad249aa6a0e23b8b97d269a736ceeb51067e4efbccbf02a6be985a",
+    "browser_contract": "08f8c355c775e0a222c2e9f99b5d3231b121b690bd47353a2c43fa5994b03a43"
+  },
+  "qualification": "SOURCE_REGRESSION_ONLY",
+  "native_execution": "NOT_RUN",
+  "independent_human_review": "REQUIRED",
+  "release_authorized": false
+}

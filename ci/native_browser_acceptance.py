@@ -478,6 +478,14 @@ def browser(args):
                       module_scripts:document.querySelectorAll('script[type="module"]').length,
                       banking_assets:bankAssets.length,banking_asset_http_errors:bankAssets.filter(r=>r.responseStatus>=400).length,
                       same_origin_http_errors:resources.filter(r=>r.responseStatus>=400).length};""")
+                from banking_asset_preflight import failed_assets
+                asset_errors=driver.execute_script("""return performance.getEntriesByType('resource').flatMap(r=>{
+                    try {const u=new URL(r.name); if(u.origin!==location.origin||u.search||u.hash||
+                        !u.pathname.startsWith('/assets/erpnext/banking/')||r.responseStatus<400)return [];
+                        return [{path:u.pathname,status:r.responseStatus}];}
+                    catch(_){return [];}
+                }).slice(0,1024);""")
+                diagnostic['banking_static_asset_errors']=failed_assets(asset_errors)
             except Exception as diagnostic_exc:
                 diagnostic['banking_preflight_exception']=type(diagnostic_exc).__name__
         print(json.dumps(diagnostic),flush=True)
