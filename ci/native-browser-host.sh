@@ -91,6 +91,34 @@ mkdir -p "$work/home/.pki/nssdb"
 HOME="$work/home" certutil -N -d "sql:$work/home/.pki/nssdb" --empty-password
 HOME="$work/home" certutil -A -d "sql:$work/home/.pki/nssdb" -n lifeline-disposable-ci-ca -t 'C,,' -i "$work/ca.pem"
 curl --noproxy '*' --fail --silent --show-error --cacert "$work/ca.pem" --resolve lifeline-v4.test:18080:127.0.0.1 https://lifeline-v4.test:18080/login -o /dev/null
+# Match direct built banking entry resources to their actual HTTPS response bytes.
+docker cp "$name:/qualification/native-evidence/banking-entry-assets.json" "$work/banking-entry-assets.json"
+python3 - "$work" "$out/banking-entry-https.json" <<'PY'
+import hashlib,json,pathlib,subprocess,sys
+sys.path.insert(0,'ci')
+from banking_asset_preflight import _ASSET
+work,out=map(pathlib.Path,sys.argv[1:])
+report=json.loads((work/'banking-entry-assets.json').read_text())
+assert report['classification']=='SCOPED_BANKING_ENTRY_ASSET_BYTES_NOT_RELEASE' and report['release_authorized'] is False
+assets=report['assets']
+assert 0<len(assets)<=256
+results=[]
+for row in assets:
+    path=row['path']
+    assert isinstance(path,str) and len(path)<=256 and _ASSET.fullmatch(path)
+    assert type(row['bytes']) is int and 0<row['bytes']<=64*1024*1024
+    target=work/'banking-entry-download'
+    target.unlink(missing_ok=True)
+    p=subprocess.run(['curl','--noproxy','*','--silent','--show-error','--fail','--cacert',str(work/'ca.pem'),'--resolve','lifeline-v4.test:18080:127.0.0.1','--max-time','20','--max-filesize',str(row['bytes']),'-o',str(target),'-w','%{http_code}','https://lifeline-v4.test:18080'+path],capture_output=True,text=True,timeout=25)
+    actual=hashlib.sha256(target.read_bytes()).hexdigest() if p.returncode==0 and target.is_file() else None
+    results.append({'path':path,'status':int(p.stdout) if p.stdout.isdigit() else 0,'exit':p.returncode,'byte_identity':actual==row['sha256'] and target.is_file() and target.stat().st_size==row['bytes']})
+    target.unlink(missing_ok=True)
+ok=all(r['status']==200 and r['exit']==0 and r['byte_identity'] for r in results)
+out.write_text(json.dumps({'classification':'SCOPED_BANKING_ENTRY_HTTPS_READBACK_NOT_RELEASE','results':results,'direct_entry_assets':'PASS' if ok else 'FAIL','dynamic_imports':'NOT_VERIFIED','release_authorized':False},indent=2)+'\n')
+print(json.dumps({'classification':'SCOPED_BANKING_ENTRY_HTTPS_READBACK_NOT_RELEASE','assets':len(results),'passed':sum(r['byte_identity'] for r in results),'release_authorized':False}))
+if not ok: raise SystemExit('Banking direct entry HTTPS byte identity failed')
+PY
+
 # The stock runner uses its installed Chrome and matching driver, non-root.
 # Keep only structured browser evidence; never persist raw driver or server logs.
 set +e
