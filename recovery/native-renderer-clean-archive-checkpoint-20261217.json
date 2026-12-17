@@ -1,0 +1,68 @@
+{
+  "classification": "SCOPED_NATIVE_RENDERER_AND_CLEAN_ARCHIVE_REGRESSION_NOT_RELEASE",
+  "source_head": "ec5b7e0c0dbe7b2a2888d7b3fa7dd63f3f1f721ac8ea0efe3b80826d69c78f40",
+  "renderer": {
+    "run": 50010794985,
+    "source": "df7b067087a1e0bed2640ac64cc34835adf0e34f0315e6bfcd2fb089e9a71e07",
+    "artifact": 17095301727,
+    "archive_sha256": "7a320b80169706a23adb60a0aceaa9e3e3d1cac08388f15068926a476fa1780a",
+    "manifest_files_verified": 41,
+    "renderer": "PlutoPrint 0.23.0",
+    "native_invoice_pages": 1,
+    "native_payment_pages": 2,
+    "strict_page_geometry": "PASS",
+    "exact_voucher_and_amount": "PASS",
+    "encrypted_pdf": "PASS",
+    "incorrect_password_denied": true,
+    "merged_pages": 3,
+    "legacy_fallbacks": 0,
+    "guest_denied": true,
+    "financial_mutations": 0,
+    "native_folio": "NOT_RUN",
+    "pdfkit_removed": false,
+    "physical_print": "NOT_RUN"
+  },
+  "archive": {
+    "red": {
+      "run": 50011434187,
+      "source": "0285af2c2625bafb960a95a0ab912c4eed8234a7756a3b43450b8dcd980e0b09",
+      "exit": 23,
+      "reason": "Original image still registered before archive load"
+    },
+    "green": {
+      "run": 50011538295,
+      "source": "ec5b7e0c0dbe7b2a2888d7b3fa7dd63f3f1f721ac8ea0efe3b80826d69c78f40",
+      "artifact": 17096202022,
+      "archive_sha256": "0fb11d2fb6eaf4fc64f5f44a2dc463e0ca325d94ec3a7b4204e3e800754d8e71",
+      "manifest_files_verified": 1,
+      "original_registration_absent": true,
+      "exact_identity_restored": true,
+      "unexpected_alias_rejected_without_mutation": true,
+      "scope": "Tiny disposable actual Docker image only",
+      "full_runtime": "NOT_RUN",
+      "independent_host": "NOT_RUN"
+    }
+  },
+  "combined": {
+    "prior_run": 49996361223,
+    "prior_image": "sha256:3d27522fa3f8fecd0c32d3b412ca089a222c7b91c2dab4c4184bccab14aa8642",
+    "prior_review": 50005503798,
+    "prior_review_artifact_sha256": "b0b87a420fa1a1eca551edeebdcc06c57d88d3ddc577e6a86e2bc0e3eb47088b",
+    "prior_trivy_high": 5,
+    "prior_grype_high": 5,
+    "prior_critical": 0,
+    "active_run": 50003238641,
+    "queued_run": 50011538607,
+    "banking_owner_approval_scope": "Synthetic cumulative qualification only; separate independent human approval not asserted"
+  },
+  "remaining": [
+    "Actual PDFKit removal and native folio qualification",
+    "Compatible signed OS remediation",
+    "Native banking acceptance and separate review",
+    "Exact cumulative zero-severity runtime and all same-image acceptance",
+    "Full archive reimport, failed upgrade and rollback",
+    "Exact originally requested Tari image recovery, physical audio, independent-host recovery, production key custody and hardware acceptance"
+  ],
+  "release_authorized": false,
+  "decision": "NO_GO"
+}
