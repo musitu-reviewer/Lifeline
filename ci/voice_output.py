@@ -25,7 +25,32 @@ def spoken_readback(answer):
             or len(set(rooms)) != len(rooms)):
         raise ValueError('Unexpected synthetic authoritative room result')
     labels = ['test ' + ' '.join(DIGITS[int(c)] for c in room[-2:]) for room in rooms]
-    return TOOLS[tool] + ': ' + (', '.join(labels) if labels else 'none') + '.'
+    if tool == 'rooms.list_available':
+        if not labels:
+            return 'No rooms are available.'
+        if len(labels) == 1:
+            return 'Room ' + labels[0] + ' is available.'
+        return 'Rooms ' + ' and '.join(labels) + ' are available.'
+    if not labels:
+        return 'No stays are overdue.'
+    if len(labels) == 1:
+        return 'The stay in room ' + labels[0] + ' is overdue.'
+    return 'The stays in rooms ' + ' and '.join(labels) + ' are overdue.'
+
+
+def output_matches(actual, expected):
+    """Compare all words; allow only equivalent renderings of exact fixture room IDs."""
+    from voice_input import norm
+
+    def canonical(text):
+        text = norm(text)
+        # Preserve the leading zero and both digits. Never repair a wrong ID,
+        # omitted digit, negation, or any other word in the observed transcript.
+        return re.sub(r'\btest (?:zero (one|two)|0 ([12])|0([12]))\b',
+                      lambda m: 'test 0' + ({'one':'1','two':'2'}[m[1]] if m[1] else m[2] or m[3]),
+                      text)
+
+    return canonical(actual) == canonical(expected)
 
 
 def synthesize(answer, asr_root=None):
@@ -48,7 +73,7 @@ def synthesize(answer, asr_root=None):
                 raise ValueError('Silent or truncated output audio')
         transcription={}
         if asr_root is not None:
-            from voice_input import digest, MODEL_SHA256, norm
+            from voice_input import digest, MODEL_SHA256
             root=Path(asr_root)
             cli,model=root/'whisper-cli',root/'small.en.bin'
             if not root.is_absolute() or root.is_symlink() or any(p.is_symlink() or not p.is_file() for p in (cli,model)) or digest(model)!=MODEL_SHA256:
@@ -59,7 +84,7 @@ def synthesize(answer, asr_root=None):
             subprocess.run(['/usr/bin/ffmpeg','-nostdin','-v','error','-i',str(wav),'-ar','16000','-ac','1','-c:a','pcm_s16le',str(pcm)],env=env,check=True,timeout=20,capture_output=True)
             subprocess.run([str(cli),'-m',str(model),'-f',str(pcm),'-l','en','-t','2','-nt','-otxt','-of',str(stem)],env=env,check=True,timeout=90,capture_output=True)
             actual=stem.with_suffix('.txt').read_text().strip()
-            transcription={'output_transcript':actual,'output_exact_match':norm(actual)==norm(text),'output_asr_model_sha256':MODEL_SHA256,'output_asr_engine_sha256':digest(cli),'output_pcm_sha256':digest(pcm)}
+            transcription={'output_transcript':actual,'output_exact_match':output_matches(actual,text),'output_asr_model_sha256':MODEL_SHA256,'output_asr_engine_sha256':digest(cli),'output_pcm_sha256':digest(pcm)}
         return {**transcription,'text':text,'audio_sha256':hashlib.sha256(wav.read_bytes()).hexdigest(),
                 'engine_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),
                 'duration_seconds':round(frames/rate,3),'sample_rate':rate}
