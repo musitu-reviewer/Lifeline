@@ -7,6 +7,7 @@ on:
       - 'ci/Dockerfile.ubuntu-patched-runtime'
       - 'ci/recover_publisher_inputs.py'
       - 'ci/ubuntu_python_integration.py'
+      - 'ci/ubuntu_wheel_resolution.py'
       - 'ci/verify_restic_xnet_transfer.py'
       - 'ci/install_esbuild_replacement.py'
       - 'ci/verify_integrated_esbuild.py'
