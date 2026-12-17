@@ -2,7 +2,7 @@ name: Hospitality V4 consolidated cumulative correction regression
 on:
   push:
     branches: [qualification/phase1-cumulative-proof-readback-20261217]
-    paths: ['ci/native_browser_acceptance.py','ci/native-browser-host.sh','ci/verify_exact_shadow_package.sh','.github/workflows/hospitality-v4-browser-stage-diagnostics.yml']
+    paths: ['ci/native_browser_acceptance.py','ci/native-browser-host.sh','ci/verify_exact_shadow_package.sh','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','tests/test_cumulative_stage_gate.py','.github/workflows/hospitality-v4-browser-stage-diagnostics.yml']
 permissions:
   contents: read
 jobs:
