@@ -72,6 +72,10 @@ def main():
                 require(answer.get("tool")==tool and answer.get("rooms")==rooms and answer.get("authority")=="Frappe room board" and bool(answer.get("as_of")),"Actual authorized data readback mismatch")
             else:require(answer.get("status")=="ABSTAIN","Unsupported request not denied")
             probes.append({"expected":tool or "ABSTAIN","readback":"PASS","latency_ms":elapsed})
+        speech=None
+        if combined:
+            from native_reasoning_speech import qualify
+            speech=qualify(tari,pathlib.Path('/opt/lifeline-voice'))
         denied=[]
         for actor in ("Guest","Administrator"):
             frappe.set_user(actor)
@@ -82,6 +86,10 @@ def main():
         after=persisted()
         require(after==before,"Tari modified persisted native room, stay or financial state")
         report={"classification":"SCOPED_NATIVE_TARI_AUTHORITATIVE_GATEWAY","native_runtime":"UBUNTU_COMBINED_FIXTURE" if combined else "PUBLISHER_FIXTURE","actual_model":"LOOPBACK_VIA_ISOLATED_UNIX_SOCKET","authorized_readback":"PASS","unsupported_requests_denied":3,"unauthorized_actors_denied":denied,"persisted_state_unchanged":True,"financial_mutations":0,"startup":startup,"probes":probes,"physical_audio":"NOT_RUN","exact_scanned_combined_image":"NOT_RUN","release_authorized":False}
+        if speech is not None:
+            report['speech']=speech
         print(json.dumps(report,sort_keys=True),flush=True)
+        if combined:
+            require(speech['output_exact_matches']==16,'Native model-backed spoken response transcription mismatch')
     finally:frappe.db.rollback();frappe.destroy()
 if __name__=="__main__":main()

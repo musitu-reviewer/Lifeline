@@ -27,6 +27,32 @@ def check_records(rows, combined=False):
     require(native["physical_audio"]=="NOT_RUN" and native["exact_scanned_combined_image"]=="NOT_RUN","Unexpected scope expansion")
     return native
 
+def check_speech(native,payload):
+    """Independently bind all speech observations to the executable bytes."""
+    from voice_input import MODEL_SHA256,PHRASES,norm
+    from voice_output import output_matches
+    speech=native.get('speech',{})
+    require(speech.get('classification')=='SCOPED_NATIVE_MODEL_SPEECH_NOT_RELEASE' and speech.get('actual_model_gateway')=='tari.interpret' and speech.get('network_interfaces')==['lo'] and speech.get('physical_audio')=='NOT_RUN' and speech.get('release_authorized') is False,'Native model speech missing')
+    require(speech.get('input_exact_matches')==speech.get('output_exact_matches')==16 and speech.get('read_admissions')==4 and speech.get('unsupported_abstentions')==12 and speech.get('silence_abstention') is True,'Native model speech acceptance incomplete')
+    hashes={p:h for h,p in (line.split() for line in payload.splitlines())}
+    require(set(hashes)=={'/opt/lifeline-voice/whisper-cli','/opt/lifeline-voice/small.en.bin','/usr/bin/espeak-ng','/usr/bin/ffmpeg'} and all(re.fullmatch(r'[0-9a-f]{64}',h) for h in hashes.values()) and hashes['/opt/lifeline-voice/small.en.bin']==MODEL_SHA256,'Speech payload identity differs')
+    fresh=speech['fresh_asr_evidence']
+    keys={(voice,norm(p)) for voice in ('en','en-us') for p in PHRASES}
+    require(fresh['exact_matches']==16 and fresh['model_sha256']==MODEL_SHA256 and fresh['engine_sha256']==hashes['/opt/lifeline-voice/whisper-cli'] and fresh['silence_text'].strip() in ('','[BLANK_AUDIO]'),'Fresh speech payload differs')
+    require(len(fresh['records'])==16 and {(r['voice'],norm(r['expected'])) for r in fresh['records']}==keys and all(r['exact_match'] is True and norm(r['actual'])==norm(r['expected']) and re.fullmatch(r'[0-9a-f]{64}',r['audio_sha256']) for r in fresh['records']),'Fresh audio evidence incomplete')
+    records=speech['records']
+    require(len(records)==16 and {(r['voice'],r['input_phrase']) for r in records}==keys,'Spoken corpus identity differs')
+    for r in records:
+        expected,tool={
+            norm(PHRASES[0]):('Room test zero one is available.','rooms.list_available'),
+            norm(PHRASES[1]):('The stay in room test zero two is past the scheduled end time.','stays.list_due')
+        }.get(r['input_phrase'],('I cannot answer that request.','ABSTAIN'))
+        require(r['result']==tool and r['text']==expected and r['output_exact_match'] is True and output_matches(r['output_transcript'],expected),'Spoken authoritative meaning differs')
+        require(r['output_asr_model_sha256']==MODEL_SHA256 and r['output_asr_engine_sha256']==hashes['/opt/lifeline-voice/whisper-cli'] and r['engine_sha256']==hashes['/usr/bin/espeak-ng'] and all(re.fullmatch(r'[0-9a-f]{64}',r[k]) for k in ('audio_sha256','output_pcm_sha256')),'Spoken payload digest differs')
+        require(type(r['model_readback_latency_ms']) in (int,float) and math.isfinite(r['model_readback_latency_ms']) and 0<=r['model_readback_latency_ms']<=5000,'Model speech latency exceeds limit')
+    return speech
+
+
 def review(root):
     bound=inventory(root)
     require({"gateway-model-build.json","native/native-tari-gateway.json"}.issubset(bound),"Missing bound model or native evidence")
