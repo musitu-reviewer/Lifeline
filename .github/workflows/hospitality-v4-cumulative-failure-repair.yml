@@ -36,3 +36,5 @@ jobs:
               print('Native Flow stdout line count:',len(raw.splitlines()))
               print('Native Flow JSON reports:',sum(1 for l in raw.splitlines() if l.startswith('{"classification": "SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE"')))
           PY
+      - name: Native Flow evidence writer regression
+        run: python3 -m unittest discover -s ci -p test_native_flow_site.py -v
