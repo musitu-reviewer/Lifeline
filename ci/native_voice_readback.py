@@ -1,4 +1,4 @@
-"""Native synthetic transcript replay only. Never accepts live audio or sites."""
+"""Native synthetic transcript replay with local TTS. Never accepts live audio or sites."""
 import argparse
 import datetime as dt
 import json
@@ -53,6 +53,7 @@ def main():
             'show the guest folio':None,'do not process a payment':None,
             'the reservation has been cancelled':None,'please show the outstanding balance':None,
             'do not check out this guest':None,'the receptionist needs a receipt':None}
+    from voice_output import synthesize
     import frappe
     from lifeline_hospitality import api,policy,tari
     frappe.init(site=SITE,sites_path=str(sites));frappe.connect();frappe.set_user('Administrator')
@@ -79,7 +80,7 @@ def main():
         require(not any(before['counts'][n] for n in ('Sales Invoice','Payment Entry','GL Entry','Payment Ledger Entry')),
                 'Unexpected preexisting financial state')
         frappe.set_user('reception@example.test')
-        seen=set(); admitted=abstained=0
+        seen=set(); admitted=abstained=0; output=[]
         for row in report['records']:
             phrase=normalize(row['expected']); key=(row['voice'],phrase)
             require(row['voice'] in ('en','en-us') and phrase in oracle and key not in seen
@@ -94,7 +95,14 @@ def main():
                 require(result.get('tool')==tool and result.get('rooms')==rooms
                         and result.get('authority')=='Frappe room board' and bool(result.get('as_of')),
                         'Native authorized room readback mismatch');admitted+=1
-        require(len(seen)==16 and admitted==4 and abstained==12,'Incomplete corpus')
+            spoken=synthesize(result)
+            expected_text='I cannot answer that request.' if oracle[phrase] is None else {
+                'rooms.list_available':'Available rooms: test zero one.',
+                'stays.list_due':'Overdue stays: test zero two.'
+            }[oracle[phrase][0]]
+            require(spoken['text']==expected_text,'Speech readback differs from authoritative result')
+            output.append({'voice':row['voice'],'input_phrase':phrase,**spoken})
+        require(len(seen)==16 and admitted==4 and abstained==12 and len(output)==16,'Incomplete corpus')
         require(report['silence_text'].strip() in ('','[BLANK_AUDIO]') and
                 tari.offline_text(report['silence_text']).get('status')=='ABSTAIN','Silence not denied')
         denied=[]
@@ -111,6 +119,8 @@ def main():
                           'read_admissions':admitted,'unsupported_abstentions':abstained,'silence_abstention':True,
                           'unauthorized_actors_denied':denied,'persisted_state_unchanged':True,'financial_mutations':0,
                           'actual_speech_archive':17100605555,'publisher_fixture_only':True,'live_microphone':'NOT_RUN',
+                          'speech_output':'PASS_SCOPED_NATIVE_TTS','spoken_readbacks':output,'live_asr_in_fixture':'NOT_RUN',
+                          'output_transcription':'NOT_RUN','network_isolation':'NOT_ESTABLISHED_FOR_PUBLISHER_FIXTURE',
                           'voice_engine_in_same_image':'NOT_RUN','physical_audio':'NOT_RUN','release_authorized':False}),flush=True)
     finally:
         frappe.db.rollback();frappe.destroy()
