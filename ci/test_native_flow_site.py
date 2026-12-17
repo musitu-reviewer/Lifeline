@@ -25,10 +25,33 @@ class FlowSiteContract(unittest.TestCase):
         report=dict(classification='SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE',release_authorized=False,
             **{k:'PASS' for k in ('native_http_authentication','server_authoritative_tenants','two_native_sites','native_lifeline_site','peer_frappe_erpnext_site','actual_local_model','native_session_owner','restart_session_persistence','post_restart_turn','tenant_delete_isolation')},
             anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,
-            tools_enabled=0,tools_executed=0,financial_mutations=0,external_network=False,scheduler_integration='NOT_RUN')
+            tools_enabled=0,tools_executed=0,financial_mutations=0,financial_fixture='COMMITTED_NATIVE_PAYMENT',financial_snapshot_before_sha256='a'*64,financial_snapshot_after_sha256='a'*64,external_network=False,scheduler_integration='NOT_RUN')
         self.assertEqual(check(identity,report,app,model),report)
-        for change in (dict(native_http_authentication='NOT_RUN'),dict(cross_site_session_denied=False),dict(tools_executed=1),dict(financial_mutations=1),dict(actual_local_model='MOCK'),dict(release_authorized=True)):
+        for change in (dict(native_http_authentication='NOT_RUN'),dict(cross_site_session_denied=False),dict(tools_executed=1),dict(financial_mutations=1),dict(financial_fixture='NOT_RUN'),dict(financial_snapshot_after_sha256='b'*64),dict(actual_local_model='MOCK'),dict(release_authorized=True)):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 check(identity,dict(report,**change),app,model)
         with self.assertRaises(ValueError):
             check(dict(identity,app_image_id=model),report,app,model)
+
+    def test_financial_snapshot_detects_equal_count_value_change(self):
+        from unittest.mock import patch
+        from contextlib import contextmanager
+        import copy
+        class DB:
+            def exists(self,doctype,name): return name in probe.FINANCE
+            def count(self,name): return len(rows.get(name,[]))
+        class Frappe:
+            db=DB()
+            def get_all(self,doctype,**kwargs):
+                return copy.deepcopy(rows.get(doctype,[]))
+        rows={'Payment Entry':[{'name':'synthetic-1','paid_amount':'15.00'}],
+              'GL Entry':[{'name':'synthetic-gl','debit':'15.00','credit':'0.00'}]}
+        @contextmanager
+        def fixture(site): yield Frappe()
+        with patch.object(probe,'native',fixture):
+            first=probe.snapshot(probe.SITE_A)
+            rows['Payment Entry'][0]['paid_amount']='16.00'
+            second=probe.snapshot(probe.SITE_A)
+            self.assertNotEqual(first,second,'Equal-count financial mutation escaped snapshot')
+            rows['Payment Entry'][0]['paid_amount']='15.00'
+            self.assertEqual(first,probe.snapshot(probe.SITE_A))

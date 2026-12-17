@@ -13,6 +13,7 @@ def check(identity,report,app,model):
     require(all(report.get(k)=='PASS' for k in keys),'Native Flow acceptance incomplete')
     require(all(report.get(k) is True for k in ('anonymous_denied','wrong_site_credential_denied','same_site_other_user_denied','cross_site_session_denied')),'Native Flow denial acceptance incomplete')
     require(all(type(report.get(k)) is int and report[k]==0 for k in ('tools_enabled','tools_executed','financial_mutations')) and report.get('external_network') is False,'Native Flow safety acceptance incomplete')
+    require(report.get('financial_fixture')=='COMMITTED_NATIVE_PAYMENT' and isinstance(report.get('financial_snapshot_before_sha256'),str) and re.fullmatch(r'[0-9a-f]{64}',report['financial_snapshot_before_sha256']) and report.get('financial_snapshot_after_sha256')==report['financial_snapshot_before_sha256'],'Committed financial value reconciliation missing or changed')
     require(report.get('scheduler_integration')=='NOT_RUN','Unexpected native Flow scheduler scope')
     return report
 
