@@ -1,0 +1,65 @@
+{
+  "classification": "PHASE1_EXACT_SECURITY_AND_ISOLATED_SPEECH_PASS_NOT_RELEASE",
+  "date": "2026-12-17",
+  "integration_head_before_checkpoint": "ef0977f70f16b915f87e8d10585de82cb66a62772cb607b16114aa5562cb3b7d",
+  "cumulative": {
+    "run": 50096807197,
+    "artifact": 17139613757,
+    "sha256": "ef7f99956d60face9b0ebeb6f535894340ad0ec2f0cd28308dc3da914d26c58b",
+    "manifest_entries_verified": 247,
+    "image": "sha256:326bc77494aff208c435719b0bdd83e0b807fc971d9d98850888642106600f15",
+    "phase1_security_gate": "PASS",
+    "raw_counts": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 2
+      }
+    },
+    "stage_exits": {
+      "flow": 0,
+      "pdfkit": 0,
+      "pip_coverage": 0,
+      "pebble_coverage": 0,
+      "desk_probe": 0,
+      "media": 0,
+      "esbuild": 0,
+      "scan": 0,
+      "coverage": 0,
+      "native": 0,
+      "scheduler": 0,
+      "banking": 0,
+      "browser": 1,
+      "tari": 0
+    },
+    "browser_failure": {
+      "stage": "banking_initial_account",
+      "exception": "TimeoutException",
+      "banking_asset_http_errors": 2,
+      "banking_assets": 14,
+      "same_origin_http_errors": 3,
+      "account_cards": 0,
+      "transaction_tabs": 0
+    },
+    "archive_reimport": "NOT_RUN"
+  },
+  "speech": {
+    "run": 50100682673,
+    "artifact": 17139231290,
+    "sha256": "51ab5083147fd1a6d690bd70142c4d6bb8e188bfa404a2a53f5869c5b038dbfb",
+    "manifest_entries_verified": 30,
+    "image": "sha256:4567ce9f439a12daba012f59e61c0c77ff99abc7c267d361d0e313dc1e1eddcc",
+    "network": "none",
+    "network_isolation": "PASS_LOOPBACK_ONLY",
+    "input_exact_matches": 16,
+    "output_exact_matches": 16,
+    "financial_mutations": 0,
+    "persisted_state_unchanged": true,
+    "final_image_audio": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "release_authorized": false
+}
