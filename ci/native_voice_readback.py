@@ -105,8 +105,8 @@ def main():
                         'Native authorized room readback mismatch');admitted+=1
             spoken=synthesize(result, a.asr_root)
             expected_text='I cannot answer that request.' if oracle[phrase] is None else {
-                'rooms.list_available':'Available rooms: test zero one.',
-                'stays.list_due':'Overdue stays: test zero two.'
+                'rooms.list_available':'Room test zero one is available.',
+                'stays.list_due':'The stay in room test zero two is overdue.'
             }[oracle[phrase][0]]
             require(spoken['text']==expected_text,'Speech readback differs from authoritative result')
             output.append({'voice':row['voice'],'input_phrase':phrase,**spoken})
