@@ -7,7 +7,13 @@ RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
     done; test "$ok" = 1; \
     apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
     apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install python3.14 socat libgomp1 libstdc++6; \
-    apt-get check; test -z "$(dpkg --audit)"; rm -rf /var/lib/apt/lists/*
+    apt-get check; test -z "$(dpkg --audit)"; \
+    for p in login login.defs passwd; do test "$(dpkg-query -W -f='${Essential}' "$p")" = no; done; \
+    apt-get -s purge login login.defs passwd > /tmp/tari-package-removal.txt; \
+    test "$(awk '/^Purg / {print $2}' /tmp/tari-package-removal.txt | sort | paste -sd, -)" = login,login.defs,passwd; \
+    apt-get -y purge login login.defs passwd; apt-get check; test -z "$(dpkg --audit)"; \
+    test ! -e /usr/bin/passwd; test ! -e /usr/bin/login; test ! -e /etc/login.defs; \
+    rm -f /tmp/tari-package-removal.txt; rm -rf /var/lib/apt/lists/*
 COPY --chmod=0555 llama-server /opt/llama-server
 COPY --chmod=0444 model.gguf /model.gguf
 COPY --chmod=0555 sidecar.sh /sidecar.sh
