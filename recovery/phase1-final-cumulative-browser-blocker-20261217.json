@@ -1,0 +1,79 @@
+{
+  "classification": "PHASE1_FINAL_CUMULATIVE_BROWSER_BLOCKED_NOT_RELEASE",
+  "date": "2026-12-17",
+  "integration_head": "886dfe2a6fdfe8cd5acb7d247349ca9c29b3907ce75347293ff9c1484e560b99",
+  "cumulative": {
+    "run": 50096807197,
+    "job": 154457540210,
+    "source": "4f2471973efc8ce020ea77a180b749f55fc02d3bbfed793db73fc8f817035231",
+    "artifact": 17139613757,
+    "sha256": "ef7f99956d60face9b0ebeb6f535894340ad0ec2f0cd28308dc3da914d26c58b",
+    "app_image": "sha256:326bc77494aff208c435719b0bdd83e0b807fc971d9d98850888642106600f15",
+    "model_image": "sha256:907f0763b61e78871271d7043b7b481bb5b13e8bf852b04587bb157af528a888",
+    "stage_pass": 13,
+    "stage_fail": 1,
+    "security": "PASS_PHASE1_NARROW_RESIDUAL_POLICY",
+    "trivy": {
+      "critical": 0,
+      "high": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 2
+    },
+    "exact_package_proof": true,
+    "browser_stage": "banking_initial_account",
+    "browser_exception": "TimeoutException",
+    "banking_assets": 14,
+    "banking_asset_http_errors": 2,
+    "visible_account_cards": 0,
+    "visible_transaction_tabs": 0,
+    "archive_reimport": "NOT_RUN"
+  },
+  "independent_diagnostic": {
+    "run": 50110792892,
+    "artifact": 17141719758,
+    "sha256": "480f63d389f52174cd7acd4e4ebef917b7592fcbcf3ae751db257318e3d6c877",
+    "verified_files": 247
+  },
+  "isolated_speech": {
+    "run": 50100682673,
+    "job": 154471162177,
+    "artifact": 17139231290,
+    "sha256": "51ab5083147fd1a6d690bd70142c4d6bb8e188bfa404a2a53f5869c5b038dbfb",
+    "scope": "PUBLISHER_DERIVED_SYNTHETIC",
+    "fresh_matches": 16,
+    "output_matches": 16,
+    "network_interfaces": [
+      "lo"
+    ],
+    "financial_mutations": 0,
+    "exact_final_image": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "banking_preflight": {
+    "pr": 27,
+    "head": "4fd7f15bb95c42f1f3f9115f391edf346e5f1e9bfe86da38c6349680a663a7d3",
+    "run": 50111590946,
+    "job": 154509709735,
+    "focused_tests": 5,
+    "complete_python_tests": 269,
+    "regression": "PASS",
+    "actual_entry_https": "NOT_RUN",
+    "dynamic_asset_closure": "NOT_RUN",
+    "independent_review": "REQUIRED"
+  },
+  "prior_verified": {
+    "native_rollback_run": 50069290902,
+    "scope": "SAME_WHEEL_NATIVE_APPLICATION",
+    "full_runtime_rollback": "NOT_RUN"
+  },
+  "blocking": {
+    "browser": "Exact failing banking resource identities and actual corrective runtime acceptance outstanding",
+    "speech": "Final scanned image integration and real microphone/speaker NOT_RUN",
+    "flow": "Final native application integration and restored-pair qualification outstanding",
+    "archive": "All mandatory current-image gates must pass before archive rehearsal; authorized private storage not established",
+    "recovery": "Independent physical host, device access, custodian and distribution rights required"
+  },
+  "release_authorized": false
+}
