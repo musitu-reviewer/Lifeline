@@ -67,8 +67,10 @@ def stage(root, output):
                 'Unapproved residual finding in receipt')
         packages[scanner]={r['package'] for r in rows}
         require(len(packages[scanner])==len(rows),'Duplicate residual finding in receipt')
-    require(packages['trivy']==packages['grype']
-            and risk.get('reason')==('OWNER_ACCEPTED_NAMED_RESIDUALS' if packages['trivy'] else 'ZERO_SEVERE'),
+    observed_difference=not packages['trivy'] and packages['grype']=={'passwd','login.defs'}
+    require((packages['trivy']==packages['grype'] and 'scanner_disposition' not in risk
+             or observed_difference and risk.get('scanner_disposition')=='TRIVY_ZERO_GRYPE_NAMED_PAIR')
+            and risk.get('reason')==('OWNER_ACCEPTED_NAMED_RESIDUALS' if any(packages.values()) else 'ZERO_SEVERE'),
             'Inconsistent risk disposition')
     expected = {NAMES[0]: (report['archive_sha256'], report['archive_bytes']),
                 NAMES[1]: (report['model_archive_sha256'], report['model_archive_bytes']),

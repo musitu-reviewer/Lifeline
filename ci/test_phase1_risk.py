@@ -47,3 +47,24 @@ class RiskTest(unittest.TestCase):
     def test_native_version_mismatch(self):
         t,s,g,i,p=self.fixture()
         self.assertFalse(evaluate(t,s,g,i.replace('passwd\t'+VERSION,'passwd\t1:4.17.4-2ubuntu3.1'),p,IMAGE)['accepted'])
+
+    def test_observed_corrected_trivy_metadata(self):
+        # Replay the unmodified, hash-verified cumulative evidence.
+        with zipfile.ZipFile(os.environ['LIFELINE_CORRECTED_SCAN_FIXTURE']) as z:
+            t,s,g=(json.loads(z.read('runtime-image/'+n+'.json')) for n in ('trivy','syft','grype'))
+            inventory=z.read('runtime-image/dpkg.tsv').decode()
+            proof=json.loads(z.read('runtime-image/shadow-package-proof.json'))
+            image=z.read('runtime-image/image-id.txt').decode().strip()
+        r=evaluate(t,s,g,inventory,proof,image)
+        self.assertTrue(r['accepted'])
+        self.assertEqual([len(r['records'][n]) for n in ('trivy','grype')],[0,2])
+        self.assertFalse(r['release_authorized'])
+        self.assertEqual(r['reason'],'OWNER_ACCEPTED_NAMED_RESIDUALS')
+        self.assertFalse(evaluate(t,s,g,inventory,None,image)['accepted'])
+        bad=copy.deepcopy(g)
+        row=next(m for m in bad['matches'] if m['vulnerability']['severity'].upper()=='HIGH')
+        row['vulnerability']['id']='CVE-2026-99999'
+        self.assertFalse(evaluate(t,s,bad,inventory,proof,image)['accepted'])
+        bad=copy.deepcopy(g)
+        bad['matches'].append(copy.deepcopy(next(m for m in g['matches'] if m['vulnerability']['severity'].upper()=='HIGH')))
+        self.assertFalse(evaluate(t,s,bad,inventory,proof,image)['accepted'])

@@ -432,31 +432,55 @@ def browser(args):
         # Follow the actual native banking application and inspect the
         # rendered transaction list using the same authorized browser.
         # No direct reconciliation RPC, local-storage injection, or mock UI.
-        checkpoint='banking_browser'
+        checkpoint='banking_navigate'
         driver.get(origin+"/banking")
         bank_card=(By.XPATH,"//*[@role='button' and @title='Select "+BANK_UI_ACCOUNT+"']")
+        checkpoint='banking_initial_account'
         wait.until(EC.visibility_of_element_located(bank_card))
         wait.until(EC.element_to_be_clickable(bank_card)).click()
         bank_tab=(By.XPATH,"//*[@role='tab' and normalize-space()='Transactions']")
         statement_ref=(By.XPATH,"//*[normalize-space(text())='"+BANK_UI_REFERENCE+"']")
-        def read_bank():
+        def read_bank(phase):
+            nonlocal checkpoint
+            checkpoint=phase+'_transactions_tab'
             wait.until(EC.element_to_be_clickable(bank_tab)).click()
+            checkpoint=phase+'_statement'
             wait.until(EC.visibility_of_element_located(statement_ref))
+            checkpoint=phase+'_panel'
             panel=wait.until(EC.visibility_of_element_located((By.XPATH,"//*[@role='tabpanel' and @data-state='active']")))
             require(BANK_UI_DESCRIPTION in panel.text and BANK_UI_REFERENCE in panel.text and
                 "10.00" in panel.text and "Not Reconciled" in panel.text,
                 "Native banking transaction amount or status differs")
-        read_bank()
+        read_bank('banking_initial')
+        checkpoint='banking_reload'
         driver.refresh()
+        checkpoint='banking_reload_account'
         wait.until(EC.visibility_of_element_located(bank_card))
-        read_bank()
+        read_bank('banking_reload')
+        checkpoint='banking_actor'
         identity=driver.execute_async_script("""const done=arguments[0];fetch("/api/method/frappe.auth.get_logged_user",{credentials:"same-origin",cache:"no-store"}).then(async r=>done({status:r.status,actor:(await r.json()).message})).catch(()=>done({status:0}));""")
         require(identity=={"status":200,"actor":ACTOR},"Banking browser actor differs")
         print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","native_visual_alert":"PASS","visual_alert_lag_us":visual_lag_us,"visual_alert_acknowledgment":"PASS","visual_alert_reload":"PASS","banking_browser":"PASS_SCOPED_READ_ONLY","banking_reload":"PASS","banking_socket_lifecycle":"NOT_RUN","physical_audio":"NOT_RUN","scope":"SYNTHETIC_USD_CASHIER_AND_ONE_ROOM_VISUAL_ALERT","physical_print":"NOT_RUN","release_authorized":False}))
     except Exception as exc:
         # Emit fixed stage and exception type only; preserve the original failure.
         # No exception message, DOM, request, cookie or credential is exported.
-        print(json.dumps({'classification':'SYNTHETIC_BROWSER_STAGE_FAILURE','stage':checkpoint,'exception_type':type(exc).__name__,'release_authorized':False}),flush=True)
+        diagnostic={'classification':'SYNTHETIC_BROWSER_STAGE_FAILURE','stage':checkpoint,'exception_type':type(exc).__name__,'release_authorized':False}
+        if checkpoint.startswith('banking_') and driver is not None:
+            try:
+                # Only fixed booleans and counts; no DOM text, URLs, API
+                # response bodies, cookies, credentials or raw console output.
+                diagnostic['banking_preflight']=driver.execute_script("""const origin=location.origin;
+                    const resources=performance.getEntriesByType('resource').filter(r=>{try{return new URL(r.name).origin===origin}catch(_){return false}});
+                    const bankAssets=resources.filter(r=>{try{return new URL(r.name).pathname.startsWith('/assets/erpnext/banking/')}catch(_){return false}});
+                    return {on_banking:location.pathname==='/banking',document_ready:document.readyState==='complete',
+                      account_cards:document.querySelectorAll('[role="button"][title^="Select "]').length,
+                      transaction_tabs:document.querySelectorAll('[role="tab"]').length,
+                      module_scripts:document.querySelectorAll('script[type="module"]').length,
+                      banking_assets:bankAssets.length,banking_asset_http_errors:bankAssets.filter(r=>r.responseStatus>=400).length,
+                      same_origin_http_errors:resources.filter(r=>r.responseStatus>=400).length};""")
+            except Exception as diagnostic_exc:
+                diagnostic['banking_preflight_exception']=type(diagnostic_exc).__name__
+        print(json.dumps(diagnostic),flush=True)
         raise
     finally:
         try:
