@@ -9,6 +9,8 @@ class MaritimeTransportTests(unittest.TestCase):
         self.files={'runtime-image.tar.gz':b'app-fixture','tari-image.tar.gz':b'model-fixture','NOTICE.txt':b'unreviewed-notice','accepted-evidence-SHA256SUMS':b'accepted-manifest'}
         h=lambda b:hashlib.sha256(b).hexdigest()
         self.report={'classification':'SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE','release_authorized':False,'distribution_rights':'REVIEW_REQUIRED','image_id':self.app,'model_image_id':self.model,'archive_sha256':h(self.files['runtime-image.tar.gz']),'archive_bytes':len(self.files['runtime-image.tar.gz']),'model_archive_sha256':h(self.files['tari-image.tar.gz']),'model_archive_bytes':len(self.files['tari-image.tar.gz']),'accepted_evidence_manifest_sha256':h(self.files['accepted-evidence-SHA256SUMS'])}
+        self.report.update(archive_integrity='PASS',same_daemon_reimport='PASS',original_image_registration_absent_before_load=True,reimport_financial_requests=400)
+        self.report.update({k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','reimport_browser','reimport_flow_daemon','reimport_tari_gateway','offline_nonroot_smoke')})
         self.files['runtime-package-rehearsal.json']=json.dumps(self.report).encode()
         self.trusted_report=self.files['runtime-package-rehearsal.json']; self.trusted_manifest=self.files['accepted-evidence-SHA256SUMS']
     def write(self, extra=None):
@@ -32,3 +34,13 @@ class MaritimeTransportTests(unittest.TestCase):
     def test_manifest_substitution_rejected(self):
         self.files['accepted-evidence-SHA256SUMS']=b'other-manifest'; self.write()
         with self.assertRaisesRegex(ValueError,'Trusted manifest differs'):verify_transport(self.zip,self.trusted_report,self.trusted_manifest)
+
+    def test_matching_but_incomplete_rehearsal_rejected(self):
+        baseline=dict(self.report)
+        for field,value in (('same_daemon_reimport','NOT_RUN'),('original_image_registration_absent_before_load',False),('reimport_tari_gateway','NOT_RUN'),('reimport_banking','FAIL'),('reimport_financial_requests',399),('reimport_financial_requests',True)):
+            with self.subTest(field=field,value=value):
+                self.report={**baseline,field:value}
+                self.files['runtime-package-rehearsal.json']=json.dumps(self.report).encode()
+                self.write()
+                with self.assertRaisesRegex(ValueError,'Trusted (archive rehearsal|runtime qualification) incomplete'):
+                    verify_transport(self.zip,self.files['runtime-package-rehearsal.json'],self.trusted_manifest)

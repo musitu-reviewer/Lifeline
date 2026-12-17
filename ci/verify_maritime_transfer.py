@@ -13,6 +13,8 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 def verify_transport(path,trusted_report,trusted_manifest):
     report=json.loads(trusted_report)
     require(report.get('classification')=='SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE' and report.get('release_authorized') is False and report.get('distribution_rights')=='REVIEW_REQUIRED','Unexpected trusted report scope')
+    require(report.get('archive_integrity')==report.get('same_daemon_reimport')=='PASS' and report.get('original_image_registration_absent_before_load') is True,'Trusted archive rehearsal incomplete')
+    require(all(report.get(k)=='PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','reimport_browser','reimport_flow_daemon','reimport_tari_gateway','offline_nonroot_smoke')) and type(report.get('reimport_financial_requests')) is int and report['reimport_financial_requests']==400,'Trusted runtime qualification incomplete')
     app,model=report['image_id'],report['model_image_id']
     require(all(isinstance(i,str) and re.fullmatch(r'sha256:[0-9a-f]{64}',i) for i in (app,model)) and app!=model,'Invalid image identities')
     require(sha(trusted_manifest)==report['accepted_evidence_manifest_sha256'],'Trusted manifest does not match report')
