@@ -6,17 +6,18 @@ import pathlib
 import tarfile
 import tempfile
 import unittest
-from verify_delivery_image_archive import verify
+import zipfile
+from verify_delivery_image_archive import verify, verify_stream
 
 
 def digest(data):
     return 'sha256:' + hashlib.sha256(data).hexdigest()
 
 
-def make_archive(path, *, wrong_layer=False, missing_layer=False, duplicate_manifest=False, compressed_layer=False):
+def make_archive(path, *, wrong_layer=False, missing_layer=False, duplicate_manifest=False, compressed_layer=False, label="app"):
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode='w') as t:
-        data = b'synthetic image layer\n'
+        data = ('synthetic image layer '+label+'\n').encode()
         info = tarfile.TarInfo('fixture.txt')
         info.size = len(data)
         t.addfile(info, io.BytesIO(data))
@@ -62,3 +63,11 @@ class ArchiveIdentityTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d)/'image.tar.gz'; p.write_bytes(b'not a docker image')
             with self.assertRaises(ValueError): verify(p,digest(p.read_bytes()))
+
+    def test_verify_inside_staged_zip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d)/'image.tar.gz'; image=make_archive(p)
+            package=pathlib.Path(d)/'candidate.zip'
+            with zipfile.ZipFile(package,'w') as z: z.write(p,'image.tar.gz')
+            with zipfile.ZipFile(package) as z, z.open('image.tar.gz') as member:
+                self.assertEqual(verify_stream(member,image)['image_id'],image)
