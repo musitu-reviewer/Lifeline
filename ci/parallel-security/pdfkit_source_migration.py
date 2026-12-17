@@ -91,7 +91,8 @@ def main():
     require(all(os.environ.get(k)==v for k,v in ctx.items()),"Exact disposable qualification required")
     require(a.bench.resolve()==Path("/home/frappe/frappe-bench") and not (a.bench/"sites/lifeline-v4.test").exists(),"Fresh pinned publisher required")
     root=a.bench/"apps/frappe";require(root.resolve()==root and root.is_dir(),"Unexpected source root")
-    transforms={"frappe/utils/pdf.py":pdf,"frappe/utils/print_utils.py":print_utils,\n                "frappe/utils/print_format_generator.py":builder,
+    transforms={"frappe/utils/pdf.py":pdf,"frappe/utils/print_utils.py":print_utils,
+                "frappe/utils/print_format_generator.py":builder,
                 "pyproject.toml":lambda s:once(s,'    "pdfkit~=1.0.0",\n',''),
                 "frappe/__init__.py":lambda s:once(s,'__version__ = "16.65.0"','__version__ = "'+VERSION+'"')}
     original={};derived={};changes={}
