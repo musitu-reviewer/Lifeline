@@ -35,7 +35,11 @@ jobs:
           python3 -m unittest discover -s tests -p test_voice_context.py -v
           python3 -m unittest discover -s tests -p test_github_qualification_context.py -v
           python3 -c 'import sys,os,json; sys.path.insert(0,"ci"); from github_qualification_context import validate_voice; print(json.dumps(validate_voice(os.environ)))'
+          python3 -m unittest discover -s ci -p test_voice_output.py -v
+          apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+          apt-get -y --no-remove --no-install-recommends install espeak-ng
           mkdir -p native-evidence
+          dpkg-query -W espeak-ng > native-evidence/tts-package.txt
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           # Use only the exact previously verified synthetic archive, no live audio.
@@ -56,8 +60,8 @@ jobs:
           anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
           assert src.count(anchor)==1
           insertion=r'''
-          cp "$repo/ci/native_voice_readback.py" "$out/qualified-voice.json" "$tmp/"
-          chmod 644 "$tmp/native_voice_readback.py" "$tmp/qualified-voice.json"
+          cp "$repo/ci/native_voice_readback.py" "$repo/ci/voice_output.py" "$out/qualified-voice.json" "$tmp/"
+          chmod 644 "$tmp/native_voice_readback.py" "$tmp/voice_output.py" "$tmp/qualified-voice.json"
           as_frappe env/bin/python "$tmp/native_voice_readback.py" --sites-path "$bench_dir/sites" --report "$tmp/qualified-voice.json" | tee "$out/native-voice-readback.json"
           exit 0
           '''
