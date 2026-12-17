@@ -1,0 +1,80 @@
+{
+  "classification": "PHASE1_BROWSER_AND_NATIVE_SAME_WHEEL_ROLLBACK_VERIFIED_NOT_RELEASE",
+  "date": "2026-12-17",
+  "previous_checkpoint": "426e9b7aa1283018cf877c661b3588d1738a3f750a278b2d68f2a5542e7f5c7d",
+  "integration_head_before_checkpoint": "426e9b7aa1283018cf877c661b3588d1738a3f750a278b2d68f2a5542e7f5c7d",
+  "browser": {
+    "run": 50068856857,
+    "artifact": 17124476930,
+    "sha256": "ed9ec98c8030228e9fc5fa39a14313b9d65a4fb68f125c178c943c64b66337b5",
+    "manifest_entries_verified": 27,
+    "scope": "SCOPED_NATIVE_PUBLISHER",
+    "checkout": "PASS",
+    "payments": 2,
+    "shift_difference_minor": 0,
+    "ledger_difference_minor": 0,
+    "banking_statement_unchanged": true,
+    "banking_financial_mutations": 0,
+    "exact_final_app_image": "NOT_RUN"
+  },
+  "rollback": {
+    "run": 50069290902,
+    "source": "399e2aff59f3592645f69b9aa615f20d0df697576a1596f0855d65cc07952ad9",
+    "prior_wheel_sha256": "e5fbc9b2898451fc3a8de05978528a4e5c9583d8b7b3edb141165fceb9bb5850",
+    "target_wheel_sha256": "b88cebe8b63bf3c0b4aca9bce75e5fb4ec9c778fb1dc76a2305031aad7d9a1ee",
+    "success": {
+      "artifact": 17123448076,
+      "sha256": "ddce863df171a6057ac95c7c52dfa147c27401cd67609fb869e2b4ac05fe6429",
+      "manifest_entries_verified": 36,
+      "upgrade_exit": 0,
+      "restored_database": "PASS",
+      "duplicates": 0
+    },
+    "controlled_failure": {
+      "artifact": 17123763622,
+      "sha256": "928ecfccbd3af7d52a991ce5adfe7bf7681a890f8eb4bbd8dae841c58c165687",
+      "manifest_entries_verified": 37,
+      "upgrade_exit": 86,
+      "restored_database": "PASS",
+      "duplicates": 0
+    },
+    "same_wheel_pair": {
+      "artifact": 17124242189,
+      "sha256": "0dcb8ac4ceb4c2f7296e7f7655a5fbab6998896cdc219511b3f1625321e034ef",
+      "manifest_entries_verified": 1,
+      "status": "PASS"
+    },
+    "full_runtime_rollback": "NOT_RUN",
+    "independent_physical_host": "NOT_RUN"
+  },
+  "latest_regression": {
+    "run": 50069290961,
+    "python_tests": 262,
+    "errors": 0
+  },
+  "cumulative": {
+    "50068856883": {
+      "status": "in_progress",
+      "conclusion": null,
+      "source": "169f83f18c644924ef30e6c667b808b85a08edd64f61a52563e29fdb11dad2a1"
+    },
+    "50069290919": {
+      "status": "pending",
+      "conclusion": null,
+      "source": "399e2aff59f3592645f69b9aa615f20d0df697576a1596f0855d65cc07952ad9"
+    },
+    "50069290902": {
+      "status": "completed",
+      "conclusion": "success",
+      "source": "399e2aff59f3592645f69b9aa615f20d0df697576a1596f0855d65cc07952ad9"
+    },
+    "50069737402": {
+      "status": "completed",
+      "conclusion": "success",
+      "source": "78e21851c7ae8037519b5a4f7dfe8d174c2f2479260b46f60a70b3b213bb97bd"
+    }
+  },
+  "final_delivery_archives": "NOT_GENERATED_OR_RETAINED",
+  "final_image_audio": "NOT_RUN",
+  "release_authorized": false
+}
