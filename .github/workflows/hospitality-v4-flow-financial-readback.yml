@@ -4,20 +4,32 @@ on:
     branches: [qualification/phase1-flow-financial-readback-20261217]
 permissions:
   contents: read
+  actions: read
 jobs:
   regression:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-flow-financial-readback-20261217'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - run: |
+      - name: Install synthetic recovery test dependency
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends restic
+      - name: Verify exact historical evidence and all regressions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -m unittest discover -s ci -p test_native_flow_site.py -v
           bash -n ci/native-flow-site.sh
           PYTHONPATH=lifeline_hospitality:ci python3 -m unittest discover -s tests -v
-          python3 -m unittest discover -s ci -v
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17107542560/zip > "$RUNNER_TEMP/raw-scan.zip"
+          echo "09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918  $RUNNER_TEMP/raw-scan.zip" | sha256sum -c -
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17139613757/zip > "$RUNNER_TEMP/corrected-scan.zip"
+          echo "ef7f99956d60face9b0ebeb6f535894340ad0ec2f0cd28308dc3da914d26c58b  $RUNNER_TEMP/corrected-scan.zip" | sha256sum -c -
+          LIFELINE_RAW_SCAN_FIXTURE="$RUNNER_TEMP/raw-scan.zip" LIFELINE_CORRECTED_SCAN_FIXTURE="$RUNNER_TEMP/corrected-scan.zip" python3 -m unittest discover -s ci -v
           python3 -m compileall -q ci lifeline_hospitality

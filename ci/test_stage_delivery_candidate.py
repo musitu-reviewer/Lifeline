@@ -36,6 +36,8 @@ class DeliveryTest(unittest.TestCase):
                       'same_daemon_reimport': 'PASS', 'original_image_registration_absent_before_load': True,
                       'distribution_rights': 'REVIEW_REQUIRED', 'reimport_financial_requests':400,
                       'reimport_flow_local_sessions':'PASS_SCOPED_EXACT_PAIR',
+                      'reimport_native_flow_site':'PASS_SCOPED_EXACT_PAIR',
+                      'reimport_tari_speech':'PASS_SCOPED_EXACT_PAIR',
                       'raw_application_severity':{n:{'critical':0,'high':0} for n in ('trivy','grype')},
                       'phase1_residual_risk':{'classification':'SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE','image_id':app_id,
                           'accepted':True,'release_authorized':False,'owner_checkpoint':'0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db',
