@@ -151,6 +151,7 @@ def main():
                 "orientation":"Portrait","currency":"USD","categorize_by":"Categorize by Voucher",
                 "enable_auto_email":0,"primary_mandatory":0,"include_ageing":0,
                 "customers":[{"customer":customer.name,"customer_name":customer.customer_name}]})
+            statement.name="LIFELINE SYNTHETIC STATEMENT QUALIFICATION"
             statement.insert()
             statement.check_permission("read")
             native_rows=get_statement_dict(statement,get_statement_dict=True)[customer.name][0]
