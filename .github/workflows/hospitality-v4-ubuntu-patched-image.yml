@@ -35,6 +35,11 @@ on:
       - 'ci/ubuntu_node_bench_lodash_family_trial.py'
       - 'ci/parallel-security/lodash-family-update.cjs'
       - 'ci/ubuntu_node_bench_cumulative_family_trial.py'
+      - 'ci/ubuntu_node_bench_cumulative_banking_trial.py'
+      - 'ci/ubuntu_node_bench_banking_downstream_trial.py'
+      - 'ci/parallel-security/banking_sdk_downstream.py'
+      - 'ci/parallel-security/banking-downstream-chain.cjs'
+      - 'recovery/banking-owner-approval-20261217.json'
       - 'ci/Dockerfile.tari-runtime-only'
       - 'ci/qualify_flow_runtime_layout.py'
       - 'ci/qualify_flow_daemon_lifecycle.py'
@@ -191,10 +196,40 @@ jobs:
           test "$(git hash-object ci/ubuntu_node_bench_lodash_family_trial.py)" = 43419874e2dcfb9b8927d8899d0a2a8462bed1641a9cbbdaedb9d0d289a124be
           test "$(git hash-object ci/parallel-security/lodash-family-update.cjs)" = 2aefb7a254d28b9f2540dead038e7c369578faeda5f8d8fcb613124d53e305c1
           test "$(git hash-object ci/Dockerfile.tari-runtime-only)" = 4185dce0366d157620ad4a1d3303c437e3b838c96c694b2b3f1945fe879548a8
+          run_ok 49990038427 1322635edbbd3a507556893fcb1f2d9f79329407bf6412129d4caaa0478c9a73
+          artifact_ok 17087345178 49990038427 banking-downstream-qualification-49990038427-1 sha256:b22d3a145aaeb26797a37e4714b0e2d601f5ddc22183f2e9390b213299bb0430
+          run_ok 49993340176 d6d695c6fb06b52cd5a9908a348a5b7f885487583904634d92e1facfade2dd8c
+          artifact_ok 17087638122 49993340176 banking-artifact-review-49993340176-1 sha256:80ad501977c5b7fe30e65244558a9f5e3e365563e8cfc70859abd8e1fa274ef7
+          test "$(git hash-object ci/ubuntu_node_bench_banking_downstream_trial.py)" = bbb739ace51bbb0415e9c4191859072a0f0db24bffbec2ee925692a0efac7d86
+          test "$(git hash-object ci/parallel-security/banking_sdk_downstream.py)" = ffe82e5c4b74f87be925d0246995fd71c27aae6d93efd6ec244c7089fe012f66
+          test "$(git hash-object ci/parallel-security/banking-downstream-chain.cjs)" = 760012c6b39047ec76971c2d088f65de18d7d09c0a55eac4600c8e1121ade639
+          jq -e '.classification=="OWNER_APPROVAL_FOR_CUMULATIVE_BANKING_QUALIFICATION_NOT_RELEASE" and .approval_by=="Evans Musitu" and .source_artifact==17087345178 and .automated_review_artifact==17087638122 and .release_authorized==false' recovery/banking-owner-approval-20261217.json >/dev/null
           # Admit only the exact dependency plan exercised by the successful scoped build.
           test "$(git hash-object ci/parallel-security/critical-refresh.json)" = 'fd316f0ac5e69884130dfd0bccda8c52d587b9258c2118cd8d830b21004eef3f'
           run_ok 49914175565 55ad9725331964138470df72035a82a7a80cbe6d5144399b8cd6b7f5c73a31a1
           artifact_ok 17051748574 49914175565 pebble-xnet-49914175565-1 sha256:bd6791fe13c9c372964316a7b7bff08f98f08b93eefca90ac9d3791544485865
+      - name: Verify exact approved banking evidence archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17087345178/zip > "$tmp/banking.zip"
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17087638122/zip > "$tmp/review.zip"
+          printf '%s  %s\n' b22d3a145aaeb26797a37e4714b0e2d601f5ddc22183f2e9390b213299bb0430 "$tmp/banking.zip" | sha256sum -c -
+          printf '%s  %s\n' 80ad501977c5b7fe30e65244558a9f5e3e365563e8cfc70859abd8e1fa274ef7 "$tmp/review.zip" | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49990038427
+          name: banking-downstream-qualification-49990038427-1
+          path: qualified-banking-transfer
+      - name: Verify reviewed banking manifest
+        run: |
+          set -euo pipefail
+          (cd qualified-banking-transfer && sha256sum -c SHA256SUMS)
+          jq -e '.classification=="SCOPED_DOWNSTREAM_BANKING_BUILD" and .banking_bundle=="PASS" and .release_authorized==false' qualified-banking-transfer/downstream-banking-build.json >/dev/null
       - name: Verify exact admitted Lodash evidence archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -363,11 +398,12 @@ jobs:
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           cp -a qualified-esbuild-transfer "$work/"
           cp qualified-lodash-transfer/lodash-family-plan.json "$work/approved-lodash-family-plan.json"
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_studio_family_trial.py:/probe/ubuntu_node_bench_studio_family_trial.py:ro" -v "$PWD/ci/parallel-security/renderer-family-update.cjs:/probe/renderer-family-update.cjs:ro" -v "$PWD/ci/ubuntu_node_bench_lodash_family_trial.py:/probe/ubuntu_node_bench_lodash_family_trial.py:ro" -v "$PWD/ci/parallel-security/lodash-family-update.cjs:/probe/lodash-family-update.cjs:ro" -v "$PWD/ci/ubuntu_node_bench_cumulative_family_trial.py:/probe/ubuntu_node_bench_cumulative_family_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/critical-refresh.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          cp -a qualified-banking-transfer "$work/approved-banking-transfer"
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_studio_family_trial.py:/probe/ubuntu_node_bench_studio_family_trial.py:ro" -v "$PWD/ci/parallel-security/renderer-family-update.cjs:/probe/renderer-family-update.cjs:ro" -v "$PWD/ci/ubuntu_node_bench_lodash_family_trial.py:/probe/ubuntu_node_bench_lodash_family_trial.py:ro" -v "$PWD/ci/parallel-security/lodash-family-update.cjs:/probe/lodash-family-update.cjs:ro" -v "$PWD/ci/ubuntu_node_bench_cumulative_family_trial.py:/probe/ubuntu_node_bench_cumulative_family_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_cumulative_banking_trial.py:/probe/ubuntu_node_bench_cumulative_banking_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_banking_downstream_trial.py:/probe/ubuntu_node_bench_banking_downstream_trial.py:ro" -v "$PWD/ci/parallel-security/banking_sdk_downstream.py:/probe/banking_sdk_downstream.py:ro" -v "$PWD/ci/parallel-security/banking-downstream-chain.cjs:/probe/banking-downstream-chain.cjs:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/critical-refresh.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
           desk_rc=0
-          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_cumulative_family_trial.py acquire || desk_rc=$?
+          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_cumulative_banking_trial.py acquire || desk_rc=$?
           if [ "$desk_rc" = 0 ]; then
-            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_cumulative_family_trial.py build || desk_rc=$?
+            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_cumulative_banking_trial.py build || desk_rc=$?
           fi
           if [ -d "$work/node-bench-evidence" ]; then
             mkdir "$out/node-bench-evidence"
