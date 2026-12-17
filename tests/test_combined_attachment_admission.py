@@ -37,15 +37,20 @@ class CombinedAttachmentAdmission(unittest.TestCase):
                     private_socket=True,external_network=False,state_directory_marker_preserved=True,
                     unprovisioned_read_denied_statuses=[401,401,401],tenant_session_persistence="NOT_RUN",
                     agent_execution="NOT_RUN",scheduler="NOT_RUN",final_image="NOT_RUN")
-        self.report("runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN",image_security_gate=True,secret_count=0,ignored_records=0,missing_coverage={},runtime_exit=0,severe_counts={k:{"critical":0,"high":0} for k in ("trivy","grype")})
+        self.report("runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN",image_security_gate=True,phase1_security_gate=True,secret_count=0,ignored_records=0,missing_coverage={},runtime_exit=0,severe_counts={k:{"critical":0,"high":0} for k in ("trivy","grype")})
         # Synthetic unit-test scanner/renderer records, never real release evidence.
         from verify_pdfkit_retirement import retirement_report
         py={"frappe":"16.65.0+lifeline.pdf2","plutoprint":"0.23.0"}
-        trivy={"Results":[{"Type":"python-pkg","Packages":[{"Name":k,"Version":v} for k,v in py.items()]}]}
-        syft={"artifacts":[{"name":k,"version":v,"type":"python"} for k,v in py.items()]}
+        trivy={"Metadata":{"OS":{"Family":"ubuntu","Name":"26.04"}},"Results":[{"Type":"python-pkg","Packages":[{"Name":k,"Version":v} for k,v in py.items()]}]}
+        syft={"distro":{"id":"ubuntu","versionID":"26.04"},"artifacts":[{"name":k,"version":v,"type":"python"} for k,v in py.items()]}
         grype={"matches":[]}
         for name,data in (("python-inventory.json",py),("trivy.json",trivy),("syft.json",syft),("grype.json",grype)):
             self.raw("runtime-image/"+name,json.dumps(data))
+        from phase1_risk import OWNER
+        self.raw("runtime-image/dpkg.tsv","synthetic\t1.0\tinstalled\n")
+        summary=json.loads((self.root/"runtime-image/summary.json").read_text())
+        summary["phase1_residual_risk"]={"classification":"SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE","owner_checkpoint":OWNER,"image_id":self.image,"accepted":True,"release_authorized":False,"records":{"trivy":[],"grype":[]},"reason":"ZERO_SEVERE"}
+        self.raw("runtime-image/summary.json",json.dumps(summary))
         self.raw("pdfkit-retirement-coverage.json",json.dumps(retirement_report(
             image_id=self.image,expected_image=self.image,python_inventory=py,trivy=trivy,syft=syft,grype=grype)))
         self.report("pdfkit-runtime-integration.json","SCOPED_CUMULATIVE_PDFKIT_SOURCE_INTEGRATION",
@@ -106,6 +111,8 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         from verify_tari_runtime_image import review as review_model
         self.raw(m+"report.json",json.dumps(review_model(self.root/m)))
         self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in records("UBUNTU_COMBINED_FIXTURE")))
+        self.report("native-tari/flow-exact-pair.json","SCOPED_EXACT_IMAGE_PAIR_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
+        self.report("native-tari/flow-session-report.json","SCOPED_FLOW_DAEMON_TENANT_SESSION_NOT_RELEASE",model_mode="local",actual_model_execution="PASS",daemon="PASS",two_tenant_partition="PASS",wrong_token_denied=True,anonymous_denied=True,restart_session_persistence="PASS",post_restart_turn="PASS",tenant_delete_isolation="PASS",external_network=False,tools_enabled=0,tools_executed=0,financial_mutations=0,native_frappe_site_integration="NOT_RUN",exact_final_app_image="NOT_RUN",model_sidecar_security="NOT_RUN")
         self.manifest()
     def test_reimport_requires_attachment_recovery(self):
         from verify_combined_evidence import verify_archive_native
