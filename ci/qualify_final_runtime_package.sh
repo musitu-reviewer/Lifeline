@@ -10,9 +10,19 @@ test "$GITHUB_WORKFLOW" = 'Hospitality V4 Ubuntu patched service image integrati
 test "$GITHUB_JOB" = exact_python_install
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-test "$#" = 2
+test "$#" = 2 || test "$#" = 3
 out=$(realpath "$1")
 expected="$2"
+handoff=${3:-}
+if [ -n "$handoff" ]; then
+  python3 - "$handoff" "$PWD" <<'PY'
+import pathlib,sys
+sys.path.insert(0,"ci")
+from archive_handoff import private_directory,require
+p=private_directory(sys.argv[1]); workspace=pathlib.Path(sys.argv[2]).resolve()
+require(not p.is_relative_to(workspace) and not workspace.is_relative_to(p) and not any(p.iterdir()),"Private handoff must be empty and outside the CI checkout/artifact tree")
+PY
+fi
 test "$out" = "$PWD/python-integration-evidence"
 test "$expected" = "$(docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification)"
 work=$(mktemp -d)
@@ -69,7 +79,10 @@ rehearse_archive() {
   sha256sum -c "$work/$prefix.sha256" || return 1
   docker tag "$image" "$source_tag" || return 1
   test "$image" = "$(docker image inspect --format '{{.Id}}' "$source_tag")" || return 1
-  # Keep only one large archive in scratch at any time. No redistribution.
+  # Explicit private local staging only; normal hosted CI keeps metadata only.
+  if [ -n "${handoff:-}" ]; then
+    python3 ci/archive_handoff.py "$archive" "$handoff" "$(cut -d ' ' -f1 "$work/$prefix.sha256")" "$(cat "$work/$prefix.bytes")" "$image" > "$out/$prefix-private-handoff.json" || return 1
+  fi
   rm "$archive"
 }
 rehearse_archive "$expected" "$app_tag" runtime-image lifeline-ubuntu-runtime:qualification
@@ -169,3 +182,8 @@ report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","so
 (out/"runtime-package-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
+
+# Retain the accepted receipt last, after all native reimport checks passed.
+if [ -n "$handoff" ]; then
+  python3 ci/archive_handoff.py complete "$handoff" "$out" > "$out/private-archive-handoff.json"
+fi
