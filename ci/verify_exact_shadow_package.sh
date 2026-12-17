@@ -9,7 +9,7 @@ test "$GITHUB_REPOSITORY_ID" = 1498891738
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 case "$GITHUB_REF|$GITHUB_WORKFLOW|$GITHUB_JOB" in
-  'refs/heads/integration/hospitality-v4-github-20261216|Hospitality V4 Ubuntu patched service image integration|exact_python_install'|'refs/heads/qualification/phase1-residual-risk-20261217|Hospitality V4 scoped residual risk regression|policy') ;;
+  'refs/heads/integration/hospitality-v4-github-20261216|Hospitality V4 Ubuntu patched service image integration|exact_python_install'|'refs/heads/qualification/phase1-residual-risk-20261217|Hospitality V4 scoped residual risk regression|policy'|'refs/heads/qualification/phase1-cumulative-proof-readback-20261217|Hospitality V4 scoped package verifier environment|policy') ;;
   *) exit 1;;
 esac
 test "$#" = 2
