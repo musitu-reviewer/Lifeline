@@ -7,7 +7,7 @@ const out="/work/node-bench-evidence";
 function need(ok,msg){if(!ok)throw Error(msg)}
 function read(){const p=lock.parse(fs.readFileSync(path.join(root,"yarn.lock"),"utf8"));need(p.type==="success","Invalid lock");return p.object}
 function split(k){let i=k.indexOf("@",k.startsWith("@")?1:0);need(i>0,"Invalid selector");return [k.slice(0,i),k.slice(i+1)]}
-function target(name,version){if(name.startsWith("@tiptap/")&&version==="3.30.1")return "3.31.3";if((name==="vue"||name.startsWith("@vue/"))&&version==="3.5.41")return "3.5.42";return null}
+function target(name,version){if(name.startsWith("@tiptap/")&&version==="3.30.1")return "3.30.5";if((name==="vue"||name.startsWith("@vue/"))&&version==="3.5.41")return "3.5.42";return null}
 async function metadata(name,version){
  const r=await fetch("https://registry.npmjs.org/"+encodeURIComponent(name)+"/"+version,{redirect:"error",signal:AbortSignal.timeout(60000)});
  need(r.ok,"Missing synchronized release "+name+"@"+version);
@@ -36,9 +36,25 @@ async function main(){
    else retire.push({key,name,range,old:value.version});
   }
   need(changes.some(x=>x.key.startsWith("vue@"))&&changes.some(x=>x.key.startsWith("@tiptap/starter-kit@")),"Expected parent edges absent");
+  // Keep the previously approved core 3.30.5 target. Seed every newly
+  // introduced compatible incoming family edge with its verified candidate;
+  // otherwise Yarn may select an unrelated newer sibling for a caret range.
+  const seeded=[];
+  for(const [parent,value] of Object.entries(entries)){
+   for(const group of ["dependencies","optionalDependencies"]){
+    for(const [name,range] of Object.entries(value[group]||{})){
+     const candidate=approved[name];
+     if(!candidate||!semver.validRange(range)||!semver.satisfies(candidate.version,range))continue;
+     const key=name+"@"+range;
+     if(!entries[key]||entries[key].version!==candidate.version||entries[key].integrity!==candidate.entry.integrity){
+       entries[key]=candidate.entry;seeded.push({parent,key,version:candidate.version,integrity:candidate.entry.integrity});
+     }
+    }
+   }
+  }
   // Preserve old exact selectors until Yarn reconstructs the actual graph; no
   // alteration of any publisher range or forced resolution is allowed.
-  fs.writeFileSync(file,JSON.stringify({classification:"SCOPED_STUDIO_FAMILY_PLAN",approved,changes,retire,release_authorized:false},null,2)+"\n");
+  fs.writeFileSync(file,JSON.stringify({classification:"SCOPED_STUDIO_FAMILY_PLAN",approved,changes,retire,seeded,release_authorized:false},null,2)+"\n");
   fs.writeFileSync(path.join(root,"yarn.lock"),lock.stringify(entries));
  }else if(mode==="verify"){
   const plan=JSON.parse(fs.readFileSync(file,"utf8")),manifest=JSON.parse(fs.readFileSync(path.join(root,"package.json")));
