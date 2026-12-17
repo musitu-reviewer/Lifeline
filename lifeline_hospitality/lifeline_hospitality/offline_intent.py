@@ -7,7 +7,15 @@ import re
 def select_read(text):
     if not isinstance(text,str) or not 1<=len(text.strip())<=256 or any(ord(c)<32 for c in text):
         return None
-    query=re.sub(r" +"," ",text.strip().lower()).rstrip("?")
+    query=re.sub(r" +"," ",text.strip().lower())
+    voice_query=query[:-1] if query.endswith(("?",".")) else query
+    voice_admitted={
+        "which rooms are available now":"rooms.list_available",
+        "which stays are overdue":"stays.list_due",
+    }
+    if voice_query in voice_admitted:
+        return voice_admitted[voice_query]
+    query=query.rstrip("?")
     admitted={
         "available rooms":"rooms.list_available",
         "show available rooms":"rooms.list_available",

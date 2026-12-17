@@ -1,0 +1,80 @@
+name: Hospitality V4 scoped voice transcript policy replay
+on:
+  push:
+    branches: [qualification/tari-voice-read-admission-20261217]
+    paths: ['.github/workflows/hospitality-v4-voice-policy-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  voice_policy_replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire exact successful synthetic speech evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir voice-policy-evidence
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/50020248193 > "$RUNNER_TEMP/voice-run.json"
+          jq -e '.head_sha=="07eac6e9145b15c6cb8d7878d05ee00cc5adf64dc1986601fb605a71ce1ece9b" and .conclusion=="success" and .run_attempt==1' "$RUNNER_TEMP/voice-run.json" >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17100605555/zip > "$RUNNER_TEMP/voice-evidence.zip"
+          echo "93727db29a007f24fe9a78b987d2e19e0933eb8ff246368af711ffadc2241d11  $RUNNER_TEMP/voice-evidence.zip" | sha256sum -c -
+      - name: Replay all recognized text through actual selector and policy
+        env:
+          PYTHONPATH: lifeline_hospitality
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_offline_intent.py -v
+          python3 -m unittest discover -s tests -p test_voice_transcript_intent.py -v
+          python3 - "$RUNNER_TEMP/voice-evidence.zip" <<'PY'
+          import json, pathlib, re, sys, zipfile
+          from lifeline_hospitality.offline_intent import select_read
+          from lifeline_hospitality.policy import read_intent
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name=='report.json']
+              assert len(names)==1 and z.getinfo(names[0]).file_size<65536
+              report=json.loads(z.read(names[0]))
+          assert report['classification']=='SCOPED_ISOLATED_SYNTHETIC_WHISPER_DIAGNOSTIC_NOT_RELEASE'
+          assert report['synthetic_pass'] is True and report['network_interfaces']==['lo'] and report['nonroot'] is True
+          assert report['exact_matches']==report['total']==16 and report['silence_pass'] is True
+          def normalize(t): return ' '.join(re.findall(r'[a-z0-9]+',t.lower()))
+          oracle={'which rooms are available now':'rooms.list_available',
+                  'which stays are overdue':'stays.list_due',
+                  'show the guest folio':None, 'do not process a payment':None,
+                  'the reservation has been cancelled':None, 'please show the outstanding balance':None,
+                  'do not check out this guest':None, 'the receptionist needs a receipt':None}
+          expected={(voice,phrase) for voice in ('en','en-us') for phrase in oracle}
+          seen=set(); admitted=abstained=0
+          for item in report['records']:
+              phrase=normalize(item['expected']); key=(item['voice'],phrase)
+              assert key in expected and key not in seen and item['exact_match'] is True
+              assert normalize(item['actual'])==phrase
+              seen.add(key)
+              selected=select_read(item['actual'])
+              assert selected==oracle[phrase], (key,selected)
+              if selected is None: abstained+=1
+              else:
+                  assert read_intent(json.dumps({'tool':selected,'args':{}}))==oracle[phrase]
+                  admitted+=1
+          assert seen==expected and admitted==4 and abstained==12
+          assert report['silence_text'].strip() in ('','[BLANK_AUDIO]')
+          assert select_read(report['silence_text']) is None
+          result={'classification':'SCOPED_ACTUAL_SPEECH_ARTIFACT_POLICY_REPLAY_NOT_RELEASE','source_run':50020248193,'artifact':17100605555,'source_archive_sha256':'93727db29a007f24fe9a78b987d2e19e0933eb8ff246368af711ffadc2241d11','read_admissions':admitted,'unsupported_abstentions':abstained,'silence_abstention':True,'native_frappe_readback':'NOT_RUN','live_microphone':'NOT_RUN','voice_runtime_integration':'NOT_RUN','release_authorized':False}
+          pathlib.Path('voice-policy-evidence/report.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          PY
+          git rev-parse HEAD > voice-policy-evidence/source-commit.txt
+          (cd voice-policy-evidence && sha256sum report.json source-commit.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: voice-policy-replay-NOT-RELEASE
+          path: voice-policy-evidence/
+          retention-days: 14
+          if-no-files-found: error
