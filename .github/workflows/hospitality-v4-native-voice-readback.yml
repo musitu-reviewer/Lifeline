@@ -1,0 +1,81 @@
+name: Hospitality V4 scoped native voice transcript readback
+on:
+  push:
+    branches: [qualification/tari-voice-read-admission-20261217]
+    paths: ['.github/workflows/hospitality-v4-native-voice-readback.yml','ci/native_voice_readback.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_voice_readback:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/tari-voice-read-admission-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare exact synthetic evidence and dedicated disposable fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import os, re
+          e=os.environ
+          expected={'CI':'true','GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'musitu-reviewer/Lifeline','GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':'refs/heads/qualification/tari-voice-read-admission-20261217','GITHUB_WORKFLOW':'Hospitality V4 scoped native voice transcript readback','GITHUB_JOB':'native_voice_readback','RUNNER_ENVIRONMENT':'github-hosted','GITHUB_EVENT_NAME':'push'}
+          assert all(e.get(k)==v for k,v in expected.items())
+          assert re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}',e['GITHUB_SHA'])
+          PY
+          mkdir -p native-evidence
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          # Use only the exact previously verified synthetic archive, no live audio.
+          curl -fsSL --retry 2 --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/musitu-reviewer/Lifeline/actions/artifacts/17100605555/zip -o "$work/voice.zip"
+          echo "93727db29a007f24fe9a78b987d2e19e0933eb8ff246368af711ffadc2241d11  $work/voice.zip" | sha256sum -c -
+          unset GH_TOKEN
+          python3 - "$work" <<'PY'
+          import pathlib,sys,zipfile
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'voice.zip') as z:
+              names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name=='report.json']
+              assert len(names)==1 and z.getinfo(names[0]).file_size<65536
+              pathlib.Path('native-evidence/qualified-voice.json').write_bytes(z.read(names[0]))
+          # Derive a scoped fixture script, not a change to the shared production
+          # or integration admission code. Dedicated workflow admission above
+          # is mandatory; the fixed probe repeats that guard independently.
+          src=pathlib.Path('ci/native-erpnext-smoke.sh').read_text()
+          old='bench_dir=$(python3 ci/github_qualification_context.py native-runtime)'
+          assert src.count(old)==1
+          src=src.replace(old,'bench_dir=/home/frappe/frappe-bench')
+          anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
+          assert src.count(anchor)==1
+          insertion=r'''
+          cp "$repo/ci/native_voice_readback.py" "$out/qualified-voice.json" "$tmp/"
+          chmod 644 "$tmp/native_voice_readback.py" "$tmp/qualified-voice.json"
+          as_frappe env/bin/python "$tmp/native_voice_readback.py" --sites-path "$bench_dir/sites" --report "$tmp/qualified-voice.json" | tee "$out/native-voice-readback.json"
+          exit 0
+          '''
+          (p/'voice-native.sh').write_text(src.replace(anchor,anchor+'\n'+insertion))
+          PY
+          sha256sum ci/native-erpnext-smoke.sh "$work/voice-native.sh" > native-evidence/fixture-script-sha256.txt
+          bash -n "$work/voice-native.sh"
+          bash "$work/voice-native.sh"
+      - name: Hash evidence
+        if: always()
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-voice-readback-NOT-RELEASE
+          path: native-evidence/
+          retention-days: 14
+          if-no-files-found: error
