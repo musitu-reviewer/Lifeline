@@ -1,0 +1,79 @@
+{
+  "classification": "SCOPED_TWO_HIGH_EXACT_BANKING_ARCHIVE_AND_METADATA_CONTINUATION_NOT_RELEASE",
+  "previous_checkpoint": "cb05d8522dd2c5cdf5129abad8e6b9ed03733a0014b5863d66264307dd416f31",
+  "integration_head_before_checkpoint": "eb7fdce45b4a75d2e4ef955551f93675e20d683c1adbb6632c01f881e5760da8",
+  "cumulative": {
+    "run": 50027249790,
+    "artifact": 17107542560,
+    "archive_sha256": "09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918",
+    "manifest_entries_verified": 233,
+    "app_image_id": "sha256:55288762867fb91b3708d536cd58cc83047b174f80cb4fd6387917c61bd23777",
+    "model_image_id": "sha256:a3b76d448db17333c1853cf7146e720aee4dfdb5b1261d0a180e1f41431000a0",
+    "trivy": {
+      "critical": 0,
+      "high": 2
+    },
+    "grype": {
+      "critical": 0,
+      "high": 2
+    },
+    "missing_coverage": 0,
+    "ignored_records": 0,
+    "secrets": 0,
+    "pdfkit_retirement": "PASS_PACKAGE_EVIDENCE",
+    "native_financial": "FAIL_PRINTVIEW",
+    "native_banking": "PASS_SCOPED_EXACT_APP_IMAGE",
+    "banking_duplicate_financial_records": 0,
+    "banking_shift_difference_minor": "0",
+    "tari_native_authority": "PASS",
+    "model_sidecar_security": "PASS_SCOPED_EXACT_MODEL_IMAGE",
+    "earlier_run": 50017140217,
+    "earlier_artifact": 17103770305,
+    "earlier_manifest_entries_verified": 211,
+    "earlier_archive_sha256": "0770f47435fe0da7aff0487c5e2211b1a1fb7327c75cebdfd9ce791a39f8917c",
+    "corrected_print_source": "2884fd5e5e85cf8a9fd6c7c46704179c8f0db13edc219fe634dae600fe9e9938",
+    "successor_run": 50032748906,
+    "successor_status": "IN_PROGRESS_WHEN_OBSERVED"
+  },
+  "shadow": {
+    "solver_run": 50034377241,
+    "artifact": 17107771659,
+    "retirement_feasible": false,
+    "packages_removed": false,
+    "publisher_cve_page": "https://ubuntu.com/security/CVE-2026-150246",
+    "publisher_cve_last_updated": "2026-12-17",
+    "publisher_fixed_version": "1:4.17.4-2ubuntu3.2",
+    "osv_blob": "457962cab88178c8a5c8f2f2ef8c54bf67a8a303",
+    "osv_modified": "2026-12-15T12:00:00Z",
+    "osv_fixed_event_present": false,
+    "upstream_issue_attempt": "FORBIDDEN_403_RESOURCE_NOT_ACCESSIBLE_BY_INTEGRATION",
+    "upstream_issue_submitted": false,
+    "threshold_unchanged": true
+  },
+  "flow": {
+    "run": 50034192233,
+    "local_job": 154239419103,
+    "artifact": 17105792982,
+    "archive_sha256": "5c75ca44862ad1fe01237afbda40853f8a6ed2b20a690d6373a66c6f2ce8d1e6",
+    "manifest_entries_verified": 5,
+    "actual_local_model": "PASS",
+    "tenant_restart_persistence": "PASS",
+    "pr": 13,
+    "exact_final_image": "NOT_RUN",
+    "native_frappe_site_integration": "NOT_RUN"
+  },
+  "archive": {
+    "pr": 14,
+    "source": "81e611fb40d483f5aa1c7d5cfb2fe45bada6dbc330b90f8a4a71879c750c5fd3",
+    "run": 50036095391,
+    "artifact": 17105654025,
+    "archive_sha256": "a7bf422e0d6006b18875e95d9f28c31a3db89c301838baf0df47652a32b2d87a",
+    "manifest_entries_verified": 3,
+    "tests_passed": 8,
+    "actual_synthetic_docker_save": "PASS",
+    "mergeable_reported": false,
+    "independent_review": "OUTSTANDING",
+    "production_archive": "NOT_GENERATED"
+  },
+  "release_authorized": false
+}
