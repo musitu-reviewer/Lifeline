@@ -1,5 +1,6 @@
 """Native Frappe Flow HTTP API qualification: disposable sites only, no tools or real data."""
 import contextlib
+import hashlib
 import json
 import os
 import pathlib
@@ -18,7 +19,7 @@ API='/api/method/frappe.flow.api.api.'
 BASE='http://127.0.0.1:8000'
 MODEL='openai/lifeline-local'
 PROMPT='Classify a current synthetic hotel reception query. Answer only A for available rooms now, D for overdue stays now, and N for other requests. Never use tools.'
-FINANCE=('Sales Invoice','Payment Entry','GL Entry','Payment Ledger Entry','Lifeline Command','Lifeline Stay','Lifeline Receipt Intent','Lifeline Shift','Lifeline Shift Payment')
+FINANCE=('Sales Invoice','Payment Entry','GL Entry','Payment Ledger Entry','Lifeline Command','Lifeline Stay','Lifeline Receipt Intent','Lifeline Shift','Lifeline Shift Payment','Sales Invoice Item','Payment Entry Reference','Payment Entry Deduction','Sales Taxes and Charges')
 
 def require(ok,msg):
     if not ok: raise ValueError(msg)
@@ -76,7 +77,19 @@ def prepare(site,actors):
 
 def snapshot(site):
     with native(site) as f:
-        return {name:f.db.count(name) for name in FINANCE if f.db.exists('DocType',name)}
+        result={}
+        for name in FINANCE:
+            if not f.db.exists('DocType',name): continue
+            count=f.db.count(name)
+            require(type(count) is int and 0<=count<=1024,'Synthetic financial snapshot outside bound')
+            rows=f.get_all(name,fields=['*'],order_by='name asc',limit_page_length=1025)
+            require(len(rows)==count,'Financial snapshot count differs')
+            encoded=json.dumps(rows,sort_keys=True,separators=(',',':'),default=str,allow_nan=False).encode()
+            result[name]={'count':count,'sha256':hashlib.sha256(encoded).hexdigest()}
+        return result
+
+def snapshot_digest(snapshot):
+    return hashlib.sha256(json.dumps(snapshot,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 def call(c,verb,method,status=200,**kwargs):
     response=c.request(verb,API+method,**kwargs)
@@ -146,7 +159,8 @@ def main():
     from frappe.flow.daemon import lifecycle
     require(httpx.get('http://127.0.0.1:8088/v1/models',trust_env=False,timeout=5).json()['data'][0]['id']=='lifeline-local','Exact local model alias required')
     before={s:snapshot(s) for s in (SITE_A,SITE_B)}
-    require(not any(v for site in before.values() for v in site.values()),'Unexpected synthetic financial records')
+    require(before[SITE_A]['Payment Entry']['count']==1 and before[SITE_A]['Sales Invoice']['count']==1 and before[SITE_A]['GL Entry']['count']>0,'Committed synthetic payment fixture required')
+    require(not any(v['count'] for v in before[SITE_B].values()),'Unexpected peer financial records')
     agent_a,key_a=prepare(SITE_A,(ACTOR,OTHER));agent_b,key_b=prepare(SITE_B,(PEER,))
     require(set(lifecycle.flow_sites())=={SITE_A,SITE_B},'Native Flow tenant provisioning differs')
     lifecycle.restart()
@@ -179,7 +193,7 @@ def main():
             require(entries(b,sb)==second,'Peer session changed after native deletion')
         after={s:snapshot(s) for s in (SITE_A,SITE_B)}
         require(after==before,'Native financial state changed')
-        print(json.dumps({'classification':'SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE','native_http_authentication':'PASS','server_authoritative_tenants':'PASS','two_native_sites':'PASS','native_lifeline_site':'PASS','peer_frappe_erpnext_site':'PASS','actual_local_model':'PASS','native_session_owner':'PASS','anonymous_denied':True,'wrong_site_credential_denied':True,'same_site_other_user_denied':True,'cross_site_session_denied':True,'restart_session_persistence':'PASS','post_restart_turn':'PASS','tenant_delete_isolation':'PASS','tools_enabled':0,'tools_executed':0,'financial_mutations':0,'external_network':False,'scheduler_integration':'NOT_RUN','release_authorized':False}),flush=True)
+        print(json.dumps({'classification':'SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE','native_http_authentication':'PASS','server_authoritative_tenants':'PASS','two_native_sites':'PASS','native_lifeline_site':'PASS','peer_frappe_erpnext_site':'PASS','actual_local_model':'PASS','native_session_owner':'PASS','anonymous_denied':True,'wrong_site_credential_denied':True,'same_site_other_user_denied':True,'cross_site_session_denied':True,'restart_session_persistence':'PASS','post_restart_turn':'PASS','tenant_delete_isolation':'PASS','tools_enabled':0,'tools_executed':0,'financial_mutations':0,'financial_fixture':'COMMITTED_NATIVE_PAYMENT','financial_snapshot_before_sha256':snapshot_digest(before),'financial_snapshot_after_sha256':snapshot_digest(after),'external_network':False,'scheduler_integration':'NOT_RUN','release_authorized':False}),flush=True)
     finally:
         server.terminate()
         try:server.wait(timeout=15)

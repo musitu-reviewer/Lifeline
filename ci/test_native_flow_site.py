@@ -25,9 +25,9 @@ class FlowSiteContract(unittest.TestCase):
         report=dict(classification='SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE',release_authorized=False,
             **{k:'PASS' for k in ('native_http_authentication','server_authoritative_tenants','two_native_sites','native_lifeline_site','peer_frappe_erpnext_site','actual_local_model','native_session_owner','restart_session_persistence','post_restart_turn','tenant_delete_isolation')},
             anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,
-            tools_enabled=0,tools_executed=0,financial_mutations=0,external_network=False,scheduler_integration='NOT_RUN')
+            tools_enabled=0,tools_executed=0,financial_mutations=0,financial_fixture='COMMITTED_NATIVE_PAYMENT',financial_snapshot_before_sha256='a'*64,financial_snapshot_after_sha256='a'*64,external_network=False,scheduler_integration='NOT_RUN')
         self.assertEqual(check(identity,report,app,model),report)
-        for change in (dict(native_http_authentication='NOT_RUN'),dict(cross_site_session_denied=False),dict(tools_executed=1),dict(financial_mutations=1),dict(actual_local_model='MOCK'),dict(release_authorized=True)):
+        for change in (dict(native_http_authentication='NOT_RUN'),dict(cross_site_session_denied=False),dict(tools_executed=1),dict(financial_mutations=1),dict(financial_fixture='NOT_RUN'),dict(financial_snapshot_after_sha256='b'*64),dict(actual_local_model='MOCK'),dict(release_authorized=True)):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 check(identity,dict(report,**change),app,model)
         with self.assertRaises(ValueError):

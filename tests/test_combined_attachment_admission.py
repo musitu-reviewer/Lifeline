@@ -129,7 +129,7 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.report("native-tari/native-flow-identity.json","SCOPED_EXACT_PAIR_NATIVE_FLOW_NOT_RELEASE",app_image_id=self.image,model_image_id="sha256:"+"c"*64,app_network="none",model_network="none",runtime_packages_reinstalled=False)
         self.report("native-tari/native-flow/native-flow-site.json","SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE",
                     **{k:"PASS" for k in ("native_http_authentication","server_authoritative_tenants","two_native_sites","native_lifeline_site","peer_frappe_erpnext_site","actual_local_model","native_session_owner","restart_session_persistence","post_restart_turn","tenant_delete_isolation")},
-                    anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,tools_enabled=0,tools_executed=0,financial_mutations=0,external_network=False,scheduler_integration="NOT_RUN")
+                    anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,tools_enabled=0,tools_executed=0,financial_mutations=0,financial_fixture="COMMITTED_NATIVE_PAYMENT",financial_snapshot_before_sha256="a"*64,financial_snapshot_after_sha256="a"*64,external_network=False,scheduler_integration="NOT_RUN")
         self.manifest()
     def test_reimport_requires_attachment_recovery(self):
         from verify_combined_evidence import verify_archive_native
