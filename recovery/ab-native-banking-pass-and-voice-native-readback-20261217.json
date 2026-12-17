@@ -1,0 +1,55 @@
+{
+  "classification": "SCOPED_NATIVE_BANKING_AND_VOICE_READBACK_CONTINUATION_NOT_RELEASE",
+  "previous_checkpoint": "f0ffb830a69edaa5ea6b7521ec0acf2d8a2e5c824a4d6ed7d508d765d177f974",
+  "integration_head_before_checkpoint": "f0ffb830a69edaa5ea6b7521ec0acf2d8a2e5c824a4d6ed7d508d765d177f974",
+  "banking": {
+    "run": 50026809225,
+    "artifact": 17102901700,
+    "archive_sha256": "60c22570ccbe6e8f58bc5a991e961e8ebd872e03e8b1fd3d909d21d404802c1f",
+    "manifest_entries_verified": 27,
+    "statement_matching": "PASS",
+    "reconciliation": "PASS",
+    "cash_clearance_isolated": true,
+    "guest_denied": true,
+    "operator_oracle_manager_denied": true,
+    "split_replays": 10,
+    "duplicate_reconciliation_rejected": true,
+    "duplicate_financial_records": 0,
+    "original_ledger_unchanged": true,
+    "shift_difference_minor": "0",
+    "live_provider": "NOT_RUN",
+    "scope": "PUBLISHER_SYNTHETIC_ONLY",
+    "repeated_pass_run": 50027249621,
+    "repeat_artifact": 17101988288,
+    "repeat_archive_sha256": "9a6fb36fc822279d75233ca0fda0e4b6a210bcf7eef615224f4f3763d0c8909f"
+  },
+  "cumulative": {
+    "superseded_cancelled_run": 50026055135,
+    "source_commit": "79f97d3ec7ec1459b2766db0c59dd297d6202da7365d8fb5fb8ef36a21699f69",
+    "run": 50027249790,
+    "status": "IN_PROGRESS_WHEN_OBSERVED",
+    "banking_required_on_exact_and_reimported_app_image": true,
+    "previous_verified_high_each": 3,
+    "zero_high_gate_unchanged": true
+  },
+  "voice": {
+    "pr": 12,
+    "source_branch": "qualification/tari-voice-read-admission-20261217",
+    "engine_run": 50020248193,
+    "policy_replay_run": 50026540907,
+    "native_probe_source": "13486938dd8441617cf1459b019d443598cd455bd26c23586234055262fa3a33",
+    "native_workflow_source": "76419e251763b069004f4af140629335267cfef15333258b34eec7e890fa1599",
+    "native_run": 50031564895,
+    "native_status": "IN_PROGRESS_WHEN_OBSERVED",
+    "scope": "ACTUAL_SYNTHETIC_TRANSCRIPT_TO_NATIVE_GATEWAY",
+    "physical_audio": "NOT_RUN",
+    "exact_final_runtime_voice": "NOT_RUN"
+  },
+  "flow": {
+    "existing_daemon_lifecycle": "SCOPED_PASS",
+    "tenant_session_persistence": "NOT_RUN",
+    "agent_execution": "NOT_RUN",
+    "required": "Qualified disposable tenant session and explicit read-only local model/tool configuration; no paid external provider assumed"
+  },
+  "release_authorized": false
+}
