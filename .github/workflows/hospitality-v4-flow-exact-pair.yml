@@ -1,0 +1,25 @@
+name: Hospitality V4 scoped exact Flow pair regression
+on:
+  push:
+    branches: [qualification/flow-exact-pair-20261217]
+    paths: ['ci/verify_flow_exact_pair.py','ci/test_verify_flow_exact_pair.py','ci/qualify_combined_flow_pair.sh','ci/qualify_flow_tenant_session.py','ci/verify_combined_evidence.py','.github/workflows/hospitality-v4-flow-exact-pair.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact-pair report contract and qualification scripts
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ci -p test_verify_flow_exact_pair.py -v
+          python3 -m py_compile ci/verify_flow_exact_pair.py ci/qualify_flow_tenant_session.py ci/verify_combined_evidence.py
+          bash -n ci/qualify_combined_flow_pair.sh
+          bash -n ci/qualify_combined_tari.sh
+          bash -n ci/qualify_final_runtime_package.sh
+          python3 -m unittest discover -s tests -p test_combined_evidence.py -v
+          python3 -m unittest discover -s tests -p test_combined_tari_evidence.py -v
