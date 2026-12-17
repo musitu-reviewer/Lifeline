@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import re
+import socket
 import time
 import uuid
 
@@ -25,11 +26,16 @@ def normalize(text):
 
 def main():
     env = os.environ
+    isolated=env.get('GITHUB_WORKFLOW')=='Hospitality V4 isolated native synthetic speech'
     expected = {'CI':'true','GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'musitu-reviewer/Lifeline',
                 'GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':'refs/heads/qualification/tari-voice-read-admission-20261217',
                 'GITHUB_WORKFLOW':'Hospitality V4 scoped native voice transcript readback',
                 'GITHUB_JOB':'native_voice_readback','RUNNER_ENVIRONMENT':'github-hosted','GITHUB_EVENT_NAME':'push'}
+    if isolated:
+        expected.update(GITHUB_WORKFLOW='Hospitality V4 isolated native synthetic speech',GITHUB_REF='refs/heads/qualification/phase1-isolated-native-speech-20261217')
     require(all(env.get(k)==v for k,v in expected.items()), 'Dedicated synthetic workflow required')
+    interfaces=sorted(name for _,name in socket.if_nameindex())
+    require(not isolated or interfaces==['lo'],'Loopback-only native speech namespace required')
     require(os.getuid()!=0 and os.getgid()!=0, 'Restricted app identity required')
     p = argparse.ArgumentParser()
     p.add_argument('--sites-path', type=pathlib.Path, required=True)
@@ -131,7 +137,7 @@ def main():
                           'actual_speech_archive':17100605555,'publisher_fixture_only':True,'live_microphone':'NOT_RUN',
                           'speech_output':'PASS_SCOPED_NATIVE_TTS','spoken_readbacks':output,'live_asr_in_fixture':'PASS_SCOPED_SYNTHETIC' if fresh else 'NOT_RUN',
                           'fresh_asr_evidence':fresh,
-                          'output_transcription':('PASS' if output_pass else 'FAIL') if fresh else 'NOT_RUN','output_exact_matches':output_matches,'network_isolation':'NOT_ESTABLISHED_FOR_PUBLISHER_FIXTURE',
+                          'output_transcription':('PASS' if output_pass else 'FAIL') if fresh else 'NOT_RUN','output_exact_matches':output_matches,'network_isolation':'PASS_LOOPBACK_ONLY' if isolated else 'NOT_ESTABLISHED_FOR_PUBLISHER_FIXTURE','network_interfaces':interfaces,
                           'voice_engine_in_same_image':'NOT_RUN','physical_audio':'NOT_RUN','release_authorized':False}),flush=True)
         require(fresh is None or output_pass,'Actual spoken response transcription mismatch')
     finally:
