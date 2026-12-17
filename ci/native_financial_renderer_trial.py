@@ -16,6 +16,8 @@ def asset_server(sites):
     assets=(sites/"assets").resolve()
     bench=sites.parent.resolve()
     public=[assets]+[(bench/"apps"/app/app/"public").resolve() for app in ("frappe","erpnext","lifeline_hospitality")]
+    missing=[]
+    served=[]
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             u=urlsplit(self.path);raw=unquote(u.path)
@@ -26,8 +28,10 @@ def asset_server(sites):
                 self.send_error(404);return
             p=(assets/rel).resolve()
             if not p.is_file() or not any(p.is_relative_to(r) for r in public) or p.stat().st_size>16*1024*1024:
+                missing.append({'asset':str(rel),'exists':p.is_file(),'within_public_root':any(p.is_relative_to(r) for r in public)})
                 self.send_error(404);return
             data=p.read_bytes()
+            served.append(str(rel))
             self.send_response(200)
             self.send_header("Content-Type",mimetypes.guess_type(p.name)[0] or "application/octet-stream")
             self.send_header("Content-Length",str(len(data)));self.end_headers();self.wfile.write(data)
@@ -35,7 +39,7 @@ def asset_server(sites):
             pass
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
-    return server,worker
+    return server,worker,missing,served
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--sites-path",type=pathlib.Path,required=True)
@@ -53,7 +57,7 @@ def main():
     from pypdf import PdfReader
     import pdfkit
     frappe.init(site=SITE,sites_path=str(args.sites_path));frappe.connect();frappe.set_user("Administrator")
-    server,worker=asset_server(args.sites_path)
+    server,worker,missing,served=asset_server(args.sites_path)
     frappe.local.conf.host_name=f"http://127.0.0.1:{server.server_port}"
     try:
         require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Synthetic company required")
@@ -117,5 +121,8 @@ def main():
         print(json.dumps(report))
     finally:
         server.shutdown();server.server_close();worker.join(timeout=5)
+        report={'classification':'SCOPED_NATIVE_RENDERER_PUBLIC_ASSET_READBACK','missing':missing,'served':sorted(set(served)),'release_authorized':False}
+        (args.out/'renderer-assets.json').write_text(json.dumps(report,indent=2)+'\n')
+        print(json.dumps(report),flush=True)
         frappe.db.rollback();frappe.destroy()
 if __name__=="__main__":main()
