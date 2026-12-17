@@ -1,0 +1,94 @@
+{
+  "classification": "COMBINED_PIP_VERIFIED_AND_NEW_OS_FINDINGS_CHECKPOINT_NOT_RELEASE",
+  "previous_checkpoint": "e70ae30ffd13d9c8c399de50d4be4a31cda384fd716a408f2fa0c3a51db2ddcc",
+  "combined": {
+    "run": 49980342182,
+    "job": 154059654732,
+    "conclusion": "failure",
+    "image_id": "sha256:40b9b3fa6f24bd823ded956527847efc788bafb0fac55cea35fb34f5d851d24b",
+    "artifact": {
+      "id": 17085495331,
+      "digest": "sha256:897fa85c8234d9bd7d169a08b81d9106c65062cce77918110e7880c636443e5e"
+    },
+    "native_finance": "PASS",
+    "first_and_replay_requests": 400,
+    "duplicate_records": 0,
+    "shift_difference_minor": 0,
+    "legacy_setuptools_records": 0,
+    "security": {
+      "trivy": {
+        "critical": 4,
+        "high": 11
+      },
+      "grype": {
+        "critical": 0,
+        "high": 9
+      }
+    },
+    "vite": "PRIOR_GRAPH",
+    "flow": "PRIOR_LAYOUT"
+  },
+  "tari": {
+    "image": "sha256:d9c03fae93710a92af9785e1f712b403132bfd37dfdfb1c8931a5caa18c2fa95",
+    "inference": "PASS",
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 2
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    },
+    "gateway": "NOT_RUN",
+    "reason": "New Ubuntu OS findings"
+  },
+  "independent_review": {
+    "run": 49986236008,
+    "job": 154078860318,
+    "verified_files": 163,
+    "artifact": {
+      "id": 17083894851,
+      "digest": "sha256:743f05b2d5d82a21c4a4d920d423404972eab2f18100a4f86eaf284e4fbd6822"
+    },
+    "legacy_setuptools_trivy": 0,
+    "legacy_setuptools_syft": 0
+  },
+  "os_closure": {
+    "run": 49986652846,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17084817385,
+      "digest": "sha256:bb582ed01f0f9d196291457f1680e40bac6f3d746ae349c991e080715d396ebb"
+    },
+    "candidate": "1:4.17.4-2ubuntu3.2",
+    "new_fixed_package_available": false,
+    "solver_removal": [
+      "login",
+      "login.defs",
+      "passwd"
+    ],
+    "first_trial_removal": false,
+    "followup_run": 49986938456,
+    "followup_scope": "Model-only nonessential package closure with actual package-manager purge and unfiltered scan; not yet qualified"
+  },
+  "active": {
+    "combined_vite_flow_pip": 49984027738,
+    "studio_synchronized_vue_tiptap": 49986476990,
+    "banking_parent": 49986820558,
+    "model_package_closure": 49986938456
+  },
+  "unresolved": [
+    "Combined Vite security scan",
+    "Studio family qualification",
+    "Banking parent qualification",
+    "Lodash and lodash-es publisher availability",
+    "PDFKit native renderer migration",
+    "App OS package patched candidate or compatible architecture",
+    "Tari OS closure and exact inference qualification",
+    "Flow daemon service acceptance",
+    "Physical installation/recovery/audio/printing and key custody"
+  ],
+  "release_authorized": false
+}
