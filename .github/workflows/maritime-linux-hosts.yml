@@ -60,7 +60,9 @@ jobs:
               r=d.get('resources',{})
               require(r.get('vcpu')==4 and r.get('memoryMib')==8192 and r.get('diskGib')==50,'Unexpected VM allocation')
               u=urllib.parse.urlsplit(d.get('dataPlaneUrl',''))
-              require(u.scheme=='https' and u.netloc=='api-'+d['id']+'.sb.mtm.sh' and u.path=='/v1' and not u.query and not u.fragment,'Unexpected data-plane origin')
+              report['data_plane_shape']={'https':u.scheme=='https','host':u.hostname if u.hostname and re.fullmatch(r'[a-z0-9-]+\.sb\.mtm\.sh',u.hostname) else 'outside_documented_domain','expected_id_in_host':d['id'] in (u.hostname or ''),'path_is_v1':u.path.rstrip('/')=='/v1','explicit_port':u.port is not None}
+              require(u.scheme=='https' and u.hostname=='api-'+d['id']+'.sb.mtm.sh' and u.port in (None,443) and u.username is None and u.password is None and u.path.rstrip('/')=='/v1' and not u.query and not u.fragment,'Unexpected data-plane origin')
+              d['dataPlaneUrl']=urllib.parse.urlunsplit(('https',u.hostname,'/v1','',''))
               token=d.get('secret','')
               require(isinstance(token,str) and bool(token) and '\n' not in token and '\r' not in token,'Missing VM token')
               return d,token
