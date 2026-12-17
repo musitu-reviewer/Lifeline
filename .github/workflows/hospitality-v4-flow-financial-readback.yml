@@ -18,3 +18,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -m unittest discover -s ci -p test_native_flow_site.py -v
           bash -n ci/native-flow-site.sh
+          PYTHONPATH=lifeline_hospitality:ci python3 -m unittest discover -s tests -v
+          python3 -m unittest discover -s ci -v
+          python3 -m compileall -q ci lifeline_hospitality
