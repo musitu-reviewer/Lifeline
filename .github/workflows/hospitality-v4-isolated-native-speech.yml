@@ -35,6 +35,9 @@ jobs:
           chmod 755 "$work/source" "$work/payload"
           git archive HEAD | tar -x -C "$work/source"
           chmod -R a+rX "$work/source"
+          # Docker cannot create a nested mountpoint within a read-only source bind.
+          mkdir -m 755 "$work/source/native-evidence"
+          test -d "$work/source/native-evidence" && test ! -L "$work/source/native-evidence"
           cat > "$work/context/Dockerfile" <<'EOF'
           FROM docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
           USER 0
