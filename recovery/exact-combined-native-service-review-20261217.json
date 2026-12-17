@@ -1,0 +1,69 @@
+{
+  "classification": "EXACT_COMBINED_NATIVE_SERVICE_REVIEW_NOT_RELEASE",
+  "previous_head": "dac926f1e6253cb042a6e6c7ee8aece3909d9876b6dab151e4b14b98bbb2f0d4",
+  "combined": {
+    "run": 49996361223,
+    "source": "6ac1df134f77730d8863b2bc237b4430d21802abe479aacf5c3e9c694b0d1012",
+    "image": "sha256:3d27522fa3f8fecd0c32d3b412ca089a222c7b91c2dab4c4184bccab14aa8642",
+    "artifact": 17092318387,
+    "artifact_sha256": "d658e24cf6bb2385dcc0db033838939bee54975162f22bdfb1db7e16f469d40e",
+    "review_run": 50005503798,
+    "review_artifact": 17093381397,
+    "review_sha256": "b0b87a420fa1a1eca551edeebdcc06c57d88d3ddc577e6a86e2bc0e3eb47088b",
+    "verified_files": 213,
+    "financial_requests": 400,
+    "browser_checks": 16,
+    "flow_daemon": "PASS_SCOPED_EXACT_APP_IMAGE",
+    "scheduler": "PASS_SCOPED_EXACT_APP_IMAGE",
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 5
+      },
+      "grype": {
+        "critical": 0,
+        "high": 5
+      }
+    },
+    "release_authorized": false
+  },
+  "tari": {
+    "image": "sha256:f9bfaa27e4acdcd3f889baa826acba46c42663efa8a52711eaab283e27e4af6e",
+    "security": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    },
+    "gateway": "PASS_SCOPED_EXACT_APP_IMAGE",
+    "request_ms": [
+      1218.127,
+      1146.986,
+      1321.353,
+      1151.112,
+      1149.32
+    ],
+    "original_requested_image_recovered": false,
+    "physical_audio": "NOT_RUN"
+  },
+  "renderer": {
+    "source": "c83359567c3225275649370fa8489d571dde75d31bf94b531ab49b1ae0a23be1",
+    "run": 50005336795,
+    "change": "Explicit actual baseline page options; exact voucher boundaries and extraction whitespace normalization; strict page count and geometry",
+    "status": "in_progress",
+    "pdfkit_removed": false
+  },
+  "active_cumulative": 50003238641,
+  "remaining": [
+    "Ubuntu signed package remediation",
+    "Human independent banking review and native banking acceptance",
+    "PDFKit parity and removal",
+    "Final zero-severity scan and exact-image reruns",
+    "Installation, upgrade, rollback and external acceptance"
+  ],
+  "release_authorized": false
+}
