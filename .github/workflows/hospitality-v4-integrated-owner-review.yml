@@ -74,6 +74,18 @@ jobs:
           result={"classification":"SCOPED_INDEPENDENT_PRESERVED_ARTIFACT_OWNER_REVIEW","verified_file_counts":counts,"combined":owners(c/"runtime-image"),"bootstrap":owners(b),"release_authorized":False}
           (out/"owners.json").write_text(json.dumps(result,indent=2)+"\n")
           print(json.dumps(result,sort_keys=True))
+          graph=c/"node-bench-evidence"
+          overlay=load(graph/"security-overlay.json")
+          names={"vite","@tiptap/core","@vue/server-renderer","lodash","lodash-es","ws"}
+          unresolved=[r for r in overlay["unresolved"] if r["name"] in names]
+          roots=[]
+          for path in sorted(graph.glob("derived-package-*.json")):
+              doc=load(path)
+              direct={group:{k:v for k,v in (doc.get(group) or {}).items() if k in names or k in {"vue","@tiptap/starter-kit","@tiptap/vue-3","@vitejs/plugin-vue","socket.io-client","engine.io-client"}} for group in ("dependencies","devDependencies","optionalDependencies","peerDependencies","resolutions")}
+              roots.append({"manifest":path.name,"name":doc.get("name"),"direct":{k:v for k,v in direct.items() if v}})
+          result={"classification":"SCOPED_REMAINING_DEPENDENCY_CONSTRAINT_REVIEW","unresolved":unresolved,"root_declarations":roots,"release_authorized":False}
+          (out/"dependency-constraints.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result,sort_keys=True))
           image=bind_image(c)
           f=c/"native-financial"
           rows=[json.loads(l) for l in (f/"native-concurrency.json").read_text().splitlines() if l.strip()]
