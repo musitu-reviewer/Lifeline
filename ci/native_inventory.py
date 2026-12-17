@@ -18,8 +18,8 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     args=p.parse_args()
     if os.environ.get("GITHUB_ACTIONS")=="true":
-        from github_qualification_context import validate, validate_voice, VOICE_WORKFLOW
-        if os.environ.get("GITHUB_WORKFLOW")==VOICE_WORKFLOW:
+        from github_qualification_context import validate, validate_voice, VOICE_WORKFLOW, ISOLATED_VOICE_WORKFLOW
+        if os.environ.get("GITHUB_WORKFLOW") in (VOICE_WORKFLOW, ISOLATED_VOICE_WORKFLOW):
             validate_voice(os.environ)
         else:
             validate(os.environ,"native_erpnext_baseline")
