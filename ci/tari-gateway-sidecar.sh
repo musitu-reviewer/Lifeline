@@ -5,7 +5,7 @@ test "$(id -u)" != 0
 test "$(id -g)" != 0
 test -f /model.gguf && test -x /opt/llama-server
 test ! -e /bridge/llama.sock
-/opt/llama-server -m /model.gguf --host 127.0.0.1 --port 8088 -c 2048 -t 2 --parallel 1 --reasoning off --reasoning-budget 0 >/tmp/tari-server.log 2>&1 &
+/opt/llama-server -m /model.gguf --alias lifeline-local --host 127.0.0.1 --port 8088 -c 2048 -t 2 --parallel 1 --reasoning off --reasoning-budget 0 >/tmp/tari-server.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 python3.14 - <<'PY'
