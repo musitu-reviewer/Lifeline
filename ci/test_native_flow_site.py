@@ -55,3 +55,18 @@ class FlowSiteContract(unittest.TestCase):
             self.assertNotEqual(first,second,'Equal-count financial mutation escaped snapshot')
             rows['Payment Entry'][0]['paid_amount']='15.00'
             self.assertEqual(first,probe.snapshot(probe.SITE_A))
+
+    def test_native_report_is_exclusive_json_not_process_stdout(self):
+        import tempfile,pathlib,json,io
+        from contextlib import redirect_stdout
+        self.assertTrue(callable(getattr(probe,'write_report',None)), 'Dedicated native evidence writer missing')
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d)/'report.json'
+            report={'classification':'SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE','release_authorized':False}
+            log=io.StringIO()
+            with redirect_stdout(log):
+                print('unrelated native library startup diagnostic')
+                probe.write_report(p,report)
+            self.assertEqual(json.loads(p.read_text()),report)
+            self.assertNotIn('diagnostic',p.read_text())
+            with self.assertRaises(FileExistsError): probe.write_report(p,report)
