@@ -10,8 +10,21 @@ DIGITS = 'zero one two three four five six seven eight nine'.split()
 TOOLS = {'rooms.list_available': 'Available rooms', 'stays.list_due': 'Overdue stays'}
 
 
+def model_readback(answer):
+    """Adapt only the exact native Tari interpret() schema to synthetic speech."""
+    if not isinstance(answer,dict) or answer.get('mutation') is not False:
+        raise ValueError('Read-only actual native model result required')
+    if answer.get('status')=='ABSTAIN':
+        if set(answer)!={'status','mutation'}:
+            raise ValueError('Unexpected model abstention payload')
+        return {**answer,'mode':'LOCAL_MODEL_READ_ONLY'}
+    if set(answer)!={'tool','rooms','as_of','classification','authority','mutation'} or answer.get('classification')!='SYNTHETIC':
+        raise ValueError('Unexpected actual native model response')
+    return {**answer,'mode':'LOCAL_MODEL_READ_ONLY'}
+
+
 def spoken_readback(answer):
-    if not isinstance(answer, dict) or answer.get('mutation') is not False or answer.get('mode') != 'OFFLINE_TEXT_ONLY':
+    if not isinstance(answer, dict) or answer.get('mutation') is not False or answer.get('mode') not in ('OFFLINE_TEXT_ONLY','LOCAL_MODEL_READ_ONLY'):
         raise ValueError('Read-only offline result required')
     if answer.get('status') == 'ABSTAIN':
         if set(answer) != {'status', 'mutation', 'mode'}:

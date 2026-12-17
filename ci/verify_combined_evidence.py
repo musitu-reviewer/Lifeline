@@ -1,10 +1,11 @@
 """Independent, read-only review of one combined-runtime artifact; never a release decision."""
 import json,pathlib,re,sys
 from collect_release_dossier import inventory,read,one,require
-from verify_native_tari_gateway import check_records
+from verify_native_tari_gateway import check_records,check_speech
 from verify_tari_runtime_image import review as review_model
 from verify_pdfkit_retirement import retirement_report
 from verify_flow_exact_pair import read_pair as verify_flow_pair
+from verify_native_flow_site import read_pair as verify_native_flow
 from phase1_risk import evaluate as evaluate_phase1_risk
 
 def bind_image(root):
@@ -184,6 +185,16 @@ def verify_native_browser(root,image):
             br["guest_binding"]==br["payment_gl"]==br["allocations"]==br["explicit_checkout"]=="PASS" and
             br["billed_minor"]=="1500" and br["outstanding_minor"]=="0" and br["room_readiness"]=="DIRTY",
             "Independent cashier readback failed")
+    require(browser.get("banking_browser")=="PASS_SCOPED_READ_ONLY" and
+            browser.get("banking_reload")=="PASS" and browser.get("banking_socket_lifecycle")=="NOT_RUN",
+            "Banking browser acceptance incomplete")
+    shift=br.get("shift_reconciliation")
+    require(br.get("banking_statement_unchanged") is True and br.get("banking_statement_minor")=="1000" and
+            type(br.get("banking_financial_mutations")) is int and br["banking_financial_mutations"]==0 and
+            isinstance(shift,dict) and shift.get("state")=="CLOSED" and
+            shift.get("counted_minor")==shift.get("expected_minor")=="2500" and
+            shift.get("difference_minor")==shift.get("ledger_difference_minor")=="0",
+            "Banking browser independent financial readback failed")
     require(browser["physical_audio"]==browser["physical_print"]==br["physical_audio"]==br["physical_print"]=="NOT_RUN",
             "Unexpected physical acceptance claim")
     return br
@@ -206,15 +217,25 @@ def verify_native_tari(root,image):
     return identity
 
 
+def verify_native_speech(root,identity):
+    t=root/"native-tari"
+    require(identity.get("speech")=="PASS_SCOPED_EXACT_PAIR","Exact-pair speech acceptance absent")
+    native=check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
+    check_speech(native,(t/"native/native-speech-payload-sha256.txt").read_text())
+    return "PASS_SCOPED_EXACT_PAIR"
+
+
 def verify_archive_pair(root,image,model):
     verify_native_browser(root,image)
     verify_flow_lifecycle(root,image)
     identity=verify_native_tari(root,image)
     require(identity["model_sidecar_image_id"]==model,"Reimport Tari model identity differs")
+    speech=verify_native_speech(root,identity)
     verify_flow_pair(root/"native-tari",image,model)
+    verify_native_flow(root/"native-tari",image,model)
     t=root/"native-tari"
     require((t/"reimport-model-payload.txt").read_bytes()==(t/"model-runtime/image-payload-sha256.txt").read_bytes(),"Reimport Tari payload differs")
-    return {"classification":"SCOPED_REIMPORTED_APP_MODEL_PAIR_NOT_RELEASE","app_image_id":image,"model_image_id":model,"browser":"PASS","flow_daemon":"PASS","flow_local_sessions":"PASS_SCOPED_EXACT_PAIR","tari_gateway":"PASS","release_authorized":False}
+    return {"classification":"SCOPED_REIMPORTED_APP_MODEL_PAIR_NOT_RELEASE","app_image_id":image,"model_image_id":model,"browser":"PASS","flow_daemon":"PASS","flow_local_sessions":"PASS_SCOPED_EXACT_PAIR","native_flow_site":"PASS_SCOPED_EXACT_PAIR","tari_gateway":"PASS","tari_speech":speech,"release_authorized":False}
 
 
 def review(root):
@@ -251,11 +272,13 @@ def review(root):
     verify_native_banking(root,image)
     verify_native_browser(root,image)
     tari_identity=verify_native_tari(root,image)
+    speech=verify_native_speech(root,tari_identity)
     verify_flow_pair(root/"native-tari",image,tari_identity["model_sidecar_image_id"])
+    verify_native_flow(root/"native-tari",image,tari_identity["model_sidecar_image_id"])
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"phase1_residual_risk":risk,"desk_bundles":86,"media":"PASS",
             "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"native_banking":"PASS_SCOPED_EXACT_APP_IMAGE","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
-            "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_local_sessions":"PASS_SCOPED_EXACT_PAIR","flow_scheduler":"PASS_SCOPED_EXACT_APP_IMAGE","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
+            "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_local_sessions":"PASS_SCOPED_EXACT_PAIR","native_flow_site":"PASS_SCOPED_EXACT_PAIR","flow_scheduler":"PASS_SCOPED_EXACT_APP_IMAGE","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","tari_speech":speech,"model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 
 if __name__=="__main__":

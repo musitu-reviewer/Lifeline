@@ -1,0 +1,27 @@
+name: Hospitality V4 consolidated P0 source regression
+on:
+  push:
+    branches: [qualification/phase1-p0-consolidated-candidate-20261217]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-p0-consolidated-candidate-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify merged source and admission contracts only
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p 'test_native_reasoning_speech*.py' -v
+          python3 -m unittest discover -s ci -p test_voice_output.py -v
+          python3 -m unittest discover -s ci -p test_native_flow_site.py -v
+          python3 -m unittest discover -s tests -v
+          python3 -m py_compile ci/native_tari_gateway.py ci/native_reasoning_speech.py ci/verify_native_tari_gateway.py ci/native_flow_site.py ci/verify_native_flow_site.py ci/verify_combined_evidence.py ci/banking_asset_preflight.py ci/native_browser_acceptance.py
+          for script in ci/native-erpnext-smoke.sh ci/native-flow-site.sh ci/qualify_combined_flow_site.sh ci/qualify_combined_tari.sh ci/tari-gateway-sidecar.sh ci/native-tari-gateway.sh ci/qualify_final_runtime_package.sh ci/prepare_combined_voice.sh ci/native-browser-host.sh ci/native-browser-smoke.sh; do bash -n "$script"; done

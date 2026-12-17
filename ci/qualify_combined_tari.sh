@@ -80,14 +80,16 @@ test "$rc" = 0
 python3 - "$evidence" "$expected" <<'PY'
 import json,pathlib,sys
 sys.path.insert(0,"ci")
-from verify_native_tari_gateway import check_records
+from verify_native_tari_gateway import check_records,check_speech
 from collect_release_dossier import read,require
 root=pathlib.Path(sys.argv[1]);image=sys.argv[2]
 admission=read(root,"native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME")
 require(admission["packages_reinstalled"] is False,"Runtime mutated")
 native=check_records([json.loads(line) for line in (root/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
-report={"classification":"EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY","app_image_id":image,"model_sidecar_image_id":(root/"model-sidecar-image-id.txt").read_text().strip(),"app_network":"none","model_network":"none","runtime_packages_reinstalled":False,"native_authority":"PASS","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_audio":"NOT_RUN","release_authorized":False}
+check_speech(native,(root/"native/native-speech-payload-sha256.txt").read_text())
+report={"speech":"PASS_SCOPED_EXACT_PAIR","classification":"EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY","app_image_id":image,"model_sidecar_image_id":(root/"model-sidecar-image-id.txt").read_text().strip(),"app_network":"none","model_network":"none","runtime_packages_reinstalled":False,"native_authority":"PASS","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_audio":"NOT_RUN","release_authorized":False}
 (root/"image-identity.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
 bash ci/qualify_combined_flow_pair.sh "$expected" "$modelimage" "$work/bridge" "$evidence"
+bash ci/qualify_combined_flow_site.sh "$expected" "$modelimage" "$work/bridge" "$evidence"

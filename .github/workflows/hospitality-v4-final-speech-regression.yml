@@ -1,0 +1,28 @@
+name: Hospitality V4 final speech integration regression
+on:
+  push:
+    branches: [qualification/phase1-final-image-speech-20261217]
+    paths: ['ci/voice_output.py','ci/test_native_reasoning_speech.py','tests/test_combined_attachment_admission.py','ci/native_reasoning_speech.py','ci/verify_native_tari_gateway.py','ci/qualify_combined_tari.sh','ci/verify_combined_evidence.py','ci/qualify_final_runtime_package.sh','ci/test_native_reasoning_speech_pipeline.py','ci/native_tari_gateway.py','ci/native-tari-gateway.sh','ci/prepare_combined_voice.sh','ci/Dockerfile.ubuntu-patched-runtime','.github/workflows/hospitality-v4-final-speech-regression.yml','.github/workflows/hospitality-v4-ubuntu-patched-image.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-final-image-speech-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Run focused speech and full application regressions
+        env:
+          PYTHONPATH: lifeline_hospitality
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p 'test_native_reasoning_speech*.py' -v
+          python3 -m unittest discover -s ci -p test_voice_output.py -v
+          python3 -m unittest discover -s tests -v
+          python3 -m py_compile ci/native_tari_gateway.py ci/native_reasoning_speech.py ci/verify_native_tari_gateway.py ci/verify_combined_evidence.py
+          for script in ci/native-tari-gateway.sh ci/qualify_combined_tari.sh ci/qualify_final_runtime_package.sh; do bash -n "$script"; done
+          if [ -e ci/prepare_combined_voice.sh ]; then bash -n ci/prepare_combined_voice.sh; fi
