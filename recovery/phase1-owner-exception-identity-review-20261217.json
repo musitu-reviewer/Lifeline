@@ -1,0 +1,36 @@
+{
+  "classification": "PHASE1_OWNER_EXCEPTION_IDENTITY_REVIEW_AND_SCOPED_PROGRESS_NOT_RELEASE",
+  "base": "0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db",
+  "owner_record": "recovery/phase1-shadow-risk-owner-acceptance-20261217.json",
+  "local_regression": {
+    "tests": 13,
+    "failures": 0,
+    "red_stub_failures": 2,
+    "scope": "synthetic_identity_only"
+  },
+  "signed_fix": {
+    "run": 50025995506,
+    "job": 154211239938,
+    "package_bytes_match_signed_apt_metadata": true,
+    "installed_package_integrity": "PASS",
+    "same_final_image": false
+  },
+  "renderer": {
+    "run": 50040286021,
+    "artifact": 17109406067,
+    "digest": "sha256:7e1a8482fa17c794bd9680d77fc3e93e71fd85a1a1a732c6be073b11cb26635f",
+    "scope": "publisher_native",
+    "documents_reported": 7,
+    "financial_mutations": 0,
+    "statement_output_separately_attested": false
+  },
+  "browser": {
+    "run": 50040180244,
+    "artifact": 17108413621,
+    "digest": "sha256:e87f27a4ec0f1fe63c51504a383742ffebc1d780a8cbe8a307902eacfeb156a0",
+    "scope": "publisher_native",
+    "workflow": "success"
+  },
+  "gate": "UNCHANGED_REVIEW_ONLY",
+  "release_authorized": false
+}
