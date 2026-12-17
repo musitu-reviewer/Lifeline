@@ -95,6 +95,10 @@ def verify_pdfkit_native(root,image):
     require(load("python-inventory.json").get("frappe")=="16.65.0+lifeline.pdf2","Exact renderer distribution differs")
     integration=read(root,"pdfkit-runtime-integration.json","SCOPED_CUMULATIVE_PDFKIT_SOURCE_INTEGRATION")
     require(integration["frappe_version"]=="16.65.0+lifeline.pdf2" and integration["source_preimages_and_postimages"]==integration["wheel_payload_delta"]==integration["pip_check"]=="PASS" and integration["pdfkit_module_absent"] is integration["pdfkit_distribution_absent"] is integration["other_distributions_unchanged"] is True,"Exact source integration incomplete")
+    return verify_native_print(root)
+
+
+def verify_native_print(root):
     f=root/"native-financial"
     native=read(f,"pdfkit-free-native-report.json","SCOPED_NATIVE_PDFKIT_FREE_FINANCIAL_PRINT")
     require(native["pdfkit_distribution_absent"] is native["pdfkit_module_absent"] is native["guest_denied"] is native["unsupported_renderer_denied"] is True and type(native["financial_mutations"]) is int and native["financial_mutations"]==0 and native["physical_print"]=="NOT_RUN","Native renderer isolation or read-only contract incomplete")
@@ -107,30 +111,7 @@ def verify_pdfkit_native(root,image):
     require(set(assets)=={"print_format.bundle.css","print.bundle.css","print.bundle.js"} and all(re.fullmatch(r"[a-f0-9]{64}",x) for x in assets.values()),"Native print asset readback missing")
     return native
 
-def review(root):
-    files=inventory(root)
-    image=bind_image(root)
-    scan=read(root,"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
-    require(scan["image_security_gate"] is True and scan["secret_count"]==0 and
-            scan["ignored_records"]==0 and not any(scan["missing_coverage"].values()) and scan["runtime_exit"]==0,
-            "Security or package coverage failed")
-    counts=scan["severe_counts"]
-    require(set(counts)=={"trivy","grype"} and all(
-        type(r["critical"]) is int and r["critical"]==0 and
-        type(r["high"]) is int and r["high"]==0 for r in counts.values()),
-        "Severity threshold not met")
-    verify_pdfkit_native(root,image)
-    verify_flow_lifecycle(root,image)
-    verify_scheduler_lifecycle(root,image)
-    desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
-    require(desk["bundles"]==86 and desk["asset_byte_match"]==desk["bench_pip_check"]=="PASS",
-            "Desk or Bench incomplete")
-    coverage=read(root,"integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE")
-    require(coverage["coverage_pass"] is True and not any(coverage["missing"].values()) and
-            coverage["expected_bench_python"]>0 and coverage["expected_node"]>0,"Desk scanner coverage failed")
-    media=read(root,"integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA")
-    require(media["exact_extension"]==media["system_ffmpeg_linkage"]=="PASS" and
-            media["image_formats"]==4 and media["video_frames"]==10,"Media incomplete")
+def verify_native_financial(root):
     f=root/"native-financial"
     rows=[json.loads(line) for line in (f/"native-concurrency.json").read_text().splitlines() if line.strip()]
     distinct=verify_distinct_payments(rows)
@@ -164,6 +145,43 @@ def review(root):
             seed["native_binding"]==restored["native_binding"]=="PASS" and seed["attachments"]==restored["attachments"] and
             len(restored["attachments"])==2 and {x["private"] for x in restored["attachments"]}=={True,False} and
             all(type(x["private"]) is bool and type(x["bytes"]) is int and x["bytes"]>0 and re.fullmatch(r"[a-f0-9]{64}",x["sha256"]) for x in restored["attachments"]),"Exact-image attachment recovery incomplete")
+    return distinct
+
+
+def verify_archive_native(root,image):
+    native=read(root,"native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION")
+    require(native["image_id"]==image and type(native["native_exit"]) is int and native["native_exit"]==0 and native["network"]=="none" and native["runtime_packages_reinstalled"] is False,"Reimport native image identity or isolation differs")
+    verify_native_financial(root)
+    verify_native_print(root)
+    verify_scheduler_lifecycle(root,image)
+    return {"classification":"SCOPED_REIMPORTED_NATIVE_ACCEPTANCE_NOT_RELEASE","image_id":image,"finance":"PASS","financial_requests":400,"database_restore":"PASS","attachment_restore":"PASS","financial_print":"PASS","scheduler":"PASS","release_authorized":False}
+
+
+def review(root):
+    files=inventory(root)
+    image=bind_image(root)
+    scan=read(root,"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
+    require(scan["image_security_gate"] is True and scan["secret_count"]==0 and
+            scan["ignored_records"]==0 and not any(scan["missing_coverage"].values()) and scan["runtime_exit"]==0,
+            "Security or package coverage failed")
+    counts=scan["severe_counts"]
+    require(set(counts)=={"trivy","grype"} and all(
+        type(r["critical"]) is int and r["critical"]==0 and
+        type(r["high"]) is int and r["high"]==0 for r in counts.values()),
+        "Severity threshold not met")
+    verify_pdfkit_native(root,image)
+    verify_flow_lifecycle(root,image)
+    verify_scheduler_lifecycle(root,image)
+    desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
+    require(desk["bundles"]==86 and desk["asset_byte_match"]==desk["bench_pip_check"]=="PASS",
+            "Desk or Bench incomplete")
+    coverage=read(root,"integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE")
+    require(coverage["coverage_pass"] is True and not any(coverage["missing"].values()) and
+            coverage["expected_bench_python"]>0 and coverage["expected_node"]>0,"Desk scanner coverage failed")
+    media=read(root,"integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA")
+    require(media["exact_extension"]==media["system_ffmpeg_linkage"]=="PASS" and
+            media["image_formats"]==4 and media["video_frames"]==10,"Media incomplete")
+    distinct=verify_native_financial(root)
     b=root/"native-browser"
     browser=one(read(b,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
     require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection",

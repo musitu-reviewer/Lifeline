@@ -105,6 +105,35 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.raw(m+"report.json",json.dumps(review_model(self.root/m)))
         self.raw("native-tari/native/native-tari-gateway.json","\n".join(json.dumps(x) for x in records("UBUNTU_COMBINED_FIXTURE")))
         self.manifest()
+    def test_reimport_requires_attachment_recovery(self):
+        from verify_combined_evidence import verify_archive_native
+        with self.assertRaisesRegex(ValueError,"attachment recovery"):
+            verify_archive_native(self.root,self.image)
+
+    def test_reimport_native_full_scope(self):
+        from verify_combined_evidence import verify_archive_native
+        self.attachment_reports()
+        result=verify_archive_native(self.root,self.image)
+        self.assertEqual(result["attachment_restore"],"PASS")
+        self.assertEqual(result["financial_print"],"PASS")
+        self.assertFalse(result["release_authorized"])
+
+    def test_reimport_rejects_missing_print_document(self):
+        from verify_combined_evidence import verify_archive_native
+        self.attachment_reports()
+        name="native-financial/pdfkit-free-native-report.json"
+        data=json.loads((self.root/name).read_text())
+        del data["documents"]["attached_invoice"]
+        self.raw(name,json.dumps(data))
+        with self.assertRaisesRegex(ValueError,"Native document coverage"):
+            verify_archive_native(self.root,self.image)
+
+    def test_reimport_rejects_wrong_image(self):
+        from verify_combined_evidence import verify_archive_native
+        self.attachment_reports()
+        with self.assertRaisesRegex(ValueError,"Reimport native image identity"):
+            verify_archive_native(self.root,"sha256:"+"9"*64)
+
     def test_database_only_evidence_is_not_complete_recovery(self):
         with self.assertRaisesRegex(ValueError,"attachment recovery"):
             review(self.root)
