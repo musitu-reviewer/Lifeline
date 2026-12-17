@@ -1,0 +1,43 @@
+{
+  "classification": "OWNER_APPROVED_NARROW_PHASE1_RESIDUAL_RISK_DISPOSITION_NOT_RELEASE",
+  "date": "2026-12-17",
+  "scope": "LIFELINE Hospitality V4.0 Phase 1 application runtime only",
+  "owner_decision": "Accept these as final remaining high findings; no longer require zero high findings for these specifically identified packages.",
+  "owner_approval": "RECORDED_FROM_EXPLICIT_CURRENT_USER_INSTRUCTION",
+  "evidence_checkpoint": "recovery/ab-two-high-exact-banking-archive-review-20261217.json",
+  "dependency_diagnostic": "recovery/shadow-dependency-disposition-transfer-20261217.json",
+  "observed_head": "20ab3de72c16949e5568f0384bade9c940b527bf2328c91be00bd61efd66c64b",
+  "exception": {
+    "publisher": "Ubuntu",
+    "package_version": "1:4.17.4-2ubuntu3.2",
+    "advisory": "USN-9867-1",
+    "cve": "CVE-2026-150246",
+    "packages": [
+      "passwd",
+      "login.defs"
+    ],
+    "severity": "HIGH",
+    "max_records_per_scanner": 2,
+    "scanners": [
+      "Trivy",
+      "Grype"
+    ],
+    "condition": "Verify each raw finding against the exact package, installed version, advisory/CVE identity and signed publisher fix before applying exception; reject any unmatched finding, duplicate, unknown identity, downgrade or new vulnerability.",
+    "rationale": "Recorded publisher fixed version matches installed package; scanner metadata discrepancy remains unresolved. Dependency removal diagnostic demonstrated essential service package loss. No claim of false positive or zero high findings."
+  },
+  "unchanged": {
+    "critical_max": 0,
+    "other_high_max": 0,
+    "secrets_max": 0,
+    "ignored_records_max": 0,
+    "missing_inventory_max": 0,
+    "model_sidecar_zero_high": true,
+    "unfiltered_scans": true,
+    "retain_authenticated_updates": true,
+    "independent_human_review_required": true,
+    "all_other_release_gates_required": true
+  },
+  "review": "Reassess before release and upon publisher, scanner metadata, package, base image or vulnerability change; retire exception when corrected scans verify zero findings.",
+  "automated_gate": "UNCHANGED_PENDING_NARROW_IMPLEMENTATION_AND_INDEPENDENT_REVIEW",
+  "release_authorized": false
+}
