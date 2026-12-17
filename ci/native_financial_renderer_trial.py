@@ -2,7 +2,8 @@
 
 No runtime package removal, no production document, no renderer fallback admission.
 """
-import argparse,hashlib,io,json,os,pathlib,re,mimetypes,threading
+import argparse,base64,hashlib,io,json,os,pathlib,re,mimetypes,threading
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import unquote,urlsplit
 from github_qualification_context import native_runtime
@@ -10,6 +11,31 @@ from native_durability import SITE,COMPANY,ACTOR,count,verify
 
 def require(ok,msg):
     if not ok:raise ValueError(msg)
+@contextmanager
+def native_asset_layout(sites):
+    # The alternate renderer reads bench/sites/assets from disk, unlike
+    # the legacy renderer. Bind only the pinned publisher public asset tree
+    # in this disposable fixture and restore the original path on exit.
+    bench=sites.parent.resolve()
+    native=sites/"assets"
+    candidates=[p.resolve() for p in (bench/"assets",native) if (p/"assets.json").is_file()]
+    require(candidates and all(p.is_relative_to(bench) for p in candidates),"Invalid publisher asset roots")
+    source=candidates[0]
+    if native.resolve()==source:
+        yield source
+        return
+    saved=sites/".renderer-original-assets"
+    require(not saved.exists() and not saved.is_symlink(),"Unexpected prior fixture asset backup")
+    had_native=native.exists() or native.is_symlink()
+    if had_native:native.rename(saved)
+    try:
+        native.symlink_to(source,target_is_directory=True)
+        require(native.resolve()==source,"Native asset binding failed")
+        yield source
+    finally:
+        if native.is_symlink():native.unlink()
+        if had_native:saved.rename(native)
+
 def asset_server(sites):
     # Legacy renderer needs a reachable native asset origin. Serve only the
     # synthetic bench's public assets over loopback, never a site or DB file.
@@ -21,7 +47,7 @@ def asset_server(sites):
     require(candidates and all(p.is_relative_to(bench) for p in candidates),"Missing or invalid publisher asset root")
     assets=candidates[0]
     manifest=json.loads((assets/"assets.json").read_text())
-    for name in ("print_format.bundle.css","print.bundle.js"):
+    for name in ("print_format.bundle.css","print.bundle.css","print.bundle.js"):
         url=manifest.get(name)
         require(isinstance(url,str) and url.startswith("/assets/"),"Missing native print bundle declaration")
         target=(assets/url.removeprefix("/assets/")).resolve()
@@ -68,9 +94,13 @@ def main():
     from pypdf import PdfReader
     import pdfkit
     frappe.init(site=SITE,sites_path=str(args.sites_path));frappe.connect();frappe.set_user("Administrator")
-    server,worker,missing,served=asset_server(args.sites_path)
-    frappe.local.conf.host_name=f"http://127.0.0.1:{server.server_port}"
+    layout=native_asset_layout(args.sites_path)
+    assets=layout.__enter__()
+    server=worker=None
+    missing=[];served=[]
     try:
+        server,worker,missing,served=asset_server(args.sites_path)
+        frappe.local.conf.host_name=f"http://127.0.0.1:{server.server_port}"
         require(frappe.db.count("Company")==1 and frappe.db.exists("Company",COMPANY),"Synthetic company required")
         from lifeline_hospitality import api
         api._gate()
@@ -105,6 +135,15 @@ def main():
             return old_fetch(*a,**k)
         # Existing native ERPNext permission machinery is authoritative.
         frappe.set_user(ACTOR)
+        from frappe.utils.pdf_generator.page import read_local_resource
+        asset_checks={}
+        manifest=json.loads((assets/"assets.json").read_text())
+        for bundle in ("print_format.bundle.css","print.bundle.css","print.bundle.js"):
+            url=manifest[bundle];source=(assets/url.removeprefix("/assets/")).resolve()
+            readback=read_local_resource(f"http://127.0.0.1:{server.server_port}"+url)
+            require(readback is not None and base64.b64decode(readback[0])==source.read_bytes(),"Native filesystem asset readback differs: "+bundle)
+            asset_checks[bundle]=hashlib.sha256(source.read_bytes()).hexdigest()
+        (args.out/"native-asset-readback.json").write_text(json.dumps(asset_checks,indent=2)+"\n")
         rows={}
         for label,(doctype,name) in docs.items():
             doc=frappe.get_doc(doctype,name)
@@ -143,7 +182,9 @@ def main():
         (args.out/"native-renderer-report.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps(report))
     finally:
-        server.shutdown();server.server_close();worker.join(timeout=5)
+        if server is not None:
+            server.shutdown();server.server_close();worker.join(timeout=5)
+        layout.__exit__(None,None,None)
         report={'classification':'SCOPED_NATIVE_RENDERER_PUBLIC_ASSET_READBACK','missing':missing,'served':sorted(set(served)),'release_authorized':False}
         (args.out/'renderer-assets.json').write_text(json.dumps(report,indent=2)+'\n')
         print(json.dumps(report),flush=True)
