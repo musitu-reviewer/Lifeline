@@ -38,6 +38,30 @@ class CombinedAttachmentAdmission(unittest.TestCase):
                     unprovisioned_read_denied_statuses=[401,401,401],tenant_session_persistence="NOT_RUN",
                     agent_execution="NOT_RUN",scheduler="NOT_RUN",final_image="NOT_RUN")
         self.report("runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN",image_security_gate=True,secret_count=0,ignored_records=0,missing_coverage={},runtime_exit=0,severe_counts={k:{"critical":0,"high":0} for k in ("trivy","grype")})
+        # Synthetic unit-test scanner/renderer records, never real release evidence.
+        from verify_pdfkit_retirement import retirement_report
+        py={"frappe":"16.65.0+lifeline.pdf2","plutoprint":"0.23.0"}
+        trivy={"Results":[{"Type":"python-pkg","Packages":[{"Name":k,"Version":v} for k,v in py.items()]}]}
+        syft={"artifacts":[{"name":k,"version":v,"type":"python"} for k,v in py.items()]}
+        grype={"matches":[]}
+        for name,data in (("python-inventory.json",py),("trivy.json",trivy),("syft.json",syft),("grype.json",grype)):
+            self.raw("runtime-image/"+name,json.dumps(data))
+        self.raw("pdfkit-retirement-coverage.json",json.dumps(retirement_report(
+            image_id=self.image,expected_image=self.image,python_inventory=py,trivy=trivy,syft=syft,grype=grype)))
+        self.report("pdfkit-runtime-integration.json","SCOPED_CUMULATIVE_PDFKIT_SOURCE_INTEGRATION",
+                    frappe_version="16.65.0+lifeline.pdf2",source_preimages_and_postimages="PASS",
+                    wheel_payload_delta="PASS",pip_check="PASS",pdfkit_module_absent=True,
+                    pdfkit_distribution_absent=True,other_distributions_unchanged=True)
+        documents={name:{"pages":pages,"encrypted":encrypted,"text_readback":"PASS",
+                         "geometry":"PASS","sha256":"a"*64}
+                   for name,pages,encrypted in (("invoice",1,False),("invoice_encrypted",1,True),
+                       ("payment",2,False),("payment_encrypted",2,True),("merged",3,False),
+                       ("folio",1,False),("attached_invoice",1,False))}
+        self.report("native-financial/pdfkit-free-native-report.json","SCOPED_NATIVE_PDFKIT_FREE_FINANCIAL_PRINT",
+                    pdfkit_distribution_absent=True,pdfkit_module_absent=True,guest_denied=True,
+                    unsupported_renderer_denied=True,financial_mutations=0,physical_print="NOT_RUN",documents=documents)
+        self.raw("native-financial/native-print-asset-readback.json",json.dumps({
+            k:"b"*64 for k in ("print_format.bundle.css","print.bundle.css","print.bundle.js")}))
         self.report("integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME",bundles=86,asset_byte_match="PASS",bench_pip_check="PASS")
         self.report("integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE",coverage_pass=True,missing={},expected_bench_python=1,expected_node=1)
         self.report("integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA",exact_extension="PASS",system_ffmpeg_linkage="PASS",image_formats=4,video_frames=10)
@@ -178,3 +202,30 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         data=json.loads((self.root/name).read_text());data["scheduler_lock_released"]=False
         self.raw(name,json.dumps(data));self.manifest()
         with self.assertRaisesRegex(ValueError,"Scheduler lifecycle"):review(self.root)
+
+    def test_remaining_pdfkit_blocks_combined_admission(self):
+        self.attachment_reports()
+        path="runtime-image/python-inventory.json"
+        row=json.loads((self.root/path).read_text())
+        row["pdfkit"]="1.0.0"
+        self.raw(path,json.dumps(row));self.manifest()
+        with self.assertRaisesRegex(ValueError,"PDFKit package retirement"):
+            review(self.root)
+
+    def test_pdfkit_native_document_coverage_required(self):
+        self.attachment_reports()
+        path="native-financial/pdfkit-free-native-report.json"
+        row=json.loads((self.root/path).read_text())
+        del row["documents"]["folio"]
+        self.raw(path,json.dumps(row));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Native document coverage"):
+            review(self.root)
+
+    def test_pdfkit_financial_mutation_denied(self):
+        self.attachment_reports()
+        path="native-financial/pdfkit-free-native-report.json"
+        row=json.loads((self.root/path).read_text())
+        row["financial_mutations"]=1
+        self.raw(path,json.dumps(row));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Native renderer isolation"):
+            review(self.root)
