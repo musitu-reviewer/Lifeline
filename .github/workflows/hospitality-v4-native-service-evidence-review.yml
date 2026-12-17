@@ -1,0 +1,107 @@
+name: Hospitality V4 exact combined native service evidence review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-native-service-evidence-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved artifacts and record scoped functional and dependency evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p owner-review
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          acquire() {
+            local run="$1" id="$2" commit="$3" digest="$4" label="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" '.head_sha==$sha and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --argjson run "$run" '.workflow_run.id==$run and .digest==$digest and .expired==false' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$label.zip"
+            printf '%s  %s\n' "$digest" "$work/$label.zip" | sha256sum -c -
+            python3 - "$work/$label.zip" "$work/$label" <<'PY'
+          import pathlib,sys,zipfile,stat
+          archive,dest=map(pathlib.Path,sys.argv[1:])
+          dest.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and p.parts and ".." not in p.parts and "\\" not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall(dest)
+          PY
+          }
+          acquire 49996361223 17092318387 6ac1df134f77730d8863b2bc237b4430d21802abe479aacf5c3e9c694b0d1012 d658e24cf6bb2385dcc0db033838939bee54975162f22bdfb1db7e16f469d40e combined
+          PYTHONPATH=ci python3 - "$work/combined" <<'PY'
+          import json,pathlib,sys
+          from collect_release_dossier import inventory,one
+          from verify_combined_evidence import bind_image,verify_distinct_payments,verify_flow_lifecycle,verify_scheduler_lifecycle
+          from verify_tari_runtime_image import review as review_model
+          from verify_native_tari_gateway import check_records
+          root=pathlib.Path(sys.argv[1]); count=len(inventory(root))
+          out=pathlib.Path("owner-review")
+          def load(p):return json.loads(p.read_text())
+          def owners(path):
+              t,g,s=[load(path/n) for n in ("trivy.json","grype.json","syft.json")]
+              rows=[]
+              for r in t["Results"]:
+                  for v in r.get("Vulnerabilities") or []:
+                      if v["Severity"] in ("HIGH","CRITICAL"):
+                          rows.append({"scanner":"trivy","name":v["PkgName"],"version":v["InstalledVersion"],"fixed":v.get("FixedVersion"),"severity":v["Severity"],"target":r["Target"],"id":v["VulnerabilityID"]})
+              for m in g["matches"]:
+                  v,a=m["vulnerability"],m["artifact"]
+                  if v["severity"].upper() in ("HIGH","CRITICAL"):
+                      rows.append({"scanner":"grype","name":a["name"],"version":a["version"],"fixed":v.get("fix",{}).get("versions"),"severity":v["severity"],"locations":a.get("locations"),"id":v["id"]})
+              legacy=[{"target":r["Target"],"package":a} for r in t["Results"] for a in r.get("Packages") or [] if a.get("Name","").lower()=="setuptools" and a.get("Version")=="70.3.0"]
+              return {"findings":rows,"legacy_setuptools":legacy,"syft_legacy":[a for a in s["artifacts"] if a["name"].lower()=="setuptools" and a["version"]=="70.3.0"]}
+          image=bind_image(root)
+          finance=[json.loads(line) for line in (root/"native-financial/native-concurrency.json").read_text().splitlines() if line.strip()]
+          distinct=verify_distinct_payments(finance)
+          same=one(finance,"SCOPED_NATIVE_CONCURRENT_PAYMENT")
+          assert all(same[k]==100 for k in ("first_attempts","first_distinct_connections","first_acknowledged","parallel_replay_requests","replay_distinct_connections")) and same["first_errors"]==[] and same["duplicate_records"]==0
+          browser=one(load(root/"native-browser/browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
+          browser_keys=("verified_tls","login","start_stay","guest_selection","unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload","explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment","visual_alert_reload")
+          assert all(browser[k]=="PASS" for k in browser_keys)
+          db=load(root/"native-browser/browser-readback.json")
+          assert db["payment_count"]==db["receipt_intents"]==2 and db["outstanding_minor"]=="0" and db["payment_gl"]==db["allocations"]=="PASS"
+          models=list((root/"native-tari/model-runtime").rglob("trivy.json"))
+          assert len(models)==1,models
+          flow=verify_flow_lifecycle(root,image)
+          scheduler=verify_scheduler_lifecycle(root,image)
+          model=review_model(root/"native-tari/model-runtime")
+          identity=load(root/"native-tari/image-identity.json")
+          assert model==load(root/"native-tari/model-runtime/report.json") and model["model_image_security_gate"] is True
+          assert identity["app_image_id"]==image and identity["model_sidecar_image_id"]==model["image_id"] and identity["app_network"]==identity["model_network"]=="none" and identity["runtime_packages_reinstalled"] is False and identity["native_authority"]=="PASS"
+          check_records([json.loads(line) for line in (root/"native-tari/native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
+          report={"classification":"EXACT_COMBINED_NATIVE_SERVICE_EVIDENCE_REVIEW","verified_files":count,"image_id":image,"financial_requests":400,"distinct_commands":distinct["distinct_commands"],"browser_checks":len(browser_keys),"flow_lifecycle":flow,"scheduler_lifecycle":scheduler,"model_image_id":model["image_id"],"model_security":model["severe_counts"],"gateway":"PASS","app":owners(root/"runtime-image"),"tari":owners(models[0].parent),"release_authorized":False}
+          (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+      - name: Hash review evidence
+        if: always()
+        run: |
+          if [ -d owner-review ]; then
+            (cd owner-review && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-service-evidence-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: owner-review/
+          if-no-files-found: error
+          retention-days: 14
