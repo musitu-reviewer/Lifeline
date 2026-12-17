@@ -189,6 +189,16 @@ def main():
                 legacy_pages=PdfReader(io.BytesIO(prior),strict=True).pages
                 pattern=r"(?<![A-Za-z0-9-])"+r"\s*".join(re.escape(c) for c in reference)+r"(?![A-Za-z0-9-])"
                 membership=[bool(re.search(pattern," ".join(p.extract_text().split()))) for p in legacy_pages]
+                # Preserve actual legacy pages and bounded, synthetic per-page
+                # content before any candidate-layout assertion can stop the trial.
+                (args.out/"payment-legacy.pdf").write_bytes(prior)
+                page_evidence=[]
+                for number,page in enumerate(legacy_pages,1):
+                    extracted=" ".join((page.extract_text() or "").split())
+                    page_evidence.append({"page":number,"text":extracted,"reference_present":membership[number-1],
+                                          "text_sha256":hashlib.sha256(extracted.encode()).hexdigest()})
+                (args.out/"payment-legacy-page-boundaries.json").write_text(json.dumps({"classification":"SYNTHETIC_NATIVE_PAYMENT_PAGE_BOUNDARY","pages":page_evidence,"release_authorized":False},indent=2)+"\n")
+                print(json.dumps({"classification":"SYNTHETIC_NATIVE_PAYMENT_PAGE_BOUNDARY","pages":page_evidence,"release_authorized":False}),flush=True)
                 require(membership==[False,True],"Reference section is not the observed legacy page boundary")
                 frappe.local.form_dict=frappe._dict()
                 html=frappe.get_print(doctype,name,as_pdf=False,no_letterhead=1,style=style_name,pdf_generator="PlutoPrint")
