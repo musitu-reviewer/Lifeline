@@ -1,0 +1,125 @@
+name: Maritime disposable container runtime readiness
+on:
+  push:
+    branches: [qualification/maritime-connectivity-20261217]
+    paths: ['.github/workflows/maritime-container-runtime.yml']
+permissions: {}
+concurrency:
+  group: lifeline-maritime-host-readiness
+  cancel-in-progress: false
+jobs:
+  host_readiness:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/maritime-connectivity-20261217' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    steps:
+      - name: Verify standard container runtime on one bounded disposable VM
+        env:
+          MARITIME_KEY: ${{ secrets.MARITIME_SANDBOXES_API_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error, urllib.parse
+          class SafeFailure(Exception): pass
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener=urllib.request.build_opener(NoRedirect())
+          base='https://api.maritime.sh'
+          key=os.environ.get('MARITIME_KEY','')
+          if not key or '\n' in key or '\r' in key: raise SystemExit('Missing scoped key')
+          def call(method,url,headers,body=None):
+              req=urllib.request.Request(url,method=method,headers={**headers,'Accept':'application/json','Content-Type':'application/json'},
+                 data=None if body is None else json.dumps(body).encode())
+              try:
+                  with opener.open(req,timeout=210) as res:
+                      raw=res.read(1048577)
+                      if len(raw)>1048576: raise SafeFailure('Oversize response')
+                      return res.status,json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e: raise SafeFailure('HTTP '+str(e.code)) from None
+              except Exception: raise SafeFailure('Request or response failed') from None
+          auth={'Authorization':'Bearer '+key}
+          def api(method,path,body=None,extra=None):
+              return call(method,base+path,{**auth,**(extra or {})},body)
+          created=[]
+          report={'classification':'MARITIME_SCOPED_CONTAINER_RUNTIME_READINESS_NOT_RELEASE','hosts':[],'release_authorized':False,'physical_hardware':False}
+          def require(ok,msg):
+              if not ok: raise SafeFailure(msg)
+          def read_inventory():
+              _,d=api('GET','/api/sandboxes/ephemeral')
+              require(isinstance(d,dict) and isinstance(d.get('sandboxes'),list) and not d.get('nextCursor'),'Complete VM inventory required')
+              return d['sandboxes']
+          def create(role):
+              name='lifeline-'+role+'-'+os.environ['GITHUB_RUN_ID']
+              status,d=api('POST','/api/sandboxes/ephemeral',{'name':name,'size':'medium','idleMinutes':5,'timeLimitMinutes':20,'onIdle':'kill'}, {'Idempotency-Key':name})
+              require(isinstance(d,dict) and isinstance(d.get('id'),str) and re.fullmatch(r'sbx-[a-zA-Z0-9-]+',d['id']),'Invalid VM identity')
+              require(status==201,'Refusing to reuse existing VM')
+              created.append(d['id'])
+              require(d.get('name')==name and d.get('state')=='running','VM not ready')
+              r=d.get('resources',{})
+              require(r.get('vcpu')==4 and r.get('memoryMib')==8192 and r.get('diskGib')==50,'Unexpected VM allocation')
+              u=urllib.parse.urlsplit(d.get('dataPlaneUrl',''))
+              report['data_plane_shape']={'https':u.scheme=='https','host':u.hostname if u.hostname and re.fullmatch(r'[a-z0-9-]+\.sb\.mtm\.sh',u.hostname) else 'outside_documented_domain','expected_id_in_host':d['id'] in (u.hostname or ''),'path_is_v1':u.path.rstrip('/')=='/v1','explicit_port':u.port is not None}
+              # Diagnose only provider DNS suffix, never URL credentials or tokens.
+              hostname=u.hostname or ''
+              prefix='api-'+d['id']+'.'
+              suffix=hostname[len(prefix):] if hostname.startswith(prefix) else ''
+              report['provider_dns_suffix']=suffix if re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+){1,5}',suffix) else 'unexpected_hostname_shape'
+              _,live=api('GET','/v1/sandboxes/'+d['id']+'/usage')
+              report['control_plane_usage_state']=live.get('state') if isinstance(live,dict) and live.get('state') in ('running','paused','ended') else 'unknown'
+              require(u.scheme=='https' and re.fullmatch(r'api-'+re.escape(d['id'])+r'\.(?:h[0-9]{1,3}\.)?sb\.mtm\.sh',u.hostname or '') is not None and u.port in (None,443) and u.username is None and u.password is None and u.path.rstrip('/')=='/v1' and not u.query and not u.fragment,'Provider data-plane hostname outside verified provider suffix')
+              d['dataPlaneUrl']=urllib.parse.urlunsplit(('https',u.hostname,'/v1','',''))
+              report['connection_origin']='authenticated_vm_identity_exact_provider_host_or_numbered_shard'
+              token=d.get('secret','')
+              require(isinstance(token,str) and bool(token) and '\n' not in token and '\r' not in token,'Missing VM token')
+              return d,token
+          def command(box,token,cmd,timeout_seconds=30):
+              _,d=call('POST',box['dataPlaneUrl']+'/commands',{'X-Maritime-Token':token},{'cmd':cmd,'timeoutMs':timeout_seconds*1000})
+              require(isinstance(d,dict) and d.get('exitCode')==0 and isinstance(d.get('stdout'),str),'VM probe failed')
+              return d['stdout'].strip()
+          def inspect(box,token):
+              probe="printf '%s\\n' \"$(uname -s)\" \"$(uname -m)\" \"$(getconf _NPROCESSORS_ONLN)\"; awk '/^MemTotal:/ {print $2}' /proc/meminfo; df -Pk / | awk 'NR==2 {print $2, $4}'; if command -v docker >/dev/null 2>&1; then echo docker-present; else echo docker-absent; fi"
+              rows=command(box,token,probe).splitlines()
+              require(len(rows)==6 and rows[0]=='Linux' and rows[1] in ('x86_64','aarch64') and rows[2].isdigit() and rows[3].isdigit() and re.fullmatch(r'[0-9]+ [0-9]+',rows[4]) and rows[5] in ('docker-present','docker-absent'),'Unexpected inventory')
+              return {'id':box['id'],'os':rows[0],'arch':rows[1],'vcpus':int(rows[2]),'memory_kib':int(rows[3]),'disk_kib':int(rows[4].split()[0]),'disk_free_kib':int(rows[4].split()[1]),'docker_cli':rows[5]=='docker-present'}
+          try:
+              _,usage=api('GET','/api/billing/metered-usage')
+              require(all(type(usage.get(k)) is int for k in ('creditCents','usedCents','overageCents')),'Unverified billing')
+              require(usage['overageCents']==0 and usage['creditCents']-usage['usedCents']>=100,'Insufficient prepaid balance')
+              _,limits=api('GET','/api/v1/account/limits')
+              require(limits.get('plan')=='growth' and limits.get('maxAwakeMachines',0)-limits.get('awakeMachines',25)>=1,'Account limit')
+              existing=read_inventory()
+              require(not any(isinstance(v,dict) and str(v.get('name','')).startswith('lifeline-') for v in existing),'Existing Lifeline hosts: reconcile first')
+              report['credit_remaining_cents_before']=usage['creditCents']-usage['usedCents']
+              report['documented_maximum_compute_cost_cents']=3
+              a,at=create('runtime-probe')
+              report['hosts']=[{'role':'runtime-probe',**inspect(a,at)}]
+              preflight=command(a,at,". /etc/os-release; printf '%s\\n' \"$ID\" \"$VERSION_ID\" \"$(id -u)\"; if command -v apt-get >/dev/null 2>&1; then echo apt-present; else echo apt-absent; fi; if [ \"$(id -u)\" = 0 ] || sudo -n true >/dev/null 2>&1; then echo admin-available; else echo admin-unavailable; fi")
+              rows=preflight.splitlines()
+              require(len(rows)==5 and rows[0] in ('debian','ubuntu') and re.fullmatch(r'[0-9.]+',rows[1]) and rows[2].isdigit() and rows[3]=='apt-present' and rows[4]=='admin-available','Standard signed distribution package install unavailable')
+              report['distribution']={'id':rows[0],'version':rows[1],'uid':int(rows[2])}
+              # No external install scripts, third-party repositories or privilege bypass.
+              install="set -eu; if [ \"$(id -u)\" = 0 ]; then admin=; else admin='sudo -n'; fi; $admin apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o APT::Update::Error-Mode=any -o Acquire::Retries=1 update >/tmp/lifeline-apt.log 2>&1; $admin env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-install-recommends install docker.io >>/tmp/lifeline-apt.log 2>&1; printf installed"
+              require(command(a,at,install,180)=='installed','Signed distribution Docker installation not confirmed')
+              report['package_install']='PASS'
+              daemon="set -eu; if [ \"$(id -u)\" = 0 ]; then admin=; else admin='sudo -n'; fi; if ! $admin docker info >/dev/null 2>&1; then $admin service docker start >/tmp/lifeline-docker.log 2>&1; fi; $admin docker version --format '{{.Server.Version}}'"
+              version=command(a,at,daemon,30)
+              require(re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+(?:[-+~.a-zA-Z0-9]*)?',version) is not None,'Docker daemon unavailable')
+              report['docker_server_version']=version
+              report['final_runtime_installed']=False
+              report['physical_host_independence']='NOT_ESTABLISHED'
+              report['probe_pass']=True
+          except SafeFailure as e:
+              report['probe_pass']=False
+              report['failure']=str(e)
+          finally:
+              report['cleanup']={}
+              for sid in reversed(created):
+                  try:
+                      status,_=api('DELETE','/api/sandboxes/ephemeral/'+sid)
+                      report['cleanup'][sid]=status in (200,204)
+                  except SafeFailure: report['cleanup'][sid]=False
+              print(json.dumps(report,sort_keys=True))
+          if not report.get('probe_pass') or not all(report['cleanup'].values()): raise SystemExit('Host readiness incomplete')
+          PY
