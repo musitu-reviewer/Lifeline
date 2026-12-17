@@ -9,7 +9,7 @@ test "$GITHUB_REPOSITORY_ID" = 1498891738
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 case "$GITHUB_REF|$GITHUB_WORKFLOW|$GITHUB_JOB" in
-  'refs/heads/integration/hospitality-v4-github-20261216|Hospitality V4 Ubuntu patched service image integration|exact_python_install'|'refs/heads/qualification/phase1-residual-risk-20261217|Hospitality V4 scoped residual risk regression|policy') ;;
+  'refs/heads/integration/hospitality-v4-github-20261216|Hospitality V4 Ubuntu patched service image integration|exact_python_install'|'refs/heads/qualification/phase1-residual-risk-20261217|Hospitality V4 scoped residual risk regression|policy'|'refs/heads/qualification/phase1-cumulative-proof-readback-20261217|Hospitality V4 scoped package verifier environment|policy') ;;
   *) exit 1;;
 esac
 test "$#" = 2
@@ -25,7 +25,7 @@ docker run --rm --platform linux/amd64 --cap-drop ALL --cap-add SETUID --cap-add
   apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o APT::Update::Error-Mode=any update
   apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false download "passwd=1:4.17.4-2ubuntu3.2" "login.defs=1:4.17.4-2ubuntu3.2"
 '
-runtime=(docker run --rm --network none --read-only --user 0:0 --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image")
+runtime=(docker run --rm --network none --read-only --user 0:0 --env HOME=/root --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image")
 for p in passwd login.defs; do
   case "$p" in
     passwd) hash=ad891409b350fd1948436d4fb8d81fc01c639e49105bce1cc4a6a5dd39e0f392;;

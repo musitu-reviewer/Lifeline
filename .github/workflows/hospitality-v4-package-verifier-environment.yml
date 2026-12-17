@@ -1,0 +1,45 @@
+name: Hospitality V4 scoped package verifier environment
+on:
+  push:
+    branches: [qualification/phase1-cumulative-proof-readback-20261217]
+    paths: ['.github/workflows/hospitality-v4-package-verifier-environment.yml','ci/verify_exact_shadow_package.sh']
+permissions:
+  contents: read
+jobs:
+  policy:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-cumulative-proof-readback-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify signed packages with explicit root home and no warning suppression
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir proof-evidence
+          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+          cat > "$work/Dockerfile" <<'EOF'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          RUN apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update && apt-get -o APT::Get::AllowUnauthenticated=false -o 'Dpkg::Options::=--path-include=/usr/share/doc/*' -o 'Dpkg::Options::=--path-include=/usr/share/man/*' -o 'Dpkg::Options::=--path-include=/usr/share/locale/*' -y --no-remove --reinstall install 'passwd=1:4.17.4-2ubuntu3.2' 'login.defs=1:4.17.4-2ubuntu3.2' && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --shell /usr/sbin/nologin lifeline && chmod 700 /home/lifeline
+          ENV HOME=/home/lifeline
+          USER lifeline
+          EOF
+          docker build --platform linux/amd64 -t lifeline-ubuntu-runtime:qualification "$work"
+          docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > proof-evidence/image-id.txt
+          image=$(cat proof-evidence/image-id.txt)
+          docker run --rm --network none --read-only --user 0:0 --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image" -ec 'dpkg -V passwd login.defs' > proof-evidence/before.txt 2>&1
+          grep -F "failed to open configuration file '/home/lifeline/.dpkg.cfg'" proof-evidence/before.txt
+          bash ci/verify_exact_shadow_package.sh "$image" proof-evidence
+          test ! -s proof-evidence/shadow-dpkg-verify-output.txt
+          jq -e --arg image "$image" '.image_id==$image and .installed_control_metadata_match==true and .dpkg_verify_exit==0 and .dpkg_verify_output=="" and .release_authorized==false' proof-evidence/shadow-package-proof.json
+          printf '%s\n' '{"classification":"SCOPED_PACKAGE_VERIFIER_ENVIRONMENT_REGRESSION_NOT_RELEASE","previous_warning_reproduced":true,"corrected_verifier":"PASS","exact_cumulative_image":"NOT_RUN","release_authorized":false}' > proof-evidence/regression.json
+          (cd proof-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: package-verifier-environment-NOT-RELEASE
+          path: proof-evidence/
+          if-no-files-found: error
+          retention-days: 14
