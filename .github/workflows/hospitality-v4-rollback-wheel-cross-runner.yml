@@ -1,0 +1,133 @@
+name: Hospitality V4 scoped cross-runner rollback wheel identity
+on:
+  push:
+    branches: [qualification/phase1-reproducible-rollback-wheels-20261217]
+    paths: ['.github/workflows/hospitality-v4-rollback-wheel-cross-runner.yml']
+permissions:
+  contents: read
+jobs:
+  build_pair:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-reproducible-rollback-wheels-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [a, b]
+    env:
+      FIXTURE: ${{ matrix.fixture }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: '65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
+          path: previous-source
+          persist-credentials: false
+      - name: Build and independently verify offline install of each wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C previous-source rev-parse HEAD)" = '65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
+          test "$(id -u)" != 0
+          bash -n ci/native-erpnext-smoke.sh ci/native-installation-rehearsal.sh
+          python3 -m unittest discover -s ci -p test_rollback_pair.py -v
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
+          sudo apt-get -y --no-remove --no-install-recommends install python3-setuptools python3-wheel python3-pip
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir pair-evidence
+          /usr/bin/python3 -c 'import sys,setuptools,wheel,pip; print(sys.version); print(setuptools.__version__,wheel.__version__,pip.__version__)' > pair-evidence/build-tools.txt
+          for role in prior target; do
+            source=lifeline_hospitality
+            if [ "$role" = prior ]; then source=previous-source/lifeline_hospitality; fi
+            mkdir -p "$work/$role-source" "$work/$role"
+            cp -a "$source/." "$work/$role-source/"
+            stamp=202001010000
+            if [ "$FIXTURE" = b ]; then stamp=202101010000; fi
+            find "$work/$role-source" -type f -exec touch -t "$stamp" {} +
+            SOURCE_DATE_EPOCH=1704067200 PYTHONHASHSEED=0 /usr/bin/python3 -m pip --isolated wheel --no-index --no-deps --no-build-isolation --wheel-dir "$work/$role" "$work/$role-source"
+          done
+          PYTHONPATH=ci python3 - "$work" <<'PY'
+          import json,os,pathlib,sys
+          from qualify_application_package import FILENAME,verify_wheel,install_fixture
+          from collect_release_dossier import digest
+          root=pathlib.Path(sys.argv[1])
+          results={}
+          for role in ("prior","target"):
+              folder=root/role
+              p=folder/FILENAME
+              expected=digest(p)
+              verify_wheel(p,expected)
+              (folder/"requirements.txt").write_text("./"+FILENAME+" --hash=sha256:"+expected+"\n")
+              results[role]=install_fixture(root,role,expected)
+          assert results["prior"]["wheel_sha256"]!=results["target"]["wheel_sha256"]
+          report=dict(classification="SCOPED_CROSS_RUNNER_WHEEL_BUILD_NOT_RELEASE",fixture=os.environ["FIXTURE"],
+                      run_id=os.environ["GITHUB_RUN_ID"],run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],
+                      target_commit=os.environ["GITHUB_SHA"],prior_commit="65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0",
+                      source_date_epoch=1704067200,results=results,release_authorized=False)
+          pathlib.Path("pair-evidence/report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+          (cd pair-evidence && sha256sum build-tools.txt report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: rollback-wheel-job-${{ matrix.fixture }}
+          path: pair-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  compare:
+    needs: build_pair
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-reproducible-rollback-wheels-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: rollback-wheel-job-*
+          path: paired-inputs
+      - name: Compare both exact artifact pairs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir compared
+          PYTHONPATH=ci python3 - <<'PY'
+          import json,os,pathlib
+          from collect_release_dossier import inventory,digest
+          rows=[]
+          for label in ("a","b"):
+              root=pathlib.Path("paired-inputs")/("rollback-wheel-job-"+label)
+              assert set(inventory(root))=={"report.json","build-tools.txt"}
+              r=json.loads((root/"report.json").read_text())
+              assert r["classification"]=="SCOPED_CROSS_RUNNER_WHEEL_BUILD_NOT_RELEASE"
+              assert r["fixture"]==label and r["target_commit"]==os.environ["GITHUB_SHA"]
+              assert r["run_id"]==os.environ["GITHUB_RUN_ID"] and r["run_attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+              assert r["release_authorized"] is False and r["source_date_epoch"]==1704067200
+              assert r["prior_commit"]=="65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0"
+              for role in ("prior","target"):
+                  item=r["results"][role]
+                  assert item["offline_hash_required_install"]==item["installed_byte_readback"]=="PASS"
+              rows.append(r)
+          assert rows[0]["results"]==rows[1]["results"], "Wheel bytes or installed-file counts differ"
+          assert digest(pathlib.Path("paired-inputs/rollback-wheel-job-a/build-tools.txt"))==digest(pathlib.Path("paired-inputs/rollback-wheel-job-b/build-tools.txt"))
+          result=dict(classification="SCOPED_CROSS_RUNNER_REPRODUCIBLE_WHEEL_PAIR_NOT_RELEASE",
+                      target_commit=os.environ["GITHUB_SHA"],run_id=os.environ["GITHUB_RUN_ID"],
+                      distinct_ci_jobs=2,same_wheel_pair=True,results=rows[0]["results"],
+                      physical_host_separation="NOT_ESTABLISHED",native_upgrade="NOT_RUN",
+                      full_runtime_rollback="NOT_RUN",release_authorized=False)
+          pathlib.Path("compared/report.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+          (cd compared && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: cross-runner-wheel-comparison-NOT-RELEASE
+          path: compared/
+          if-no-files-found: error
+          retention-days: 14
