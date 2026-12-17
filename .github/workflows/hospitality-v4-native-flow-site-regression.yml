@@ -1,0 +1,28 @@
+name: Hospitality V4 native Flow site contract regression
+on:
+  push:
+    branches: [qualification/phase1-native-flow-site-20261217]
+    paths: ['ci/native_flow_site.py','ci/test_native_flow_site.py','ci/native-erpnext-smoke.sh','ci/native-flow-site.sh','ci/qualify_combined_flow_site.sh','ci/qualify_combined_tari.sh','ci/tari-gateway-sidecar.sh','ci/verify_native_flow_site.py','ci/verify_combined_evidence.py','.github/workflows/hospitality-v4-native-flow-site-regression.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-native-flow-site-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Execute scoped native Flow contract and regressions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p test_native_flow_site.py -v
+          python3 -m unittest discover -s tests -v
+          python3 -m py_compile ci/native_flow_site.py
+          for script in ci/native-erpnext-smoke.sh ci/native-flow-site.sh ci/qualify_combined_flow_site.sh ci/qualify_combined_tari.sh ci/tari-gateway-sidecar.sh; do
+            if [ -e "$script" ]; then bash -n "$script"; fi
+          done
