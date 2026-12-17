@@ -1,0 +1,17 @@
+{
+  "classification": "MARITIME_DISPOSABLE_CONTAINER_RUNTIME_READINESS_NOT_RELEASE",
+  "source": "dbc5d026bf22f7c8050c9a8ec9fb28109d15c2c836f2b1eb8b1f31cd4d6cb126",
+  "run": 50096728756,
+  "job": 154457270652,
+  "vm_id": "sbx-juw4cheidrqcmdhc",
+  "os": "Ubuntu 24.04",
+  "arch": "x86_64",
+  "vcpu": 4,
+  "memory_kib": 8156792,
+  "disk_kib": 51514188,
+  "signed_distribution_package_install": "PASS",
+  "docker_server_version": "29.1.3",
+  "cleanup": "PASS",
+  "final_runtime_installed": false,
+  "release_authorized": false
+}
