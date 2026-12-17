@@ -1,0 +1,53 @@
+import hashlib
+import json
+import pathlib
+import tempfile
+import unittest
+import subprocess
+import sys
+import zipfile
+
+SCRIPT = pathlib.Path(__file__).with_name('stage_delivery_candidate.py')
+
+
+class DeliveryTest(unittest.TestCase):
+    def test_candidate_and_tampering(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d)
+            src = p / 'inputs'
+            src.mkdir()
+            app = src / 'runtime-image.tar.gz'
+            model = src / 'tari-image.tar.gz'
+            notices = src / 'NOTICE.txt'
+            evidence = src / 'SHA256SUMS'
+            for path, data in [(app, b'app archive fixture'), (model, b'model archive fixture'),
+                               (notices, b'Unreviewed fixture notices'), (evidence, b'evidence manifest fixture')]:
+                path.write_bytes(data)
+            def sha(path):
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+            report = {'classification': 'SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE',
+                      'release_authorized': False, 'image_id': 'sha256:' + 'a'*64,
+                      'model_image_id': 'sha256:' + 'b'*64, 'archive_sha256': sha(app),
+                      'archive_bytes': app.stat().st_size, 'model_archive_sha256': sha(model),
+                      'model_archive_bytes': model.stat().st_size,
+                      'accepted_evidence_manifest_sha256': sha(evidence), 'archive_integrity': 'PASS',
+                      'same_daemon_reimport': 'PASS', 'original_image_registration_absent_before_load': True,
+                      'distribution_rights': 'REVIEW_REQUIRED'}
+            (src / 'runtime-package-rehearsal.json').write_text(json.dumps(report))
+            cmd = [sys.executable, str(SCRIPT), str(src), str(p / 'candidate.zip')]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with zipfile.ZipFile(p / 'candidate.zip') as z:
+                self.assertEqual(set(z.namelist()), {'runtime-image.tar.gz', 'tari-image.tar.gz', 'NOTICE.txt',
+                                                   'SHA256SUMS', 'runtime-package-rehearsal.json', 'candidate-manifest.json'})
+                m = json.loads(z.read('candidate-manifest.json'))
+                self.assertFalse(m['release_authorized'])
+                self.assertFalse(m['redistribution_authorized'])
+            app.write_bytes(b'tampered')
+            r = subprocess.run([*cmd[:-1], str(p / 'bad.zip')], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse((p / 'bad.zip').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
