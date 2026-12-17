@@ -1,0 +1,79 @@
+name: Hospitality V4 exact pip wheel SBOM ownership review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-pip-sbom-ownership.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wheel:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Review exact previously tested wheel and all component declarations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p pip-sbom-evidence
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49901838098 | jq -e '.head_sha=="978d32ec5ba2623ce4d0f6875e1e95b8bb79b0bba6309e354c8347803316a48c" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17046099489 | jq -e '.workflow_run.id==49901838098 and .expired==false and .digest=="sha256:5f7eaaf2a6dca0f9c12d416ab0b942a2e52690c8e10f7f88e5a561531d85e623"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17046099489/zip > "$work/pip.zip"
+          printf '%s  %s\n' 5f7eaaf2a6dca0f9c12d416ab0b942a2e52690c8e10f7f88e5a561531d85e623 "$work/pip.zip" | sha256sum -c -
+          python3 - "$work/pip.zip" <<'PY'
+          import csv,hashlib,io,json,pathlib,sys,zipfile
+          out=pathlib.Path("pip-sbom-evidence")
+          with zipfile.ZipFile(sys.argv[1]) as transfer:
+              raw=transfer.read("pip-26.3.1+lifeline.1-py3-none-any.whl")
+          digest=hashlib.sha256(raw).hexdigest()
+          assert digest=="89374c325a07db29af1b1c52c5209d217a0aea68aa36014c9d967c5240df9f73"
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              names=z.namelist()
+              assert len(set(names))==len(names) and z.testzip() is None
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and ".." not in pathlib.PurePosixPath(n).parts for n in names)
+              assert not any(n.startswith("pip/_vendor/pkg_resources/") or n=="pip/_vendor/pkg_resources.pyi" or n=="pip/_internal/metadata/pkg_resources.py" for n in names)
+              vendor=z.read("pip/_vendor/vendor.txt").decode()
+              assert not any(l.lower().startswith("setuptools==") for l in vendor.splitlines())
+              record=next(n for n in names if n.endswith(".dist-info/RECORD"))
+              recorded=set(row[0] for row in csv.reader(io.StringIO(z.read(record).decode())))
+              assert set(n for n in names if not n.endswith("/"))==recorded
+              files=[]
+              components=[]
+              for n in names:
+                  if n.endswith("/"):continue
+                  data=z.read(n)
+                  lower=data.lower()
+                  if b"setuptools" in lower and b"70.3.0" in lower or "sbom" in n.lower():
+                      files.append({"path":n,"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data),"mentions_legacy_version":b"70.3.0" in lower and b"setuptools" in lower})
+                      if n.endswith(".json"):
+                          doc=json.loads(data)
+                          for c in doc.get("components",[]):
+                              if str(c.get("name","")).lower()=="setuptools" or "setuptools" in str(c.get("purl","")).lower():
+                                  components.append({"path":n,"component":c})
+              result={"classification":"SCOPED_EXACT_PIP_WHEEL_SBOM_OWNERSHIP","wheel_sha256":digest,"wheel_entries":len(names),"legacy_runtime_module_absent":True,"vendor_manifest_legacy_absent":True,"metadata_files":files,"setuptools_components":components,"release_authorized":False}
+              (out/"report.json").write_text(json.dumps(result,indent=2)+"\n")
+              print(json.dumps(result,sort_keys=True))
+          PY
+      - name: Preserve wheel inspection
+        if: always()
+        run: |
+          if [ -d pip-sbom-evidence ]; then
+            (cd pip-sbom-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: pip-sbom-ownership-${{ github.run_id }}-${{ github.run_attempt }}
+          path: pip-sbom-evidence/
+          if-no-files-found: error
+          retention-days: 14
