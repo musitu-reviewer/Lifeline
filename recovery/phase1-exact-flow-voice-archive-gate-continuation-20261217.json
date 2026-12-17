@@ -1,0 +1,124 @@
+{
+  "classification": "PHASE1_EXACT_FLOW_PASS_PACKAGE_CORRECTION_VOICE_ARCHIVE_GATE_CONTINUATION_NOT_RELEASE",
+  "date": "2026-12-17",
+  "previous_checkpoint": "db8f0cf0744035ecf49bb57a3ebaef44551a1d271e4f942b4edc5d11a713bc13",
+  "integration_head_before_checkpoint": "78e21851c7ae8037519b5a4f7dfe8d174c2f2479260b46f60a70b3b213bb97bd",
+  "cumulative": {
+    "run": 50050436059,
+    "source_artifact": 17121332327,
+    "diagnostic_run": 50067503011,
+    "diagnostic_artifact": 17123765809,
+    "diagnostic_sha256": "2eedf7366f84af0a759ec4a859cf538aea45c7874372a25153d581398ac0d249",
+    "diagnostic_manifest_entries_verified": 5,
+    "source_files_reviewed": 245,
+    "app_image_id": "sha256:0778db651edf53fbf77de207d1dd85336e30d58febe2d8d0a13c7bf7ca96f986",
+    "model_image_id": "sha256:900f31d086d182575e7501ea0acf11009816c17ac8aa748aa87a7c4e055ae220",
+    "raw_high_each": 2,
+    "raw_critical_each": 0,
+    "finance": "PASS_SCOPED",
+    "banking": "PASS_SCOPED",
+    "pdfkit": "PASS_SCOPED",
+    "tari": "PASS_SCOPED",
+    "flow_exact_pair": "PASS_SCOPED",
+    "browser": "FAIL_INCOMPLETE_AFTER_PREFLIGHT",
+    "exact_package_proof": "FAIL_INHERITED_HOME_WARNING",
+    "archive_reimport": "NOT_RUN"
+  },
+  "correction": {
+    "pr": 23,
+    "merge": "169f83f18c644924ef30e6c667b808b85a08edd64f61a52563e29fdb11dad2a1",
+    "scoped_run": 50067026009,
+    "artifact": 17123285938,
+    "sha256": "8815d028edd3af84bdbd1b8d75ee79911ddf413921edfea48852f5b9395dfc05",
+    "manifest_entries_verified": 6,
+    "dpkg_verify_exit": 0,
+    "dpkg_verify_output": "",
+    "regression_run": 50068636454,
+    "tests": 257,
+    "exact_cumulative": "PENDING_SUCCESSOR"
+  },
+  "voice": {
+    "pr": 12,
+    "run": 50067124372,
+    "artifact": 17123486903,
+    "sha256": "15f561799f46dce14cbb3360b40fa413518e298572ee3038d19062f831b0acfb",
+    "manifest_entries_verified": 30,
+    "fresh_asr": "PASS_SCOPED_SYNTHETIC",
+    "read_admissions": 4,
+    "abstentions": 12,
+    "output_exact_matches": 16,
+    "silence_abstention": true,
+    "financial_mutations": 0,
+    "persisted_state_unchanged": true,
+    "publisher_fixture_only": true,
+    "network_isolation": "NOT_ESTABLISHED",
+    "final_image_audio": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "archive": {
+    "pr": 14,
+    "merge": "78e21851c7ae8037519b5a4f7dfe8d174c2f2479260b46f60a70b3b213bb97bd",
+    "red_run": 50069268714,
+    "green_run": 50069569768,
+    "artifact": 17123053199,
+    "sha256": "0601e1e0bfe0e6af62e62ca686c0d90da74743dd212d97fc36fb0e74bf1468a5",
+    "manifest_entries_verified": 3,
+    "tests": 10,
+    "actual_synthetic_docker_save": "PASS",
+    "restored_flow_and_risk_receipt_required": true,
+    "final_delivery_archives": "NOT_GENERATED",
+    "independent_provenance": "NOT_VERIFIED",
+    "distribution_rights": "REVIEW_REQUIRED"
+  },
+  "rollback": {
+    "pr": 22,
+    "merge": "399e2aff59f3592645f69b9aa615f20d0df697576a1596f0855d65cc07952ad9",
+    "native_rehearsal_run": 50069290902
+  },
+  "active_runs": {
+    "50068856883": [
+      {
+        "id": 154358713762,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Acquire exact public inputs and integrate without network"
+        ]
+      }
+    ],
+    "50068856857": [
+      {
+        "id": 154358713663,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Validate exact context and execute actual TLS Chromium reception"
+        ]
+      }
+    ],
+    "50069290902": [
+      {
+        "id": 154360235124,
+        "status": "completed",
+        "conclusion": "success",
+        "active": []
+      },
+      {
+        "id": 154360309582,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Native synthetic install upgrade encrypted database rollback"
+        ]
+      },
+      {
+        "id": 154360309595,
+        "status": "completed",
+        "conclusion": "success",
+        "active": []
+      }
+    ],
+    "50069290919": []
+  },
+  "release_authorized": false
+}
