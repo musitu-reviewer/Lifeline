@@ -1,0 +1,88 @@
+name: Hospitality V4 native PDFKit removal qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-native-pdfkit-removal.yml'
+      - 'ci/native_pdfkit_free_probe.py'
+      - 'ci/parallel-security/pdfkit_source_migration.py'
+      - 'ci/native_financial_renderer_trial.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_erpnext_baseline:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+      credentials:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require actual PDFKit-free installed dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID" = 1498891738
+          test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p native-evidence
+          /home/frappe/frappe-bench/env/bin/python -c 'import importlib.util as u; assert u.find_spec("pdfkit") is None, "PDFKit remains installed in actual publisher environment"'
+          /home/frappe/frappe-bench/env/bin/python -m pip check
+      - name: Exercise native invoice and payment print pipeline on an actual synthetic site
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_WORKFLOW" = 'Hospitality V4 native PDFKit removal qualification'
+          mkdir -p native-evidence
+          python3 ci/github_qualification_context.py native_erpnext_baseline > native-evidence/github-context.json
+          # Derive a short-lived test harness from the existing qualified native
+          # site setup. Do not modify the main financial or release harness.
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          python3 - "$work" <<'PY'
+          import pathlib,sys
+          src=pathlib.Path("ci/native-erpnext-smoke.sh").read_text()
+          anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
+          assert src.count(anchor)==1
+          insertion=r'''
+          test "$GITHUB_WORKFLOW" = 'Hospitality V4 native PDFKit removal qualification'
+          cp "$repo/ci/native_durability.py" "$repo/ci/github_qualification_context.py" "$repo/ci/native_financial_renderer_trial.py" "$repo/ci/native_pdfkit_free_probe.py" "$tmp/"
+          chmod 644 "$tmp/native_durability.py" "$tmp/github_qualification_context.py" "$tmp/native_financial_renderer_trial.py" "$tmp/native_pdfkit_free_probe.py"
+          mkdir "$tmp/durable" "$tmp/durable/renderer-output"
+          chown -R "$frappe_uid:$frappe_gid" "$tmp/durable"
+          chmod 700 "$tmp/durable" "$tmp/durable/renderer-output"
+          as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/renderer-native-record.json"
+          rc=0
+          as_frappe env/bin/python "$tmp/native_pdfkit_free_probe.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --out "$tmp/durable/renderer-output" | tee "$out/renderer-native-probe.log" || rc=$?
+          cp -a "$tmp/durable/renderer-output/." "$out/"
+          exit "$rc"
+          '''
+          p=pathlib.Path(sys.argv[1])/"scoped-native-renderer.sh"
+          p.write_text(src.replace(anchor,anchor+"\n"+insertion))
+          PY
+          sha256sum ci/native-erpnext-smoke.sh "$work/scoped-native-renderer.sh" > native-evidence/test-harness-sha256.txt
+          bash -n "$work/scoped-native-renderer.sh"
+          bash "$work/scoped-native-renderer.sh"
+      - name: Hash scoped evidence
+        if: always()
+        shell: bash
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-pdfkit-removal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
