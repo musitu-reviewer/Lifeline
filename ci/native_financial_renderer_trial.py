@@ -122,8 +122,11 @@ def main():
                 require(isinstance(data,bytes) and data.startswith(b"%PDF-") and len(data)<20*1024*1024,"Invalid native financial PDF")
                 reader=PdfReader(io.BytesIO(data),strict=True)
                 text=" ".join(" ".join(page.extract_text().split()) for page in reader.pages)
-                require(name in text and re.search(r"(?<!\d)15[.,]00(?!\d)",text),"Native document identity or amount absent")
                 (args.out/f"{label}-{kind}.pdf").write_bytes(data)
+                identity_ok=name in text
+                amount_ok=bool(re.search(r"(?<!\d)15[.,]00(?!\d)",text))
+                print(json.dumps({"classification":"SCOPED_NATIVE_PDF_TEXT_READBACK","document":label,"renderer":kind,"pages":len(reader.pages),"voucher_present":identity_ok,"amount_present":amount_ok,"text_sha256":hashlib.sha256(text.encode()).hexdigest(),"release_authorized":False}),flush=True)
+                require(identity_ok and amount_ok,"Native document identity or amount absent: "+label+" "+kind)
                 outputs[kind]={"sha256":hashlib.sha256(data).hexdigest(),"pages":len(reader.pages),"voucher":name,"amount":"15.00"}
             require(outputs["legacy"]["pages"]==outputs["candidate"]["pages"],"Native page-count parity differs")
             rows[label]=outputs
