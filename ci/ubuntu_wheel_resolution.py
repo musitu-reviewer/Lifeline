@@ -43,8 +43,19 @@ def select(row):
         return {**row,"status":"SOURCE_PROVENANCE_REQUIRED"}
     try:
         url="https://pypi.org/pypi/"+urllib.parse.quote(name,safe="")+"/"+urllib.parse.quote(version,safe="")+"/json"
-        with request(url,"pypi.org") as r:
-            raw=r.read(MAX_METADATA+1)
+        # Retry only transient transport failures; validate every recovered
+        # response exactly as before. Permanent errors and identity mismatches
+        # remain fail-closed and are not retried.
+        for attempt in range(1,5):
+            try:
+                with request(url,"pypi.org") as r:
+                    raw=r.read(MAX_METADATA+1)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code not in (408,429,500,502,503,504) or attempt==4:raise
+            except (urllib.error.URLError,TimeoutError,ConnectionError,http.client.IncompleteRead):
+                if attempt==4:raise
+            time.sleep(min(2**attempt,8))
         if len(raw)>MAX_METADATA: raise ValueError("PyPI metadata too large")
         data=json.loads(raw)
         if canonicalize_name(data["info"]["name"])!=name or Version(data["info"]["version"])!=Version(version):
