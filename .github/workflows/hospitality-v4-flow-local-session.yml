@@ -1,0 +1,98 @@
+name: Hospitality V4 scoped Flow offline tenant session qualification
+on:
+  push:
+    branches: [qualification/flow-local-session-20261217]
+    paths: ['.github/workflows/hospitality-v4-flow-local-session.yml','ci/qualify_flow_tenant_session.py']
+permissions:
+  contents: read
+jobs:
+  flow_session:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/flow-local-session-20261217'
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [mock, local]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      FLOW_TEST_MODE: ${{ matrix.mode }}
+      PUBLISHER_IMAGE: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Admit exact synthetic source and acquire publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_EVENT_NAME" = push
+          mkdir flow-evidence
+          git rev-parse HEAD > flow-evidence/source-commit.txt
+          python3 -m py_compile ci/qualify_flow_tenant_session.py
+          docker pull --platform linux/amd64 "$PUBLISHER_IMAGE"
+          docker image inspect --format '{{.Id}}' "$PUBLISHER_IMAGE" > flow-evidence/publisher-image-id.txt
+      - name: Rebuild same pinned Tari model in isolated public-input fixture
+        if: matrix.mode == 'local'
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/lifeline-flow-model.XXXXXXXX")
+          echo "FLOW_MODEL_WORK=$work" >> "$GITHUB_ENV"
+          mkdir "$work/model-work"
+          docker build --platform linux/amd64 -f ci/Dockerfile.tari-models -t lifeline-flow-model-builder:qualification ci
+          common=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -v "$work/model-work:/work:rw" -v "$PWD/ci/tari_models.py:/probe/tari_models.py:ro" -v "$PWD/ci/tari_gateway_model.py:/probe/model.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          docker run "${common[@]}" lifeline-flow-model-builder:qualification /probe/model.py acquire
+          docker run --network none "${common[@]}" lifeline-flow-model-builder:qualification /probe/model.py build
+          cp "$work/model-work/evidence/model-lock.json" "$work/model-work/evidence/gateway-model-build.json" flow-evidence/
+          test "$(sha256sum "$work/model-work/models/Qwen3.5-4B-Q4_K_M.gguf" | cut -d ' ' -f 1)" = 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4
+          test "$(sha256sum "$work/model-work/llama.cpp/build/bin/llama-server" | cut -d ' ' -f 1)" = "$(jq -er .server_sha256 flow-evidence/gateway-model-build.json)"
+          cid=$(docker run -d --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec --memory 6g --cpus 2 --pids-limit 256 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/model-work:/work:ro" --entrypoint /work/llama.cpp/build/bin/llama-server lifeline-flow-model-builder:qualification -m /work/models/Qwen3.5-4B-Q4_K_M.gguf --host 127.0.0.1 --port 8088 --alias lifeline-local -c 2048 -t 2 --parallel 1 --reasoning off --reasoning-budget 0)
+          echo "FLOW_MODEL_CID=$cid" >> "$GITHUB_ENV"
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$cid")" = none
+          test "$(docker inspect --format '{{.HostConfig.Privileged}}' "$cid")" = false
+          test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$cid")" = true
+          docker exec -i "$cid" python3.14 - <<'PY'
+          import http.client,time
+          deadline=time.monotonic()+180
+          while time.monotonic()<deadline:
+              c=http.client.HTTPConnection('127.0.0.1',8088,timeout=2)
+              try:
+                  c.request('GET','/health'); r=c.getresponse(); status=r.status; r.read(4096)
+                  if status==200: break
+              except OSError: pass
+              finally: c.close()
+              time.sleep(1)
+          else: raise SystemExit('Model unavailable')
+          PY
+      - name: Run actual Flow daemon with two disposable isolated tenants
+        shell: bash
+        run: |
+          set -euo pipefail
+          net=none
+          if [ "$FLOW_TEST_MODE" = local ]; then
+            test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$FLOW_MODEL_CID")" = none
+            net="container:$FLOW_MODEL_CID"
+          fi
+          docker run --rm --network "$net" --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777 --memory 4g --cpus 2 --pids-limit 256 --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/ci/qualify_flow_tenant_session.py:/probe/flow.py:ro" --entrypoint /home/frappe/frappe-bench/env/bin/python "$PUBLISHER_IMAGE" /probe/flow.py "$FLOW_TEST_MODE" | tee flow-evidence/session-report.json
+          jq -e '.classification=="SCOPED_FLOW_DAEMON_TENANT_SESSION_NOT_RELEASE" and .two_tenant_partition=="PASS" and .restart_session_persistence=="PASS" and .tools_enabled==0 and .tools_executed==0 and .external_network==false and .release_authorized==false' flow-evidence/session-report.json >/dev/null
+          if [ "$FLOW_TEST_MODE" = local ]; then jq -e '.actual_model_execution=="PASS"' flow-evidence/session-report.json >/dev/null; fi
+      - name: Clean only disposable model fixture
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${FLOW_MODEL_CID:-}" ]; then docker rm -f "$FLOW_MODEL_CID" >/dev/null || true; fi
+          if [ -n "${FLOW_MODEL_WORK:-}" ]; then
+            case "$FLOW_MODEL_WORK" in "$RUNNER_TEMP"/lifeline-flow-model.*) rm -rf "$FLOW_MODEL_WORK";; *) exit 1;; esac
+          fi
+      - name: Hash scoped metadata
+        if: always()
+        run: |
+          if [ -d flow-evidence ]; then (cd flow-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS); fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: flow-${{ matrix.mode }}-session-NOT-RELEASE
+          path: flow-evidence/
+          if-no-files-found: error
+          retention-days: 14
