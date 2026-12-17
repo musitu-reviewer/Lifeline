@@ -1,0 +1,106 @@
+name: Hospitality V4 exact wheel transport regression
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - 'ci/ubuntu_wheel_resolution.py'
+      - '.github/workflows/hospitality-v4-wheel-transport-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transport:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise actual resolver against deterministic synthetic transport failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p wheel-transport-evidence
+          /usr/bin/python3 -c 'import packaging; print(packaging.__version__)' > wheel-transport-evidence/packaging-version.txt
+          PYTHONPATH=ci /usr/bin/python3 - <<'PY' | tee wheel-transport-evidence/test.log
+          import hashlib, io, json, pathlib, tempfile, unittest
+          from urllib.error import URLError, HTTPError
+          from unittest.mock import patch
+          import ubuntu_wheel_resolution as wheel
+
+          class Interrupted(io.BytesIO):
+              def read(self, n=-1):
+                  if self.tell():
+                      raise ConnectionResetError("synthetic interrupted response")
+                  return super().read(3)
+
+          class Transport(unittest.TestCase):
+              def setUp(self):
+                  work=tempfile.TemporaryDirectory()
+                  self.addCleanup(work.cleanup)
+                  root=pathlib.Path(work.name)
+                  (root/"wheels").mkdir()
+                  self.root=root
+                  p=patch.object(wheel,"OUT",root);p.start();self.addCleanup(p.stop)
+                  p=patch.object(wheel.time,"sleep");p.start();self.addCleanup(p.stop)
+                  self.payload=b"synthetic wheel bytes"
+                  self.row={"name":"fixture","version":"1.0","origin":"REGISTRY_OR_UNKNOWN","status":"SELECTED","filename":"fixture-1.0-py3-none-any.whl","size":len(self.payload),"sha256":hashlib.sha256(self.payload).hexdigest(),"url":"https://files.pythonhosted.org/fixture.whl"}
+              def assert_empty(self):
+                  self.assertEqual(list((self.root/"wheels").iterdir()),[])
+              def test_interrupted_body_recovered_without_partial_bytes(self):
+                  with patch.object(wheel,"request",side_effect=[Interrupted(self.payload),io.BytesIO(self.payload)]) as req:
+                      result=wheel.verify(self.row)
+                  self.assertEqual(result["status"],"WHEEL_BYTES_VERIFIED")
+                  self.assertEqual(result["download_attempts"],2)
+                  self.assertEqual(req.call_count,2)
+                  self.assertEqual((self.root/"wheels"/self.row["filename"]).read_bytes(),self.payload)
+                  self.assertEqual(len(list((self.root/"wheels").iterdir())),1)
+              def test_digest_mismatch_is_not_retried_or_published(self):
+                  with patch.object(wheel,"request",return_value=io.BytesIO(b"x"*len(self.payload))) as req:
+                      result=wheel.verify(self.row)
+                  self.assertEqual(result["status"],"WHEEL_VERIFICATION_FAILED")
+                  self.assertEqual(req.call_count,1)
+                  self.assert_empty()
+              def test_transport_exhaustion_is_fail_closed(self):
+                  with patch.object(wheel,"request",side_effect=URLError("temporary failure")) as req:
+                      result=wheel.verify(self.row)
+                  self.assertEqual(result["status"],"WHEEL_VERIFICATION_FAILED")
+                  self.assertEqual(req.call_count,4)
+                  self.assert_empty()
+              def test_existing_file_is_never_overwritten(self):
+                  path=self.root/"wheels"/self.row["filename"]
+                  path.write_bytes(b"existing")
+                  with patch.object(wheel,"request") as req:
+                      result=wheel.verify(self.row)
+                  self.assertEqual(result["status"],"WHEEL_VERIFICATION_FAILED")
+                  self.assertEqual(req.call_count,0)
+                  self.assertEqual(path.read_bytes(),b"existing")
+              def test_metadata_transport_recovery(self):
+                  metadata={"info":{"name":"fixture","version":"1.0"},"urls":[{"packagetype":"bdist_wheel","filename":self.row["filename"],"digests":{"sha256":self.row["sha256"]},"size":self.row["size"],"url":self.row["url"]}]}
+                  with patch.object(wheel,"request",side_effect=[URLError("temporary failure"),io.BytesIO(json.dumps(metadata).encode())]) as req:
+                      result=wheel.select(self.row)
+                  self.assertEqual(result["status"],"SELECTED")
+                  self.assertEqual(req.call_count,2)
+              def test_permanent_metadata_error_not_retried(self):
+                  with patch.object(wheel,"request",side_effect=HTTPError("https://pypi.org",404,"missing",{},None)) as req:
+                      result=wheel.select(self.row)
+                  self.assertEqual(result["status"],"METADATA_ERROR")
+                  self.assertEqual(req.call_count,1)
+
+          unittest.main(verbosity=2)
+          PY
+      - name: Bind regression evidence
+        if: always()
+        run: |
+          if [ -d wheel-transport-evidence ]; then
+            (cd wheel-transport-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: wheel-transport-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: wheel-transport-evidence/
+          if-no-files-found: error
+          retention-days: 14
