@@ -1,0 +1,52 @@
+name: Hospitality V4 scoped native rollback reconciliation
+on:
+  push:
+    branches: [qualification/phase1-native-rollback-reconciliation-20261217]
+    paths: ['.github/workflows/hospitality-v4-native-rollback-reconciliation.yml', '.github/workflows/hospitality-v4-installation-rehearsal.yml', 'ci/native-installation-rehearsal.sh', 'ci/native-erpnext-smoke.sh']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-native-rollback-reconciliation-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact rehearsal source and preserved native admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:lifeline_hospitality)" = '190cb464461173e6de7a6a219ade1d8b09a8a0b0b715bc675318587a552cfa65'
+          mkdir reconciliation-evidence
+          bash -n ci/native-erpnext-smoke.sh
+          bash -n ci/native-installation-rehearsal.sh
+          python3 -m unittest discover -s ci -p test_rollback_pair.py -v 2>&1 | tee reconciliation-evidence/rollback-tests.log
+          python3 - <<'PY'
+          import json,pathlib
+          from hashlib import sha256
+          p=pathlib.Path(".github/workflows/hospitality-v4-installation-rehearsal.yml")
+          source=p.read_text()
+          assert "needs: native_erpnext_baseline" in source
+          assert "require(result[\"same_wheel_pair\"] is True" in source
+          assert "qualification/phase1-native-rollback-reconciliation" not in source
+          assert source.count("github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'")==3
+          begin=source.index("          import json,os,pathlib\n")
+          end=source.index("\n          PY\n",begin)
+          compile("\n".join(l[10:] for l in source[begin:end].splitlines()),"native-pair-comparator","exec")
+          files=[p,pathlib.Path("ci/native-erpnext-smoke.sh"),pathlib.Path("ci/native-installation-rehearsal.sh")]
+          for f in files[1:]:
+              assert "SOURCE_DATE_EPOCH=1704067200 PYTHONHASHSEED=0" in f.read_text()
+          result={"classification":"SCOPED_NATIVE_ROLLBACK_RECONCILIATION_NOT_RELEASE","source_tree":"190cb464461173e6de7a6a219ade1d8b09a8a0b0b715bc675318587a552cfa65","script_syntax":"PASS","comparator_syntax":"PASS","integration_only_admission":"PRESERVED","native_rehearsal":"NOT_RUN","release_authorized":False,"source_sha256":{str(f):sha256(f.read_bytes()).hexdigest() for f in files}}
+          pathlib.Path("reconciliation-evidence/report.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          PY
+          (cd reconciliation-evidence && sha256sum report.json rollback-tests.log > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: rollback-reconciliation-NOT-RELEASE
+          path: reconciliation-evidence/
+          if-no-files-found: error
+          retention-days: 14
