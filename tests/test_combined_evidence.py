@@ -28,3 +28,40 @@ class CombinedEvidenceBindingTests(unittest.TestCase):
     def test_no_release_claim(self):
         self.native["release_authorized"]=True;self.write_native()
         with self.assertRaises(ValueError):bind_image(self.root)
+
+
+class CombinedDistinctPaymentEvidenceTests(unittest.TestCase):
+    def rows(self):
+        return [
+            {"classification":"NATIVE_DISTINCT_FIRST_WAVE","workers":100,
+             "acknowledged":100,"errors":{},"release_authorized":False},
+            {"classification":"SCOPED_NATIVE_DISTINCT_PARTIAL_PAYMENT_WAVE",
+             "first_attempts":100,"distinct_commands":10,"copies_per_command":10,
+             "acknowledged":100,"distinct_connections":100,"parallel_replays":100,
+             "replay_connections":100,"committed_delta":{"Payment Entry":10,"GL Entry":20,
+             "Payment Ledger Entry":10,"Lifeline Command":10,"Lifeline Receipt Intent":10,
+             "Lifeline Shift Payment":10},"outstanding_minor":"0","shift_expected_minor":"5500",
+             "shift_difference_minor":"0","duplicate_records":0,"release_authorized":False}
+        ]
+    def test_distinct_payment_acceptance(self):
+        from verify_combined_evidence import verify_distinct_payments
+        self.assertEqual(verify_distinct_payments(self.rows())["distinct_commands"],10)
+    def test_missing_distinct_wave_rejected(self):
+        from verify_combined_evidence import verify_distinct_payments
+        with self.assertRaises(ValueError):verify_distinct_payments(self.rows()[:1])
+    def test_errors_rejected(self):
+        from verify_combined_evidence import verify_distinct_payments
+        rows=self.rows();rows[0]["errors"]={"error":1}
+        with self.assertRaises(ValueError):verify_distinct_payments(rows)
+    def test_duplicate_postings_rejected(self):
+        from verify_combined_evidence import verify_distinct_payments
+        rows=self.rows();rows[1]["committed_delta"]["Payment Entry"]=11
+        with self.assertRaises(ValueError):verify_distinct_payments(rows)
+    def test_replay_connection_count_rejected(self):
+        from verify_combined_evidence import verify_distinct_payments
+        rows=self.rows();rows[1]["replay_connections"]=99
+        with self.assertRaises(ValueError):verify_distinct_payments(rows)
+    def test_shift_discrepancy_rejected(self):
+        from verify_combined_evidence import verify_distinct_payments
+        rows=self.rows();rows[1]["shift_difference_minor"]="1"
+        with self.assertRaises(ValueError):verify_distinct_payments(rows)
