@@ -3,10 +3,15 @@ Only authenticated PyPI JSON and files.pythonhosted.org; no source execution.
 """
 import concurrent.futures
 import hashlib
+import http.client
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -67,16 +72,33 @@ def select(row):
 def verify(row):
     if row["status"]!="SELECTED":return row
     try:
-        h=hashlib.sha256();size=0
         target=OUT/"wheels"/row["filename"]
         if target.parent!=OUT/"wheels" or not target.name.endswith(".whl"):raise ValueError("Unsafe wheel path")
-        with request(row["url"],"files.pythonhosted.org") as stream, target.open("xb") as dest:
-            while chunk:=stream.read(1024*1024):
-                size+=len(chunk)
-                if size>row["size"]:raise ValueError("Wheel exceeds declared size")
-                h.update(chunk);dest.write(chunk)
-        if size!=row["size"] or h.hexdigest()!=row["sha256"]:raise ValueError("Wheel digest mismatch")
-        return {**row,"status":"WHEEL_BYTES_VERIFIED"}
+        if target.exists() or target.is_symlink():raise ValueError("Unexpected preexisting wheel")
+        # Retry only transient transport failures. Every attempt starts with an
+        # empty private temporary file; no partially downloaded wheel is admitted.
+        for attempt in range(1,5):
+            h=hashlib.sha256();size=0
+            partial=None
+            try:
+                with tempfile.NamedTemporaryFile(dir=target.parent,prefix=".wheel-",delete=False) as dest:
+                    partial=Path(dest.name)
+                    with request(row["url"],"files.pythonhosted.org") as stream:
+                        while chunk:=stream.read(1024*1024):
+                            size+=len(chunk)
+                            if size>row["size"]:raise ValueError("Wheel exceeds declared size")
+                            h.update(chunk);dest.write(chunk)
+                if size!=row["size"] or h.hexdigest()!=row["sha256"]:raise ValueError("Wheel digest mismatch")
+                # Atomic, no-overwrite publication of independently verified bytes.
+                os.link(partial,target)
+                return {**row,"status":"WHEEL_BYTES_VERIFIED","download_attempts":attempt}
+            except urllib.error.HTTPError as e:
+                if e.code not in (408,429,500,502,503,504) or attempt==4:raise
+            except (urllib.error.URLError,TimeoutError,ConnectionError,http.client.IncompleteRead):
+                if attempt==4:raise
+            finally:
+                if partial is not None:partial.unlink(missing_ok=True)
+            time.sleep(min(2**attempt,8))
     except Exception as e:
         return {**row,"status":"WHEEL_VERIFICATION_FAILED","error":type(e).__name__}
 
