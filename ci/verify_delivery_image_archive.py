@@ -34,13 +34,19 @@ def valid_path(name):
 def verify(path, expected_image):
     path = pathlib.Path(path)
     require(path.is_file() and not path.is_symlink(), 'Archive absent or invalid')
+    with path.open('rb') as stream:
+        return verify_stream(stream, expected_image)
+
+
+def verify_stream(stream, expected_image):
     require(isinstance(expected_image, str) and DIGEST.fullmatch(expected_image), 'Invalid expected image ID')
     hex_id = expected_image.split(':')[1]
     config_paths = {hex_id + '.json', 'blobs/sha256/' + hex_id}
     metadata = {}
     seen = set()
     try:
-        with tarfile.open(path, 'r|gz') as archive:
+        stream.seek(0)
+        with tarfile.open(fileobj=stream, mode='r|gz') as archive:
             for member in archive:
                 if member.isdir():
                     continue
@@ -71,7 +77,8 @@ def verify(path, expected_image):
             require(name not in expected or expected[name] == diff, 'Inconsistent repeated layer')
             expected[name] = diff
         found = {}
-        with tarfile.open(path, 'r|gz') as archive:
+        stream.seek(0)
+        with tarfile.open(fileobj=stream, mode='r|gz') as archive:
             for member in archive:
                 if member.name not in expected:
                     continue
