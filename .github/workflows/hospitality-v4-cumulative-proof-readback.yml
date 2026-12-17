@@ -71,6 +71,19 @@ jobs:
                   assert len(s)<20000
                   (out/name).write_text(s)
                   print(name,repr(s))
+          browser=root/'native-browser'
+          browser_files=sorted(str(p.relative_to(browser)) for p in browser.rglob('*') if p.is_file())
+          print('Browser retained evidence filenames:',json.dumps(browser_files))
+          browser_diagnostics=[]
+          if (browser/'browser-result.json').is_file():
+              rows=json.loads((browser/'browser-result.json').read_text())
+              for row in rows:
+                  # Structured synthetic diagnostic only; do not publish URLs,
+                  # page bodies, request headers, credentials or raw browser logs.
+                  safe={k:v for k,v in row.items() if k in ('classification','exception_type','error_type','status','stage','login','verified_tls','title_matches','login_form_present','login_button_present','visible_login_form','browser_sandbox','driver_started','release_authorized') and isinstance(v,(str,bool,int,type(None)))}
+                  browser_diagnostics.append(safe)
+          print('Browser scoped status:',json.dumps(browser_diagnostics,sort_keys=True))
+          (out/'browser-diagnostic.json').write_text(json.dumps(dict(files=browser_files,rows=browser_diagnostics,release_authorized=False),indent=2)+'\n')
           results={}
           for name,probe in {
               'pdfkit':lambda:verify_pdfkit_native(root,image),
