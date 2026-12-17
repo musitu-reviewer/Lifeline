@@ -4,6 +4,8 @@ test "$runtime_mode" = publisher
 test "$GITHUB_WORKFLOW" = 'Hospitality V4 synthetic installation rollback'
 test "$GITHUB_REPOSITORY_ID" = 1498891738
 test "$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)" = "$GITHUB_SHA"
+scenario=${LIFELINE_UPGRADE_SCENARIO:-success}
+case "$scenario" in success|failed-post-migration) ;; *) exit 1;; esac
 prior='65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
 prior_wheel="${wheels[0]}"
 test -f "$prior_wheel"
@@ -48,6 +50,15 @@ fi
 if [ "$upgrade_rc" = 0 ]; then
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$state" --phase replay | tee "$out/install-upgraded-readback.json" || upgrade_rc=$?
 fi
+# Inject a deterministic acceptance failure only after a real successful
+# target install, migration and ledger replay on this disposable site.
+# Natural failures are not treated as the controlled scenario.
+controlled_failure=false
+if [ "$scenario" = failed-post-migration ] && [ "$upgrade_rc" = 0 ]; then
+  controlled_failure=true
+  upgrade_rc=86
+  printf '%s\n' 'SYNTHETIC_POST_MIGRATION_ACCEPTANCE_REJECTED' > "$out/install-controlled-failure.txt"
+fi
 # Always restore the prior version and encrypted pre-upgrade database.
 kill -TERM "$db_pid"; wait "$db_pid"; db_pid=
 test ! -e "$tmp/db/mysql.sock"
@@ -70,22 +81,26 @@ for _ in $(seq 1 30); do redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG &&
 redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$state" --phase replay | tee "$out/install-rollback-readback.json"
 rm -f "$tmp/recovery-private/backup.aesgcm" "$tmp/recovery-key-private/key" "$tmp/prior-site-config.json"
-python3 - "$out" "$prior" "$GITHUB_SHA" "$prior_hash" "$target_hash" "$upgrade_rc" <<'PY'
+python3 - "$out" "$prior" "$GITHUB_SHA" "$prior_hash" "$target_hash" "$upgrade_rc" "$scenario" "$controlled_failure" <<'PY'
 import json,sys
 from pathlib import Path
-out,prior,target,ph,th,rc=sys.argv[1:]
+out,prior,target,ph,th,rc,scenario,controlled=sys.argv[1:]
 root=Path(out)
 before=json.loads((root/"install-prior-backup.json").read_text())
 after=json.loads((root/"install-rollback-restore.json").read_text())
 assert before["ciphertext_sha256"]==after["ciphertext_sha256"] and after["fresh_schema"] is True
-for name in ("install-prior-readback.json","install-rollback-readback.json")+(("install-upgraded-readback.json",) if rc=="0" else ()):
+for name in ("install-prior-readback.json","install-rollback-readback.json")+(("install-upgraded-readback.json",) if rc=="0" or controlled=="true" else ()):
     r=json.loads((root/name).read_text())
     assert r["identical_replays"]==100 and r["duplicate_records"]==0
-report={"classification":"SCOPED_NATIVE_APPLICATION_UPGRADE_ROLLBACK","prior_commit":prior,"target_commit":target,"prior_wheel_sha256":ph,"target_wheel_sha256":th,"upgrade_exit":int(rc),"rollback":"PASS","restored_database":"PASS","replays_each_stage":100,"duplicates":0,"runtime":"PUBLISHER_BASELINE_ONLY","physical_host":"NOT_RUN","production_key_custody":"NOT_RUN","release_authorized":False}
+report={"classification":"SCOPED_NATIVE_APPLICATION_UPGRADE_ROLLBACK","prior_commit":prior,"target_commit":target,"prior_wheel_sha256":ph,"target_wheel_sha256":th,"upgrade_exit":int(rc),"scenario":scenario,"controlled_failure":controlled=="true","rollback":"PASS","restored_database":"PASS","replays_each_stage":100,"duplicates":0,"runtime":"PUBLISHER_BASELINE_ONLY","physical_host":"NOT_RUN","production_key_custody":"NOT_RUN","release_authorized":False}
 (root/"installation-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
-test "$upgrade_rc" = 0
+if [ "$scenario" = failed-post-migration ]; then
+  test "$controlled_failure" = true && test "$upgrade_rc" = 86
+else
+  test "$controlled_failure" = false && test "$upgrade_rc" = 0
+fi
 mkdir "$out/application-package-NOT-RELEASE"
 cp "$prior_wheel" "$out/application-package-NOT-RELEASE/prior-lifeline_hospitality-0.1.0-py3-none-any.whl"
 cp "$target_wheel" "$out/application-package-NOT-RELEASE/target-lifeline_hospitality-0.1.0-py3-none-any.whl"

@@ -27,6 +27,11 @@ jobs:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: [success, failed-post-migration]
     container:
       image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
       credentials:
@@ -36,6 +41,7 @@ jobs:
     env:
       LIFELINE_RUNTIME_MODE: publisher
       LIFELINE_QUALIFICATION_MODE: installation-rehearsal
+      LIFELINE_UPGRADE_SCENARIO: ${{ matrix.scenario }}
     defaults:
       run:
         shell: bash
@@ -62,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: installation-rehearsal-NOT-RELEASE-${{ github.run_id }}-${{ github.run_attempt }}
+          name: installation-rehearsal-NOT-RELEASE-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: native-evidence/
           if-no-files-found: error
           retention-days: 14
