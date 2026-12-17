@@ -19,3 +19,21 @@ def verify_pair(success, failed):
         raise ValueError('Rollback source revisions differ')
     keys = ('prior_wheel_sha256', 'target_wheel_sha256')
     return dict(classification='SCOPED_PAIRED_ROLLBACK_REVIEW_NOT_RELEASE', prior_commit=success['prior_commit'], target_commit=success['target_commit'], success_wheels={k:success[k] for k in keys}, failed_scenario_wheels={k:failed[k] for k in keys}, same_wheel_pair=all(success[k]==failed[k] for k in keys), full_runtime_rollback='NOT_RUN', release_authorized=False)
+
+def verify_triplet(success, failed, interrupted):
+    result = verify_pair(success, failed)
+    if (interrupted.get('scenario') != 'interrupted-post-migration'
+            or interrupted.get('interrupted') is not True
+            or interrupted.get('migration_checkpoint') != 'PASS'
+            or interrupted.get('controlled_failure') is not False
+            or type(interrupted.get('upgrade_exit')) is not int or interrupted['upgrade_exit'] != 143
+            or type(interrupted.get('interrupted_worker_exit')) is not int or interrupted['interrupted_worker_exit'] != 143):
+        raise ValueError('Missing actual interrupted post-migration checkpoint')
+    # Reuse common scoped native recovery, source, count and wheel validation.
+    common = dict(interrupted, scenario='failed-post-migration', upgrade_exit=86, controlled_failure=True)
+    third = verify_pair(success, common)
+    if not result['same_wheel_pair'] or not third['same_wheel_pair']:
+        raise ValueError('Native rehearsal wheel bytes differ')
+    result['interrupted_native_rehearsal'] = 'PASS_SCOPED'
+    result['interrupted_scenario_wheels'] = third['failed_scenario_wheels']
+    return result
