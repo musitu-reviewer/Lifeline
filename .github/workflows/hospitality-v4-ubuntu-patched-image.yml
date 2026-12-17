@@ -36,6 +36,7 @@ on:
       - 'ci/ubuntu_node_bench_cumulative_family_trial.py'
       - 'ci/Dockerfile.tari-runtime-only'
       - 'ci/qualify_flow_runtime_layout.py'
+      - 'ci/qualify_flow_daemon_lifecycle.py'
       - 'ci/qualify_final_runtime_package.sh'
       - 'ci/verify_ubuntu_runtime_image.py'
       - 'ci/ubuntu-runtime-image-scan.sh'
@@ -463,6 +464,20 @@ jobs:
             printf '%s\n' 'No original Pebble executable in reconstructed image; no new service installed.' > "$out/pebble-integration-note.txt"
           fi
           docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/combined-image-id.txt"
+          # Requalify the real daemon on the exact combined image, with
+          # no provisioned tenants, external network or agent execution.
+          flow_rc=0
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/qualify_flow_runtime_layout.py:/probe/qualify_flow_runtime_layout.py:ro" -v "$PWD/ci/qualify_flow_daemon_lifecycle.py:/probe/lifecycle.py:ro" --entrypoint /work/qualified-venv/bin/python "$(cat "$out/combined-image-id.txt")" /probe/lifecycle.py > "$out/flow-lifecycle.json" || flow_rc=$?
+          if [ "$flow_rc" = 0 ]; then
+            jq -e '.classification=="SCOPED_PUBLISHER_FLOW_DAEMON_LIFECYCLE" and .startup=="PASS" and .health=="PASS" and .restart=="PASS" and .shutdown=="PASS" and .idempotent_start=="PASS" and .start_after_stop=="PASS" and .no_effective_capabilities==true and .private_socket==true and .external_network==false and .agent_execution=="NOT_RUN" and .release_authorized==false' "$out/flow-lifecycle.json" >/dev/null || flow_rc=$?
+          fi
+          python3 - "$out" "$flow_rc" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          r={"classification":"EXACT_COMBINED_FLOW_LIFECYCLE","image_id":(p/"combined-image-id.txt").read_text().strip(),"exit":int(sys.argv[2]),"network":"none","agent_execution":"NOT_RUN","release_authorized":False}
+          (p/"flow-lifecycle-identity.json").write_text(json.dumps(r,indent=2)+"\n")
+          PY
+
           desk_probe_rc=0
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/verify_integrated_desk.py:/probe/desk.py:ro" -v "$out/node-bench-evidence:/probe/evidence:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe/desk.py /probe/evidence > "$out/integrated-desk.json" || desk_probe_rc=$?
           media_rc=0
@@ -516,7 +531,7 @@ jobs:
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
           tari_rc=0
           bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
-          test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
+          test "$flow_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
           bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
