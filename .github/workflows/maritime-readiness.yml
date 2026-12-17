@@ -24,7 +24,7 @@ jobs:
                   return None
           opener=urllib.request.build_opener(NoRedirect())
           base='https://api.maritime.sh'
-          allowed={'/api/v1/account/limits','/api/v1/computers','/api/sandboxes/ephemeral'}
+          allowed={'/api/v1/account/limits','/api/v1/computers','/api/sandboxes/ephemeral','/api/billing/metered-usage','/api/billing/machine-types'}
           def get(path,key):
               if path not in allowed or not key or '\n' in key or '\r' in key:
                   return None,'missing_or_invalid_configuration'
@@ -65,6 +65,17 @@ jobs:
               n=count(data,field)
               report[label]={'limits_status':ls,'inventory_status':ds,'inventory_count_on_page':n,'limits':safe_limits(limits)}
               report[label]['pass']=ls=='ok' and ds=='ok' and n is not None
+          usage,us=get('/api/billing/metered-usage',os.environ.get('SANDBOXES_KEY',''))
+          types,ts=get('/api/billing/machine-types',os.environ.get('SANDBOXES_KEY',''))
+          # Only disclose billing totals, not identifiers, credentials or raw payloads.
+          def billing_numbers(value):
+              if not isinstance(value,dict):
+                  return {}
+              return {k:v for k,v in value.items() if isinstance(k,str) and len(k)<64 and
+                      all(c.isalnum() or c=='_' for c in k) and
+                      any(w in k.lower() for w in ('credit','usage','overage','remaining','spent','cost','included','balance','cents')) and type(v) in (int,float)}
+          report['billing']={'status':us,'totals':billing_numbers(usage)}
+          report['machine_types']={'status':ts}
           report['classification']='MARITIME_READ_ONLY_CONNECTIVITY_NOT_HARDWARE_ACCEPTANCE'
           report['machines_created']=0
           report['release_authorized']=False
