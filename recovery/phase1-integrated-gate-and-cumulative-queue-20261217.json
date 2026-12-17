@@ -1,0 +1,50 @@
+{
+  "classification": "INTEGRATED_PHASE1_GATE_FULL_REGRESSION_AND_CUMULATIVE_QUEUE_NOT_RELEASE",
+  "date": "2026-12-17",
+  "integration_head_before_checkpoint": "d0b80a7639272280e1ac64b305d56f93caa1e28ef4c98cc77511954e4d51f377",
+  "owner_review_policy": "53f37f175d5e7e10d00533983bfa12efdcb7c661e470dc3c1cd9fe5e0a89f413",
+  "merged_candidate": {
+    "pr": 19,
+    "commit": "5ab1be3da12ef913c9d722cd99e5005eaa350fa4fa9bcad31448e83e4ac31a97",
+    "security_gate": "INTEGRATED",
+    "flow_exact_pair_harness": "INTEGRATED"
+  },
+  "regression": {
+    "initial_run": 50050436280,
+    "initial_errors": 36,
+    "corrective_pr": 21,
+    "corrective_merge": "d0b80a7639272280e1ac64b305d56f93caa1e28ef4c98cc77511954e4d51f377",
+    "isolated_run": 50050887033,
+    "postmerge_run": 50051069328,
+    "python_tests": 257,
+    "python_errors": 0,
+    "browser_request_tests": 8,
+    "pdf_extraction": "PASS",
+    "snapshot": "PASS"
+  },
+  "previous_image_diagnostic": {
+    "run": 50048811748,
+    "artifact": 17112672968,
+    "sha256": "363ee85a548c141013500777af8b65269f5eb4bcfd84b5873cfb2c7aa7dcfcd3",
+    "manifest_entries_verified": 1,
+    "source_evidence_files_reviewed": 248,
+    "source_run": 50032748906,
+    "exact_app": "sha256:0d74ea6af3c7bf9c5af0e46fa538ae6777aafedf897e7750be462fb801328b80",
+    "scoped_functional": "PASS",
+    "strict_security": "FAIL",
+    "new_policy_on_this_image": "NOT_RUN"
+  },
+  "new_cumulative": {
+    "run": 50050436059,
+    "source": "5ab1be3da12ef913c9d722cd99e5005eaa350fa4fa9bcad31448e83e4ac31a97",
+    "status": "pending",
+    "actual_final_image_acceptance": "NOT_RUN"
+  },
+  "archive_regression": {
+    "run": 50050436163,
+    "status": "PASS_SCOPED_SYNTHETIC",
+    "actual_application_and_model_archives": "NOT_GENERATED_OR_RESTORED"
+  },
+  "voice_exact_image": "NOT_RUN",
+  "production_release_authorized": false
+}
