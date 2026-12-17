@@ -51,6 +51,7 @@ def contents(c):
 
 
 def turn(c, message, wanted):
+    previous=sum(r['type']=='assistant_message' for r in contents(c))
     require(request(c,'POST',f'/sessions/{SESSION}/run',json={'message':message,'attachments':[]})['status']=='started',
             'Run not started')
     deadline = time.monotonic() + 90
@@ -59,7 +60,7 @@ def turn(c, message, wanted):
         if not state['running']:
             rows=contents(c)
             answers=[r for r in rows if r['type']=='assistant_message']
-            if answers:
+            if len(answers)>previous:
                 text=''.join(x['text'] for x in answers[-1]['content'] if x.get('type')=='text').strip()
                 require(text.strip('"')==wanted, 'Unexpected model answer')
                 return rows
