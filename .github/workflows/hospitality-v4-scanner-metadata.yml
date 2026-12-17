@@ -2,7 +2,7 @@ name: Hospitality V4 scoped scanner metadata reconciliation
 on:
   push:
     branches: [qualification/phase1-scanner-metadata-and-banking-20261217]
-    paths: ['ci/phase1_risk.py','ci/test_phase1_risk.py','ci/stage_delivery_candidate.py','ci/test_delivery_archive_gate.py','ci/native_browser_acceptance.py','.github/workflows/hospitality-v4-scanner-metadata.yml']
+    paths: ['tests/test_cumulative_stage_gate.py','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','ci/phase1_risk.py','ci/test_phase1_risk.py','ci/stage_delivery_candidate.py','ci/test_delivery_archive_gate.py','ci/native_browser_acceptance.py','.github/workflows/hospitality-v4-scanner-metadata.yml']
 permissions:
   contents: read
   actions: read
@@ -30,3 +30,6 @@ jobs:
           python3 -m unittest discover -s ci -p test_delivery_archive_gate.py -v
           python3 -m unittest discover -s tests -v
           python3 -m py_compile ci/native_browser_acceptance.py
+          python3 -m unittest discover -s ci -p test_verify_delivery_image_archive.py -v
+          python3 -m unittest discover -s ci -p test_stage_delivery_candidate.py -v
+          node --test --test-reporter=tap tests/browser_pending_request.test.cjs
