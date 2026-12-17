@@ -1,0 +1,96 @@
+{
+  "classification": "OBSERVED_SAME_IMAGE_SYNTHETIC_RUNTIME_CHECKPOINT_NOT_RELEASE",
+  "source_commit": "9321f3b33c46b950482f74bc8d9803f963b4fe88045b419c93ebad8a4556164a",
+  "run": 49927952489,
+  "job": 153886552373,
+  "artifact": 17062822123,
+  "artifact_digest": "sha256:6ab3bd1e19e4d5ae1628b979025b042593c478f09eaf9314745245f6d388a3d6",
+  "image_id": "sha256:bd216af61250e20ebd9348f5c58446cb6d315700fe1d85b26c3fcdc924c7d816",
+  "native": {
+    "frappe": "16.65.0",
+    "erpnext": "16.63.0",
+    "lifeline": "0.1.0",
+    "site_initialization": "PASS",
+    "native_exit": 0,
+    "network": "none",
+    "packages_reinstalled": false,
+    "flow_server": "NOT_RUNNING_PERMISSION_DENIED",
+    "scheduler": "DISABLED_SYNTHETIC"
+  },
+  "finance": {
+    "same_key_first": 100,
+    "same_key_replay": 100,
+    "distinct_key_first": 100,
+    "distinct_key_replay": 100,
+    "distinct_commands": 10,
+    "first_errors": [],
+    "duplicates": 0,
+    "shift_difference_minor": "0",
+    "outstanding_minor": "0",
+    "lost_ack": "PASS",
+    "precommit_rollback": "PASS"
+  },
+  "recovery": {
+    "database": "PASS",
+    "attachments": "PASS",
+    "tamper_rejected": true,
+    "physical_host": "NOT_RUN"
+  },
+  "browser": {
+    "classification_observed": "ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION",
+    "independent_full_field_review": "PENDING"
+  },
+  "tari": {
+    "model_image_id": "sha256:66eb4f29c47d1f42f14454d343fb2e3cc5572740c736512ce66293682d20887b",
+    "native_authority": "PASS",
+    "app_network": "none",
+    "model_network": "none",
+    "financial_mutations": 0,
+    "unsupported_requests_denied": 3,
+    "unauthorized_actors_denied": 2,
+    "request_latency_ms": [
+      1528.584,
+      1370.718,
+      1590.89,
+      1461.142,
+      1396.125
+    ],
+    "sidecar_severe_counts": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    },
+    "static_cpp_dependency_audit": "NOT_ESTABLISHED",
+    "physical_audio": "NOT_RUN"
+  },
+  "app_security": {
+    "trivy": {
+      "critical": 4,
+      "high": 10
+    },
+    "grype": {
+      "critical": 0,
+      "high": 9
+    },
+    "ignored_records": 0,
+    "secret_count": 0,
+    "reported_inventory_coverage_missing": 0,
+    "legacy_setuptools": "PRESENT",
+    "gate": false
+  },
+  "failed_bootstrap_trial": {
+    "run": 49929278387,
+    "artifact": 17058174960,
+    "artifact_digest": "sha256:a4a5f13f749df10aeac0e2886a04fcc075932a8a0563568886c97c2b36cf06b7",
+    "reason": "Legacy bootstrap remains in scoped scanner inventory"
+  },
+  "independent_artifact_review_run": 49977966140,
+  "evidence_boundary": "Completed job log and artifact metadata observed; full archive rehash and browser field verification delegated to explicit independent GitHub review, not yet established",
+  "image_archive_retained": false,
+  "release_authorized": false
+}
