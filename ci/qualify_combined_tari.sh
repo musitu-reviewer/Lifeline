@@ -91,3 +91,4 @@ report={"classification":"EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY","app_image_id":
 print(json.dumps(report))
 PY
 bash ci/qualify_combined_flow_pair.sh "$expected" "$modelimage" "$work/bridge" "$evidence"
+bash ci/qualify_combined_flow_site.sh "$expected" "$modelimage" "$work/bridge" "$evidence"
