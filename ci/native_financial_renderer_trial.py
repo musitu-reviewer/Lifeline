@@ -134,6 +134,13 @@ def main():
             calls["pluto"]+=1
             return old_fetch(*a,**k)
         # Existing native ERPNext permission machinery is authoritative.
+        # Opt-in native Print Style, restricted to the payment document
+        # under this disposable test. Preserve original default print style.
+        style_name="LIFELINE Synthetic Payment Reference Pagination"
+        style_css='@media print { .section-break:has([data-fieldname="references"]) { break-before: page !important; page-break-before: always !important; } }'
+        require(not frappe.db.exists("Print Style",style_name),"Unexpected fixture print style")
+        frappe.get_doc({"doctype":"Print Style","print_style_name":style_name,"css":style_css,"disabled":0,"standard":0}).insert()
+        frappe.db.commit()
         frappe.set_user(ACTOR)
         from frappe.utils.pdf_generator.page import read_local_resource
         asset_checks={}
@@ -172,10 +179,29 @@ def main():
             # native paper choices. Do not invent margins or pad pages.
             candidate_options={**baseline_layout,"block-external-requests":True}
             (args.out/f"{label}-native-layout-options.json").write_text(json.dumps({"legacy_layout":baseline_layout,"candidate_layout":candidate_options,"release_authorized":False},indent=2)+"\n")
+            selected_style=None
+            reference=state["invoice"]["invoice_id"]
+            if label=="payment":
+                from bs4 import BeautifulSoup
+                # Verify the legacy page boundary is the native reference
+                # section before applying the style. If not, stop rather
+                # than invent a page or move unrelated financial fields.
+                legacy_pages=PdfReader(io.BytesIO(prior),strict=True).pages
+                pattern=r"(?<![A-Za-z0-9-])"+r"\s*".join(re.escape(c) for c in reference)+r"(?![A-Za-z0-9-])"
+                membership=[bool(re.search(pattern," ".join(p.extract_text().split()))) for p in legacy_pages]
+                require(membership==[False,True],"Reference section is not the observed legacy page boundary")
+                frappe.local.form_dict=frappe._dict()
+                html=frappe.get_print(doctype,name,as_pdf=False,no_letterhead=1,style=style_name,pdf_generator="PlutoPrint")
+                soup=BeautifulSoup(html,"html.parser")
+                sections=soup.select('.section-break:has([data-fieldname="references"])')
+                require(len(sections)==1 and reference in sections[0].get_text(" ",strip=True),"Native reference section not uniquely identified")
+                require(style_css in html,"Native print style not applied")
+                selected_style=style_name
+                (args.out/"payment-pagination-style.json").write_text(json.dumps({"legacy_reference_pages":membership,"css":style_css,"native_section_count":len(sections),"release_authorized":False},indent=2)+"\n")
             try:
                 pdfkit.from_string=legacy;pdf.get_chrome_pdf=chrome;pluto.local_resource_fetcher=fetcher
                 frappe.local.form_dict=frappe._dict()
-                candidate=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="PlutoPrint",pdf_options=dict(candidate_options))
+                candidate=frappe.get_print(doctype,name,as_pdf=True,no_letterhead=1,pdf_generator="PlutoPrint",style=selected_style,pdf_options=dict(candidate_options))
             finally:
                 pdfkit.from_string=old_pdfkit;pdf.get_chrome_pdf=old_chrome;pluto.local_resource_fetcher=old_fetch
             outputs={}
@@ -195,6 +221,15 @@ def main():
                 require(identity_ok and amount_ok,"Native document identity or amount absent: "+label+" "+kind)
                 outputs[kind]={"sha256":hashlib.sha256(data).hexdigest(),"pages":len(reader.pages),"voucher":name,"amount":"15.00","page_geometry":geometry}
             require(outputs["legacy"]["pages"]==outputs["candidate"]["pages"],"Native page-count parity differs")
+            if label=="payment":
+                actual=PdfReader(io.BytesIO(candidate),strict=True)
+                reference_pages=[bool(re.search(pattern," ".join(p.extract_text().split()))) for p in actual.pages]
+                require(reference_pages==membership,"Payment reference page placement differs")
+                # Independently require the reference and amount to appear in
+                # the same respective page positions as the legacy output.
+                money=r"(?<!\d)15[.,]00(?!\d)"
+                require([bool(re.search(money," ".join(p.extract_text().split()))) for p in actual.pages]==[bool(re.search(money," ".join(p.extract_text().split()))) for p in legacy_pages],"Payment amount page placement differs")
+
             for old,new in zip(outputs["legacy"]["page_geometry"],outputs["candidate"]["page_geometry"]):
                 require(all(abs(old[k]-new[k])<=1.0 for k in ("width_pt","height_pt")),"Native paper geometry differs")
             rows[label]=outputs
@@ -207,7 +242,7 @@ def main():
         require(denied,"Guest unexpectedly permitted financial print")
         frappe.set_user("Administrator")
         require(count(frappe)==before and verify(frappe,state)==ledger,"Print operation changed financial records")
-        report={"classification":"SCOPED_NATIVE_FINANCIAL_RENDERER_MIGRATION","renderer":"PlutoPrint","renderer_version":version("plutoprint"),"documents":rows,"fallback_calls":calls,"guest_denied":True,"financial_mutations":0,"native_folio":"NOT_RUN","physical_print":"NOT_RUN","pdfkit_removed":False,"release_authorized":False}
+        report={"classification":"SCOPED_NATIVE_FINANCIAL_RENDERER_MIGRATION","renderer":"PlutoPrint","renderer_version":version("plutoprint"),"documents":rows,"fallback_calls":calls,"guest_denied":True,"financial_mutations":0,"payment_print_style":"SCOPED_CANDIDATE","default_print_style_changed":False,"native_folio":"NOT_RUN","physical_print":"NOT_RUN","pdfkit_removed":False,"release_authorized":False}
         (args.out/"native-renderer-report.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps(report))
     finally:
