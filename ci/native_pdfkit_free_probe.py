@@ -152,7 +152,12 @@ def main():
                 "enable_auto_email":0,"primary_mandatory":0,"include_ageing":0,
                 "customers":[{"customer":customer.name,"customer_name":customer.customer_name}]})
             statement.name="LIFELINE SYNTHETIC STATEMENT QUALIFICATION"
-            statement.insert()
+            # ERPNext 16.63.0 uses Prompt naming for this DocType. Supply a
+            # unique synthetic name through the normal document insertion API.
+            statement_name="LIFELINE-SYNTHETIC-STATEMENT-"+secrets.token_hex(8)
+            require(not frappe.db.exists(statement.doctype,statement_name),"Synthetic statement name already exists")
+            statement.insert(set_name=statement_name)
+            require(statement.name==statement_name,"Native statement name differs")
             statement.check_permission("read")
             native_rows=get_statement_dict(statement,get_statement_dict=True)[customer.name][0]
             from lifeline_hospitality import policy
