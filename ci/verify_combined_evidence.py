@@ -16,6 +16,17 @@ def bind_image(root):
             "Native financial runtime not qualified")
     return values[0]
 
+def verify_distinct_payments(rows):
+    first=one(rows,"NATIVE_DISTINCT_FIRST_WAVE")
+    wave=one(rows,"SCOPED_NATIVE_DISTINCT_PARTIAL_PAYMENT_WAVE")
+    require(all(type(first.get(k)) is int and first[k]==100 for k in ("workers","acknowledged")) and first.get("errors")=={},"Distinct first wave failed")
+    require(all(type(wave.get(k)) is int and wave[k]==100 for k in ("first_attempts","acknowledged","distinct_connections","parallel_replays","replay_connections")),"Distinct concurrency or replay incomplete")
+    require(type(wave.get("distinct_commands")) is int and wave["distinct_commands"]==10 and type(wave.get("copies_per_command")) is int and wave["copies_per_command"]==10,"Unexpected distinct command grouping")
+    expected={"Payment Entry":10,"GL Entry":20,"Payment Ledger Entry":10,"Lifeline Command":10,"Lifeline Receipt Intent":10,"Lifeline Shift Payment":10}
+    require(wave.get("committed_delta")==expected and all(type(v) is int for v in wave["committed_delta"].values()),"Unexpected distinct posting delta")
+    require(wave.get("outstanding_minor")==wave.get("shift_difference_minor")=="0" and wave.get("shift_expected_minor")=="5500" and type(wave.get("duplicate_records")) is int and wave["duplicate_records"]==0,"Distinct payment reconciliation failed")
+    return wave
+
 def review(root):
     files=inventory(root)
     image=bind_image(root)
@@ -38,7 +49,9 @@ def review(root):
     require(media["exact_extension"]==media["system_ffmpeg_linkage"]=="PASS" and
             media["image_formats"]==4 and media["video_frames"]==10,"Media incomplete")
     f=root/"native-financial"
-    concurrency=one([json.loads(line) for line in (f/"native-concurrency.json").read_text().splitlines() if line.strip()],
+    rows=[json.loads(line) for line in (f/"native-concurrency.json").read_text().splitlines() if line.strip()]
+    distinct=verify_distinct_payments(rows)
+    concurrency=one(rows,
                     "SCOPED_NATIVE_CONCURRENT_PAYMENT")
     require(all(concurrency[k]==100 for k in ("first_attempts","first_distinct_connections","first_acknowledged",
             "parallel_replay_requests","replay_distinct_connections")) and
@@ -96,7 +109,7 @@ def review(root):
     check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
-            "finance":"PASS","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
+            "finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
             "offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 
