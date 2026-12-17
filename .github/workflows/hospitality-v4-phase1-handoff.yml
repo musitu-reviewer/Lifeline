@@ -1,0 +1,33 @@
+name: Hospitality V4 Phase 1 public handoff preparation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - 'ci/prepare_phase1_handoff.py'
+      - 'tests/test_phase1_handoff.py'
+      - '.github/workflows/hospitality-v4-phase1-handoff.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test and generate public documentation only
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_phase1_handoff.py -v
+          mkdir handoff-preparation
+          python3 ci/prepare_phase1_handoff.py "$PWD" handoff-preparation/LIFELINE-V4-PHASE1-PREPARATION-NOT-RELEASE.zip "$GITHUB_SHA" > handoff-preparation/report.json
+          (cd handoff-preparation && sha256sum *.zip report.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: phase1-public-handoff-preparation
+          path: handoff-preparation/
+          if-no-files-found: error
+          retention-days: 14
