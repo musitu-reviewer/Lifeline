@@ -1,0 +1,85 @@
+{
+  "classification": "PHASE1_EXACT_PACKAGE_PROOF_SCANNER_METADATA_RECONCILIATION_NOT_RELEASE",
+  "date": "2026-12-17",
+  "integration_head_before_checkpoint": "4f2471973efc8ce020ea77a180b749f55fc02d3bbfed793db73fc8f817035231",
+  "previous_checkpoint": "f68329e81896747f2e3e29cb76dfe65bd9b915047dfb17537f6a4d7b1a20630f",
+  "cumulative": {
+    "run": 50069290919,
+    "artifact": 17132933561,
+    "sha256": "aeab2bb12bed8e5197bb500c8fb41c021578824fe457eb4260aa9e893d2c4ab6",
+    "verified_manifest_files": 246,
+    "app_image_id": "sha256:0fc53ebdd13eb188c83109223c466c686ca2eeeb580e0f46bf03f141f321af48",
+    "model_image_id": "sha256:721568e68947003a0e08974192d343bafe07dffe2e2c444b38f0c0fc0bac5d85",
+    "raw_counts": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 2
+      }
+    },
+    "package_proof": "PASS",
+    "old_policy_disposition": "FAIL_SCANNER_DIFFERENCE",
+    "browser_failure": {
+      "stage": "banking_browser",
+      "exception": "TimeoutException",
+      "root_cause": "NOT_ESTABLISHED"
+    },
+    "financial_native_exit": 0,
+    "banking_native_exit": 0,
+    "scheduler_native_exit": 0,
+    "flow_exact_pair": "PASS_SCOPED",
+    "model_security": "PASS_SCOPED",
+    "archive_reimport": "NOT_RUN"
+  },
+  "correction": {
+    "pr": 25,
+    "merge": "4f2471973efc8ce020ea77a180b749f55fc02d3bbfed793db73fc8f817035231",
+    "red_run": 50095608617,
+    "green_run": 50096239099,
+    "raw_risk_tests": 6,
+    "receipt_tests": 5,
+    "full_python_tests": 264,
+    "archive_content_tests": 5,
+    "staging_tests": 1,
+    "browser_request_tests": 8,
+    "scope": "Observed zero-versus-two named residual identities only, mandatory exact signed proof; no suppression",
+    "browser_diagnostics": "MORE_PRECISE_STAGE_AND_BOUNDED_PREFLIGHT_ONLY",
+    "stage_gate": "FAIL_CLOSED_ON_ALL_14_STAGES",
+    "actual_successor_qualification": "NOT_YET_ESTABLISHED"
+  },
+  "voice": {
+    "pr": 12,
+    "merge": "383d6264dd04fb16947395f924cf87aa5f48e6eefa5682a595118ce6b99f09bc",
+    "publisher_speech": "PASS_SCOPED",
+    "final_image_audio": "NOT_RUN"
+  },
+  "rollback": {
+    "run": 50069290902,
+    "status": "PASS_SCOPED_SAME_WHEELS",
+    "full_runtime": "NOT_RUN"
+  },
+  "successor_runs": [
+    {
+      "id": 50096807197,
+      "name": "Hospitality V4 Ubuntu patched service image integration",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 50096807222,
+      "name": "Hospitality V4 GitHub qualification bootstrap",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 50096807352,
+      "name": "Hospitality V4 recovered native browser qualification",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "production_release_authorized": false
+}
