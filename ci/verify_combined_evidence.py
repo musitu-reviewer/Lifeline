@@ -27,9 +27,31 @@ def verify_distinct_payments(rows):
     require(wave.get("outstanding_minor")==wave.get("shift_difference_minor")=="0" and wave.get("shift_expected_minor")=="5500" and type(wave.get("duplicate_records")) is int and wave["duplicate_records"]==0,"Distinct payment reconciliation failed")
     return wave
 
+def verify_flow_lifecycle(root,image):
+    require(all((root/name).is_file() for name in ("flow-lifecycle.json","flow-lifecycle-identity.json")),
+            "Flow lifecycle evidence missing")
+    identity=read(root,"flow-lifecycle-identity.json")
+    report=read(root,"flow-lifecycle.json")
+    require(identity.get("classification")=="EXACT_COMBINED_FLOW_LIFECYCLE" and
+            identity.get("release_authorized") is False and identity.get("image_id")==image and
+            type(identity.get("exit")) is int and identity["exit"]==0 and
+            identity.get("network")=="none" and identity.get("agent_execution")=="NOT_RUN",
+            "Flow lifecycle image identity or runtime isolation differs")
+    require(report.get("classification")=="SCOPED_PUBLISHER_FLOW_DAEMON_LIFECYCLE" and
+            report.get("release_authorized") is False and all(report.get(k)=="PASS" for k in
+            ("startup","health","idempotent_start","restart","shutdown","start_after_stop","nonroot_uid_gid")) and
+            report.get("no_effective_capabilities") is True and report.get("private_socket") is True and
+            report.get("external_network") is False and report.get("state_directory_marker_preserved") is True and
+            report.get("agent_execution")=="NOT_RUN" and report.get("tenant_session_persistence")=="NOT_RUN" and
+            report.get("scheduler")=="NOT_RUN" and report.get("final_image")=="NOT_RUN" and
+            report.get("unprovisioned_read_denied_statuses")==[401,401,401],
+            "Flow lifecycle restricted daemon evidence incomplete")
+    return report
+
 def review(root):
     files=inventory(root)
     image=bind_image(root)
+    verify_flow_lifecycle(root,image)
     scan=read(root,"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
     require(scan["image_security_gate"] is True and scan["secret_count"]==0 and
             scan["ignored_records"]==0 and not any(scan["missing_coverage"].values()) and scan["runtime_exit"]==0,
@@ -110,7 +132,7 @@ def review(root):
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
             "finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
-            "offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
+            "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_scheduler":"NOT_RUN","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 
 if __name__=="__main__":
