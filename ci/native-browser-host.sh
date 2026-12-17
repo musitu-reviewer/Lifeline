@@ -112,3 +112,25 @@ docker exec "$name" touch /tmp/lifeline-browser-handoff/accepted
 wait "$fixture_pid"
 docker cp "$name:/qualification/native-evidence/." "$out/"
 test -s "$out/browser-readback.json"
+# Only export the eight explicitly admitted PNGs after native DB readback.
+# Do not export the browser profile, credentials, CA, or raw logs.
+python3 - "$work/approved-screenshots" "$out/screenshots" <<'PY'
+import hashlib,json,pathlib,shutil,sys
+from ci.native_browser_acceptance import SCREENSHOT_LABELS
+src,dst=map(pathlib.Path,sys.argv[1:])
+manifest=src/"screenshots.json"
+assert src.is_dir() and not src.is_symlink() and manifest.is_file() and not manifest.is_symlink()
+report=json.loads(manifest.read_text())
+assert report["classification"]=="ACTUAL_SYNTHETIC_RECEPTION_VIEWPORT_EVIDENCE" and report["release_authorized"] is False
+names=[label+".png" for label in SCREENSHOT_LABELS]
+assert [r["file"] for r in report["screenshots"]]==names
+assert {p.name for p in src.iterdir()}==set(names+["screenshots.json"])
+for row in report["screenshots"]:
+    p=src/row["file"]
+    assert p.is_file() and not p.is_symlink()
+    data=p.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data)==row["bytes"] and hashlib.sha256(data).hexdigest()==row["sha256"]
+dst.mkdir()
+for name in names+["screenshots.json"]:shutil.copyfile(src/name,dst/name)
+print("Eight synthetic viewport captures independently hash-verified")
+PY

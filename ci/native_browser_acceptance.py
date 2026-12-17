@@ -1,5 +1,6 @@
 """Actual sandboxed Chromium browser and real native database on an isolated CI fixture."""
-import argparse,datetime as dt,json,os,pathlib,secrets,shutil,sys
+import argparse,datetime as dt,hashlib,json,os,pathlib,secrets,shutil,sys
+from urllib.parse import urlsplit
 SITE="lifeline-v4.test"
 ACTOR="reception@example.test"
 COMPANY="LIFELINE SYNTHETIC"
@@ -7,6 +8,27 @@ GUEST_CUSTOMER="LIFELINE SYNTHETIC GUEST"
 
 def require(v,msg):
     if not v:raise ValueError(msg)
+
+SCREENSHOT_LABELS=("01-room-board","02-active-stay","03-outstanding-folio","04-partial-payment","05-settled-folio","06-closed-shift","07-overdue-alert","08-acknowledged-alert")
+def capture_synthetic_view(driver,root,label):
+    """Preserve actual browser viewport bytes, never an unadmitted page."""
+    require(label in SCREENSHOT_LABELS,"Unexpected screenshot label")
+    require(root.is_dir() and not root.is_symlink(),"Invalid evidence directory")
+    path=root/(label+".png")
+    require(not path.exists() and not path.is_symlink(),"Screenshot already exists")
+    url=urlsplit(driver.current_url)
+    require(url.scheme=="https" and url.netloc=="lifeline-v4.test:18080" and
+            url.path in ("/app/lifeline-reception","/desk/lifeline-reception") and not url.query and not url.fragment,
+            "Screenshot requires native synthetic reception route")
+    require(driver.execute_script("""return document.body.innerText.includes('SYNTHETIC ONLY') &&
+      document.body.innerText.includes('Connected to synthetic site') &&
+      !Array.from(document.querySelectorAll('input[type=password]')).some(e=>e.getClientRects().length) &&
+      !document.querySelector('iframe');""") is True,"Synthetic page admission required before capture")
+    data=driver.get_screenshot_as_png()
+    require(isinstance(data,bytes) and data.startswith(b"\x89PNG\r\n\x1a\n") and 32<len(data)<=8*1024*1024,
+            "Invalid or oversized screenshot")
+    with path.open("xb") as f:f.write(data)
+    return {"file":path.name,"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data)}
 
 def configure(args):
     from github_browser_context import validate
@@ -213,7 +235,16 @@ def browser(args):
                 logs.append({"level":row.get("level"),"message":msg[:250]})
             print(json.dumps({"classification":"SYNTHETIC_DESK_DIAGNOSTICS","page":info,"read_only_room_board":status,"console":logs[-20:]}),flush=True)
             raise
+        screenshots=[]
+        screenshot_dir=args.work/"approved-screenshots"
+        if host_mode:screenshot_dir.mkdir(mode=0o700)
+        def screenshot(label,focus=None):
+            if not host_mode:return
+            if focus is not None:
+                driver.execute_script("arguments[0].scrollIntoView({block:'center',inline:'nearest'});",focus)
+            screenshots.append(capture_synthetic_view(driver,screenshot_dir,label))
         card=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]")))
+        screenshot("01-room-board",card)
         due=(dt.datetime.now(dt.timezone(dt.timedelta(hours=2)))+dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
         field=card.find_element(By.CSS_SELECTOR,"input[type=datetime-local]")
         # Browser-native input value plus events; no direct mutation RPC.
@@ -253,6 +284,7 @@ def browser(args):
             click_room("View native folio")
             wait.until(lambda d:expected in room_card().find_element(By.CSS_SELECTOR,"[aria-label='Native folio balance']").text)
         read_folio("Unbilled — no native invoice")
+        screenshot("02-active-stay",room_card())
         def enter_money(label,value):
             locator=(By.XPATH,"//label[normalize-space()='"+label+"']")
             label_node=wait.until(EC.visibility_of_element_located(locator))
@@ -264,6 +296,7 @@ def browser(args):
         click_room("Create synthetic invoice");confirm()
         wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'Native invoice:')]")))
         read_folio("Billed: USD 15.00 · Outstanding: USD 15.00 · OUTSTANDING")
+        screenshot("03-outstanding-folio",room_card())
         def receive(amount,expected):
             enter_money("Collection amount (USD minor units)",amount)
             old=room_card().find_element(By.CSS_SELECTOR,"[aria-label='Native folio balance']")
@@ -273,10 +306,12 @@ def browser(args):
             wait.until(EC.staleness_of(old))
             read_folio(expected)
         receive("500","Billed: USD 15.00 · Outstanding: USD 10.00 · OUTSTANDING")
+        screenshot("04-partial-payment",room_card())
         receive("1000","Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
         driver.refresh()
         wait.until(EC.visibility_of_element_located(binding))
         read_folio("Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
+        screenshot("05-settled-folio",room_card())
         # Staff checkout is explicit and follows authoritative settlement.
         click_room("Checkout → dirty");confirm()
         dirty=(By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[normalize-space()='DIRTY']")
@@ -288,6 +323,7 @@ def browser(args):
         driver.refresh()
         wait.until(EC.visibility_of_element_located(dirty))
         wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Open shift']")))
+        screenshot("06-closed-shift",room_card())
         # A separate unbilled room exercises the real worker-to-visible-alert path.
         # The deadline input admits minute precision; choose a future minute at
         # least 30 seconds away. Browser and database share the runner clock.
@@ -316,11 +352,20 @@ def browser(args):
         visual_lag_us=int((seen-due_utc).total_seconds()*1_000_000)
         require(0<=visual_lag_us<=5_000_000,"Five-second native visual alert SLO failed")
         require(driver.find_element(*occupied1).is_displayed(),"Overdue room must remain occupied")
+        screenshot("07-overdue-alert",wait.until(EC.element_to_be_clickable(alert_locator)))
         wait.until(EC.element_to_be_clickable(alert_locator)).click();confirm()
         wait.until(EC.invisibility_of_element_located(alert_locator))
         driver.refresh()
         wait.until(EC.visibility_of_element_located(occupied1))
         require(not driver.find_elements(*alert_locator),"Acknowledged occurrence reappeared after reload")
+        screenshot("08-acknowledged-alert",wait.until(EC.visibility_of_element_located(occupied1)))
+        if host_mode:
+            require([r["file"] for r in screenshots]==[x+".png" for x in SCREENSHOT_LABELS],"Incomplete browser screenshot evidence")
+            from github_browser_context import validate
+            context=validate(os.environ)
+            (screenshot_dir/"screenshots.json").write_text(json.dumps({
+                "classification":"ACTUAL_SYNTHETIC_RECEPTION_VIEWPORT_EVIDENCE",
+                "context":context,"screenshots":screenshots,"release_authorized":False},indent=2)+"\n")
         print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","native_visual_alert":"PASS","visual_alert_lag_us":visual_lag_us,"visual_alert_acknowledgment":"PASS","visual_alert_reload":"PASS","physical_audio":"NOT_RUN","scope":"SYNTHETIC_USD_CASHIER_AND_ONE_ROOM_VISUAL_ALERT","physical_print":"NOT_RUN","release_authorized":False}))
     finally:
         try:
