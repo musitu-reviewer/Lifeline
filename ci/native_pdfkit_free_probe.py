@@ -35,7 +35,7 @@ def main():
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg["db_host"]=="127.0.0.1" and int(cfg["db_port"])==13306,"Synthetic local database required")
     require(importlib.util.find_spec("pdfkit") is None,"PDFKit module remains installed")
     require(not any(re.sub(r"[-_.]+","-",d.metadata["Name"]).lower()=="pdfkit" for d in md.distributions() if d.metadata.get("Name")),"PDFKit distribution remains installed")
-    require(md.version("frappe")=="16.65.0" and md.version("erpnext")=="16.63.0" and md.version("plutoprint")=="0.23.0","Exact source versions required")
+    require(md.version("frappe")=="16.65.0+lifeline.pdf1" and md.version("erpnext")=="16.63.0" and md.version("plutoprint")=="0.23.0","Exact source versions required")
     import frappe
     from pypdf import PdfReader,PdfWriter
     from frappe.utils import pdf
