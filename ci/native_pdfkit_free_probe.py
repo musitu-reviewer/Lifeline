@@ -128,6 +128,58 @@ def main():
             from frappe.utils.print_utils import attach_print
             attachment=attach_print(docs[0][1],docs[0][2],print_letterhead=False)
             rows["attached_invoice"]=inspect(attachment["fcontent"],"attachment",1,(docs[0][2],"15.00"))
+            # Actual installed custom receipt and ERPNext statement download.
+            receipt_format=frappe.get_doc("Print Format","LIFELINE Synthetic Cash Receipt")
+            require(receipt_format.doc_type=="Payment Entry" and receipt_format.custom_format and not receipt_format.disabled,"Installed custom receipt required")
+            frappe.local.form_dict=frappe._dict()
+            receipt=frappe.get_print("Payment Entry",docs[1][2],print_format=receipt_format.name,as_pdf=True,no_letterhead=1)
+            receipt_report=inspect(receipt,"custom receipt",1,(docs[1][2],docs[0][2],"15.00","NOT FISCAL"))
+            (a.out/"custom-receipt-migrated.pdf").write_bytes(receipt)
+            # Use only the native download API, never the email/send API.
+            from erpnext.accounts.doctype.process_statement_of_accounts.process_statement_of_accounts import download_statements,get_statement_dict
+            from frappe.utils import getdate,add_days
+            frappe.set_user("manager@example.test")
+            require(frappe.has_permission("Process Statement Of Accounts",ptype="create"),"Statement manager admission missing")
+            invoice_doc=frappe.get_doc("Sales Invoice",docs[0][2])
+            payment_doc=frappe.get_doc("Payment Entry",docs[1][2])
+            customer=frappe.get_doc("Customer",invoice_doc.customer)
+            require(customer.name=="LIFELINE SYNTHETIC GUEST","Statement customer not synthetic")
+            statement=frappe.get_doc({"doctype":"Process Statement Of Accounts","company":COMPANY,
+                "report":"General Ledger","from_date":add_days(min(getdate(invoice_doc.posting_date),getdate(payment_doc.posting_date)),-1),
+                "to_date":max(getdate(invoice_doc.posting_date),getdate(payment_doc.posting_date)),
+                "account":frappe.conf.lifeline_accounting_fixture["receivable_account"],
+                "orientation":"Portrait","currency":"USD","categorize_by":"Categorize by Voucher",
+                "enable_auto_email":0,"primary_mandatory":0,"include_ageing":0,
+                "customers":[{"customer":customer.name,"customer_name":customer.customer_name}]})
+            statement.insert()
+            statement.check_permission("read")
+            native_rows=get_statement_dict(statement,get_statement_dict=True)[customer.name][0]
+            from lifeline_hospitality import policy
+            vouchers={r.get("voucher_no"):r for r in native_rows if r.get("voucher_no") in (docs[0][2],docs[1][2])}
+            require(set(vouchers)=={docs[0][2],docs[1][2]},"Statement vouchers missing")
+            require(policy.native_minor(vouchers[docs[0][2]]["debit"])==1500 and policy.native_minor(vouchers[docs[0][2]]["credit"])==0 and
+                    policy.native_minor(vouchers[docs[1][2]]["credit"])==1500 and policy.native_minor(vouchers[docs[1][2]]["debit"])==0 and
+                    policy.native_minor(native_rows[-1]["balance"])==0,"Native statement ledger differs")
+            frappe.local.form_dict=frappe._dict()
+            frappe.local.response=frappe._dict()
+            download_statements(statement.name)
+            statement_data=frappe.local.response.get("filecontent")
+            statement_report=inspect(statement_data,"native statement",1,("STATEMENT OF ACCOUNTS",customer.name,docs[0][2],docs[1][2],"15.00","0.00"))
+            (a.out/"native-statement-migrated.pdf").write_bytes(statement_data)
+            frappe.set_user("Guest")
+            denied_statement=False
+            try:download_statements(statement.name)
+            except frappe.PermissionError:denied_statement=True
+            require(denied_statement,"Guest statement download accepted")
+            frappe.set_user("Administrator")
+            frappe.db.rollback()
+            require(not frappe.db.exists("Process Statement Of Accounts",statement.name),"Synthetic statement fixture persisted")
+            require(count(frappe)==before and verify(frappe,state)==ledger,"Supplemental printing mutated financial authority")
+            supplemental={"classification":"SCOPED_NATIVE_CUSTOM_RECEIPT_AND_STATEMENT","custom_receipt":receipt_report,
+                "statement":statement_report,"native_vouchers_and_balance":"PASS","statement_guest_denied":True,
+                "statement_fixture_rolled_back":True,"financial_mutations":0,"physical_print":"NOT_RUN","release_authorized":False}
+            (a.out/"native-custom-receipt-statement.json").write_text(json.dumps(supplemental,indent=2)+"\n")
+            frappe.set_user(ACTOR)
             # Unsupported explicit renderer must fail closed, not silently
             # launch Chromium or wkhtmltopdf.
             frappe.local.form_dict=frappe._dict()
