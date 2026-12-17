@@ -38,10 +38,20 @@ for p in passwd login.defs; do
   test "$(dpkg-deb -f "${files[0]}" Version)" = '1:4.17.4-2ubuntu3.2'
   dpkg-deb --control "${files[0]}" "$work/$p-control"
   "${runtime[@]}" -ec 'dpkg-query --control-show "$1" md5sums' sh "$p" > "$work/$p-installed-md5sums"
-  cmp "$work/$p-control/md5sums" "$work/$p-installed-md5sums"
+  cmp "$work/$p-control/md5sums" "$work/$p-installed-md5sums" || { echo "Signed control metadata mismatch: $p" >&2; exit 1; }
+  echo "Signed control metadata matches: $p"
 done
-"${runtime[@]}" -ec 'dpkg -V passwd login.defs' > "$work/dpkg-verify.txt" 2>&1
-test ! -s "$work/dpkg-verify.txt"
+verify_rc=0
+"${runtime[@]}" -ec 'dpkg -V passwd login.defs' > "$work/dpkg-verify.txt" 2>&1 || verify_rc=$?
+# Preserve only verification status and package-file diagnostic output from
+# the disposable synthetic runtime. Do not copy account databases or secrets.
+printf '%s\n' "$verify_rc" > "$out/shadow-dpkg-verify-exit.txt"
+cp "$work/dpkg-verify.txt" "$out/shadow-dpkg-verify-output.txt"
+if [ "$verify_rc" != 0 ] || [ -s "$work/dpkg-verify.txt" ]; then
+  printf 'Package verification failed (exit=%s):\n' "$verify_rc" >&2
+  cat "$work/dpkg-verify.txt" >&2
+  exit 1
+fi
 test "$image" = "$(docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification)"
 python3 - "$image" "$out" "$work" <<'PY'
 import hashlib,json,pathlib,sys
