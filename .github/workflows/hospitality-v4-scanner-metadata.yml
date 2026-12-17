@@ -1,0 +1,32 @@
+name: Hospitality V4 scoped scanner metadata reconciliation
+on:
+  push:
+    branches: [qualification/phase1-scanner-metadata-and-banking-20261217]
+    paths: ['ci/phase1_risk.py','ci/test_phase1_risk.py','ci/stage_delivery_candidate.py','ci/test_delivery_archive_gate.py','ci/native_browser_acceptance.py','.github/workflows/hospitality-v4-scanner-metadata.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Replay preserved raw reports and full unit tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17107542560/zip > "$RUNNER_TEMP/old.zip"
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17132933561/zip > "$RUNNER_TEMP/corrected.zip"
+          echo "09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918  $RUNNER_TEMP/old.zip" | sha256sum -c -
+          echo "aeab2bb12bed8e5197bb500c8fb41c021578824fe457eb4260aa9e893d2c4ab6  $RUNNER_TEMP/corrected.zip" | sha256sum -c -
+          LIFELINE_RAW_SCAN_FIXTURE="$RUNNER_TEMP/old.zip" LIFELINE_CORRECTED_SCAN_FIXTURE="$RUNNER_TEMP/corrected.zip" python3 -m unittest discover -s ci -p test_phase1_risk.py -v
+          python3 -m unittest discover -s ci -p test_delivery_archive_gate.py -v
+          python3 -m unittest discover -s tests -v
+          python3 -m py_compile ci/native_browser_acceptance.py
