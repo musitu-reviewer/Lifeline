@@ -32,6 +32,9 @@ jobs:
           assert all(e.get(k)==v for k,v in expected.items())
           assert re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}',e['GITHUB_SHA'])
           PY
+          python3 -m unittest discover -s tests -p test_voice_context.py -v
+          python3 -m unittest discover -s tests -p test_github_qualification_context.py -v
+          python3 -c 'import sys,os,json; sys.path.insert(0,"ci"); from github_qualification_context import validate_voice; print(json.dumps(validate_voice(os.environ)))'
           mkdir -p native-evidence
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
@@ -50,9 +53,6 @@ jobs:
           # or integration admission code. Dedicated workflow admission above
           # is mandatory; the fixed probe repeats that guard independently.
           src=pathlib.Path('ci/native-erpnext-smoke.sh').read_text()
-          old='bench_dir=$(python3 ci/github_qualification_context.py native-runtime)'
-          assert src.count(old)==1
-          src=src.replace(old,'bench_dir=/home/frappe/frappe-bench')
           anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
           assert src.count(anchor)==1
           insertion=r'''
