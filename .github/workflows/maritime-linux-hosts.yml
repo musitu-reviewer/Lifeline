@@ -1,0 +1,112 @@
+name: Maritime bounded Linux qualification hosts
+on:
+  push:
+    branches: [qualification/maritime-connectivity-20261217]
+    paths: ['.github/workflows/maritime-linux-hosts.yml']
+permissions: {}
+concurrency:
+  group: lifeline-maritime-host-readiness
+  cancel-in-progress: false
+jobs:
+  host_readiness:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/maritime-connectivity-20261217' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Establish two isolated time-limited Linux qualification hosts
+        env:
+          MARITIME_KEY: ${{ secrets.MARITIME_SANDBOXES_API_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, os, re, shlex, urllib.request, urllib.error, urllib.parse
+          class SafeFailure(Exception): pass
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener=urllib.request.build_opener(NoRedirect())
+          base='https://api.maritime.sh'
+          key=os.environ.get('MARITIME_KEY','')
+          if not key or '\n' in key or '\r' in key: raise SystemExit('Missing scoped key')
+          def call(method,url,headers,body=None):
+              req=urllib.request.Request(url,method=method,headers={**headers,'Accept':'application/json','Content-Type':'application/json'},
+                 data=None if body is None else json.dumps(body).encode())
+              try:
+                  with opener.open(req,timeout=45) as res:
+                      raw=res.read(1048577)
+                      if len(raw)>1048576: raise SafeFailure('Oversize response')
+                      return res.status,json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e: raise SafeFailure('HTTP '+str(e.code)) from None
+              except Exception: raise SafeFailure('Request or response failed') from None
+          auth={'Authorization':'Bearer '+key}
+          def api(method,path,body=None,extra=None):
+              return call(method,base+path,{**auth,**(extra or {})},body)
+          created=[]
+          report={'classification':'MARITIME_SCOPED_VIRTUAL_HOST_READINESS_NOT_RELEASE','hosts':[],'release_authorized':False,'physical_hardware':False}
+          def require(ok,msg):
+              if not ok: raise SafeFailure(msg)
+          def read_inventory():
+              _,d=api('GET','/api/sandboxes/ephemeral')
+              require(isinstance(d,dict) and isinstance(d.get('sandboxes'),list) and not d.get('nextCursor'),'Complete VM inventory required')
+              return d['sandboxes']
+          def create(role):
+              name='lifeline-'+role+'-'+os.environ['GITHUB_RUN_ID']
+              status,d=api('POST','/api/sandboxes/ephemeral',{'name':name,'size':'medium','idleMinutes':5,'timeLimitMinutes':20,'onIdle':'kill'}, {'Idempotency-Key':name})
+              require(isinstance(d,dict) and isinstance(d.get('id'),str) and re.fullmatch(r'sbx-[a-zA-Z0-9-]+',d['id']),'Invalid VM identity')
+              require(status==201,'Refusing to reuse existing VM')
+              created.append(d['id'])
+              require(d.get('name')==name and d.get('state')=='running','VM not ready')
+              r=d.get('resources',{})
+              require(r.get('vcpu')==4 and r.get('memoryMib')==8192 and r.get('diskGib')==50,'Unexpected VM allocation')
+              u=urllib.parse.urlsplit(d.get('dataPlaneUrl',''))
+              require(u.scheme=='https' and u.netloc=='api-'+d['id']+'.sb.mtm.sh' and u.path=='/v1' and not u.query and not u.fragment,'Unexpected data-plane origin')
+              token=d.get('secret','')
+              require(isinstance(token,str) and bool(token) and '\n' not in token and '\r' not in token,'Missing VM token')
+              return d,token
+          def command(box,token,cmd):
+              _,d=call('POST',box['dataPlaneUrl']+'/commands',{'X-Maritime-Token':token},{'cmd':cmd})
+              require(isinstance(d,dict) and d.get('exitCode')==0 and isinstance(d.get('stdout'),str),'VM probe failed')
+              return d['stdout'].strip()
+          def inspect(box,token):
+              probe="printf '%s\\n' \"$(uname -s)\" \"$(uname -m)\" \"$(getconf _NPROCESSORS_ONLN)\"; awk '/^MemTotal:/ {print $2}' /proc/meminfo; df -Pk / | awk 'NR==2 {print $2, $4}'; if command -v docker >/dev/null 2>&1; then echo docker-present; else echo docker-absent; fi"
+              rows=command(box,token,probe).splitlines()
+              require(len(rows)==6 and rows[0]=='Linux' and rows[1] in ('x86_64','aarch64') and rows[2].isdigit() and rows[3].isdigit() and re.fullmatch(r'[0-9]+ [0-9]+',rows[4]) and rows[5] in ('docker-present','docker-absent'),'Unexpected inventory')
+              return {'id':box['id'],'os':rows[0],'arch':rows[1],'vcpus':int(rows[2]),'memory_kib':int(rows[3]),'disk_kib':int(rows[4].split()[0]),'disk_free_kib':int(rows[4].split()[1]),'docker_cli':rows[5]=='docker-present'}
+          try:
+              _,usage=api('GET','/api/billing/metered-usage')
+              require(all(type(usage.get(k)) is int for k in ('creditCents','usedCents','overageCents')),'Unverified billing')
+              require(usage['overageCents']==0 and usage['creditCents']-usage['usedCents']>=100,'Insufficient prepaid balance')
+              _,limits=api('GET','/api/v1/account/limits')
+              require(limits.get('plan')=='growth' and limits.get('maxAwakeMachines',0)-limits.get('awakeMachines',25)>=2,'Account limit')
+              existing=read_inventory()
+              require(not any(isinstance(v,dict) and str(v.get('name','')).startswith('lifeline-') for v in existing),'Existing Lifeline hosts: reconcile first')
+              report['credit_remaining_cents_before']=usage['creditCents']-usage['usedCents']
+              report['documented_maximum_compute_cost_cents']=3
+              a,at=create('primary-probe')
+              b,bt=create('recovery-probe')
+              require(a['id']!=b['id'],'Distinct VM identity required')
+              report['hosts']=[{'role':'primary',**inspect(a,at)},{'role':'recovery',**inspect(b,bt)}]
+              marker='/tmp/lifeline-qualification-marker'
+              require(command(b,bt,'test ! -e '+marker+' && printf absent')=='absent','Recovery not clean')
+              require(command(a,at,'umask 077; printf lifeline-test > '+marker+'; cat '+marker)=='lifeline-test','Write/read failed')
+              require(command(a,at,'cat '+marker)=='lifeline-test','Repeat read failed')
+              require(command(b,bt,'test ! -e '+marker+' && printf absent')=='absent','VM storage not isolated')
+              report['repeat_storage_read']=True
+              report['separate_vm_storage']=True
+              report['physical_host_independence']='NOT_ESTABLISHED'
+              report['final_runtime_installed']=False
+              report['probe_pass']=True
+          except SafeFailure as e:
+              report['probe_pass']=False
+              report['failure']=str(e)
+          finally:
+              report['cleanup']={}
+              for sid in reversed(created):
+                  try:
+                      status,_=api('DELETE','/api/sandboxes/ephemeral/'+sid)
+                      report['cleanup'][sid]=status in (200,204)
+                  except SafeFailure: report['cleanup'][sid]=False
+              print(json.dumps(report,sort_keys=True))
+          if not report.get('probe_pass') or not all(report['cleanup'].values()): raise SystemExit('Host readiness incomplete')
+          PY
