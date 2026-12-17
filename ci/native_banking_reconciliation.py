@@ -24,7 +24,11 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--sites-path",type=Path,required=True)
     args=parser.parse_args()
-    require(os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 native synthetic banking reconciliation","Exact synthetic workflow required")
+    runtime_mode=os.environ.get("LIFELINE_RUNTIME_MODE","publisher")
+    expected_workflow={"publisher":"Hospitality V4 native synthetic banking reconciliation","ubuntu-combined":"Hospitality V4 Ubuntu patched service image integration"}.get(runtime_mode)
+    require(expected_workflow is not None and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("GITHUB_WORKFLOW")==expected_workflow,"Exact synthetic workflow required")
+    if runtime_mode=="ubuntu-combined":
+        require(os.environ.get("LIFELINE_QUALIFICATION_MODE")=="banking-reconciliation","Exact combined banking fixture required")
     require(os.getuid()!=0 and os.getgid()!=0 and args.sites_path.resolve()==Path(native_runtime(os.environ))/"sites","Restricted publisher runtime required")
     cfg=json.loads((args.sites_path/SITE/"site_config.json").read_text())
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg["db_host"]=="127.0.0.1" and int(cfg["db_port"])==13306,"Synthetic local database required")
@@ -141,7 +145,7 @@ def main():
             "cash_clearance_isolated":True,"guest_denied":True,"operator_oracle_manager_denied":denied_manager_oracle,"split_replays":10,"duplicate_reconciliation_rejected":duplicate_rejected,
             "duplicate_financial_records":0,"original_ledger_unchanged":True,"shift_expected_minor":"1500","shift_difference_minor":"0",
             "browser":"NOT_RUN","socket_lifecycle":"NOT_RUN","live_provider":"NOT_RUN",
-            "whole_runtime":"NOT_RUN","release_authorized":False}),flush=True)
+            "whole_runtime":"SCOPED_EXACT_APP_IMAGE" if runtime_mode=="ubuntu-combined" else "NOT_RUN","release_authorized":False}),flush=True)
     finally:
         frappe.db.rollback()
         frappe.destroy()

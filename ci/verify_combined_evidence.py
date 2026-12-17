@@ -148,13 +148,25 @@ def verify_native_financial(root):
     return distinct
 
 
+
+def verify_native_banking(root,image):
+    identity=read(root,"banking-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_BANKING_QUALIFICATION")
+    require(identity.get("image_id")==image and type(identity.get("native_exit")) is int and identity["native_exit"]==0 and identity.get("network")=="none" and identity.get("runtime_packages_reinstalled") is False,"Native banking image identity or isolation differs")
+    row=read(root/"native-banking","native-banking-reconciliation.json","SCOPED_NATIVE_SYNTHETIC_BANK_RECONCILIATION")
+    expected={"invoice_minor":"1500","cash_minor":"500","bank_recorded_minor":"1000","provider_status":"NOT_VERIFIED","native_statement_matching":"PASS","native_reconciliation":"PASS","shift_expected_minor":"1500","shift_difference_minor":"0","browser":"NOT_RUN","socket_lifecycle":"NOT_RUN","live_provider":"NOT_RUN","whole_runtime":"SCOPED_EXACT_APP_IMAGE"}
+    require(all(row.get(k)==val for k,val in expected.items()),"Native banking reconciliation evidence incomplete")
+    require(all(row.get(k) is True for k in ("cash_clearance_isolated","guest_denied","operator_oracle_manager_denied","original_ledger_unchanged")) and type(row.get("duplicate_reconciliation_rejected")) is bool,"Native banking authority or ledger preservation incomplete")
+    require(type(row.get("split_replays")) is int and row["split_replays"]==10 and type(row.get("duplicate_financial_records")) is int and row["duplicate_financial_records"]==0,"Native banking duplicate prevention incomplete")
+    return row
+
 def verify_archive_native(root,image):
     native=read(root,"native-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION")
     require(native["image_id"]==image and type(native["native_exit"]) is int and native["native_exit"]==0 and native["network"]=="none" and native["runtime_packages_reinstalled"] is False,"Reimport native image identity or isolation differs")
     verify_native_financial(root)
     verify_native_print(root)
     verify_scheduler_lifecycle(root,image)
-    return {"classification":"SCOPED_REIMPORTED_NATIVE_ACCEPTANCE_NOT_RELEASE","image_id":image,"finance":"PASS","financial_requests":400,"database_restore":"PASS","attachment_restore":"PASS","financial_print":"PASS","scheduler":"PASS","release_authorized":False}
+    verify_native_banking(root,image)
+    return {"classification":"SCOPED_REIMPORTED_NATIVE_ACCEPTANCE_NOT_RELEASE","image_id":image,"finance":"PASS","financial_requests":400,"database_restore":"PASS","attachment_restore":"PASS","financial_print":"PASS","scheduler":"PASS","banking":"PASS","release_authorized":False}
 
 
 def review(root):
@@ -182,6 +194,7 @@ def review(root):
     require(media["exact_extension"]==media["system_ffmpeg_linkage"]=="PASS" and
             media["image_formats"]==4 and media["video_frames"]==10,"Media incomplete")
     distinct=verify_native_financial(root)
+    verify_native_banking(root,image)
     b=root/"native-browser"
     browser=one(read(b,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
     require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection",
@@ -210,7 +223,7 @@ def review(root):
     check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
-            "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
+            "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"native_banking":"PASS_SCOPED_EXACT_APP_IMAGE","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
             "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_scheduler":"PASS_SCOPED_EXACT_APP_IMAGE","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 

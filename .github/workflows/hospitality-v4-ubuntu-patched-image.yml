@@ -60,6 +60,7 @@ on:
       - 'ci/native_attachment_recovery.py'
       - 'ci/native_recovery_attachments.py'
       - 'ci/native-erpnext-smoke.sh'
+      - 'ci/native_banking_reconciliation.py'
       - 'ci/native-scheduler-rehearsal.sh'
       - 'ci/native_scheduler_lifecycle.py'
       - 'ci/cross_runner_site_files.py'
@@ -604,11 +605,13 @@ jobs:
           bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" || native_rc=$?
           scheduler_rc=0
           bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" scheduler-lifecycle || scheduler_rc=$?
+          banking_rc=0
+          bash ci/qualify_combined_native.sh "$out" "$(cat "$out/combined-image-id.txt")" banking-reconciliation || banking_rc=$?
           browser_rc=0
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
           tari_rc=0
           bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
-          test "$flow_rc" = 0 && test "$pdfkit_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$scheduler_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
+          test "$flow_rc" = 0 && test "$pdfkit_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$scheduler_rc" = 0 && test "$banking_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
           bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"

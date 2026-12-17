@@ -62,6 +62,8 @@ class CombinedAttachmentAdmission(unittest.TestCase):
                     unsupported_renderer_denied=True,financial_mutations=0,physical_print="NOT_RUN",documents=documents)
         self.raw("native-financial/native-print-asset-readback.json",json.dumps({
             k:"b"*64 for k in ("print_format.bundle.css","print.bundle.css","print.bundle.js")}))
+        self.report("banking-runtime-result.json","EXACT_COMBINED_IMAGE_NATIVE_BANKING_QUALIFICATION",image_id=self.image,native_exit=0,network="none",runtime_packages_reinstalled=False)
+        self.report("native-banking/native-banking-reconciliation.json","SCOPED_NATIVE_SYNTHETIC_BANK_RECONCILIATION",invoice_minor="1500",cash_minor="500",bank_recorded_minor="1000",provider_status="NOT_VERIFIED",native_statement_matching="PASS",native_reconciliation="PASS",cash_clearance_isolated=True,guest_denied=True,operator_oracle_manager_denied=True,split_replays=10,duplicate_reconciliation_rejected=True,duplicate_financial_records=0,original_ledger_unchanged=True,shift_expected_minor="1500",shift_difference_minor="0",browser="NOT_RUN",socket_lifecycle="NOT_RUN",live_provider="NOT_RUN",whole_runtime="SCOPED_EXACT_APP_IMAGE")
         self.report("integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME",bundles=86,asset_byte_match="PASS",bench_pip_check="PASS")
         self.report("integrated-desk-coverage.json","SCOPED_COMBINED_DESK_BENCH_SCANNER_COVERAGE",coverage_pass=True,missing={},expected_bench_python=1,expected_node=1)
         self.report("integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA",exact_extension="PASS",system_ffmpeg_linkage="PASS",image_formats=4,video_frames=10)
@@ -258,3 +260,31 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.raw(path,json.dumps(row));self.manifest()
         with self.assertRaisesRegex(ValueError,"Native renderer isolation"):
             review(self.root)
+
+    def test_missing_native_banking_evidence_rejected(self):
+        self.attachment_reports()
+        name="banking-runtime-result.json"
+        data=json.loads((self.root/name).read_text())
+        data["image_id"]="sha256:"+"0"*64
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Native banking image identity"):
+            review(self.root)
+
+    def test_native_banking_manager_oracle_must_remain_denied(self):
+        self.attachment_reports()
+        name="native-banking/native-banking-reconciliation.json"
+        data=json.loads((self.root/name).read_text())
+        data["operator_oracle_manager_denied"]=False
+        self.raw(name,json.dumps(data));self.manifest()
+        with self.assertRaisesRegex(ValueError,"Native banking authority"):
+            review(self.root)
+
+    def test_reimport_native_banking_duplicates_rejected(self):
+        from verify_combined_evidence import verify_archive_native
+        self.attachment_reports()
+        name="native-banking/native-banking-reconciliation.json"
+        data=json.loads((self.root/name).read_text())
+        data["duplicate_financial_records"]=1
+        self.raw(name,json.dumps(data))
+        with self.assertRaisesRegex(ValueError,"Native banking duplicate"):
+            verify_archive_native(self.root,self.image)

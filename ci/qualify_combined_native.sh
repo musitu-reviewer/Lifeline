@@ -13,6 +13,7 @@ mode=${3:-financial}
 case "$mode" in
   financial) evidence_dir=native-financial; result=native-runtime-result.json; classification=EXACT_COMBINED_IMAGE_NATIVE_FINANCIAL_QUALIFICATION;;
   scheduler-lifecycle) evidence_dir=native-scheduler; result=scheduler-runtime-result.json; classification=EXACT_COMBINED_IMAGE_NATIVE_SCHEDULER_QUALIFICATION;;
+  banking-reconciliation) evidence_dir=native-banking; result=banking-runtime-result.json; classification=EXACT_COMBINED_IMAGE_NATIVE_BANKING_QUALIFICATION;;
   *) exit 1;;
 esac
 out=$(realpath "$1")

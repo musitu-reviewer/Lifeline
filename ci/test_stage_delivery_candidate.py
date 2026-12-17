@@ -33,7 +33,7 @@ class DeliveryTest(unittest.TestCase):
                       'accepted_evidence_manifest_sha256': sha(evidence), 'archive_integrity': 'PASS',
                       'same_daemon_reimport': 'PASS', 'original_image_registration_absent_before_load': True,
                       'distribution_rights': 'REVIEW_REQUIRED', 'reimport_financial_requests':400,
-                      **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_scheduler_lifecycle','offline_nonroot_smoke')}}
+                      **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','offline_nonroot_smoke')}}
             (src / 'runtime-package-rehearsal.json').write_text(json.dumps(report))
             cmd = [sys.executable, str(SCRIPT), str(src), str(p / 'candidate.zip')]
             r = subprocess.run(cmd, capture_output=True, text=True)
