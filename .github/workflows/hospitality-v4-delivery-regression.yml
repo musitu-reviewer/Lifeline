@@ -1,0 +1,36 @@
+name: Hospitality V4 delivery package scoped verification
+on:
+  push:
+    branches: [qualification/delivery-package-regression-20261217]
+    paths: ['.github/workflows/hospitality-v4-delivery-regression.yml']
+permissions:
+  contents: read
+jobs:
+  delivery_regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise actual staging implementation and paired inventory tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir delivery-regression-evidence
+          git rev-parse HEAD > delivery-regression-evidence/source-commit.txt
+          python3 -m unittest discover -s ci -p test_stage_delivery_candidate.py -v 2>&1 | tee delivery-regression-evidence/staging-test.txt
+          grep -Eq 'Ran [1-9][0-9]* tests?' delivery-regression-evidence/staging-test.txt
+          python3 -m unittest discover -s ci -p test_runtime_license_pair.py -v 2>&1 | tee delivery-regression-evidence/paired-inventory-test.txt
+          grep -Eq 'Ran [1-9][0-9]* tests?' delivery-regression-evidence/paired-inventory-test.txt
+          bash -n ci/qualify_final_runtime_package.sh
+          printf '%s\n' 'SYNTHETIC_REGRESSION_ONLY; NOT CUSTOMER DELIVERY; RELEASE_AUTHORIZED=FALSE' > delivery-regression-evidence/scope.txt
+          (cd delivery-regression-evidence && sha256sum *.txt > SHA256SUMS)
+      - name: Preserve metadata
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: delivery-regression-NOT-RELEASE
+          path: delivery-regression-evidence/
+          if-no-files-found: error
+          retention-days: 14
