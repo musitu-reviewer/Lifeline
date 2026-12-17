@@ -1,0 +1,88 @@
+name: Hospitality V4 signed Shadow fix scanner convergence
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-shadow-fixed-rescan.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow_fixed:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Reinstall only authenticated fixed publisher packages in disposable base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir shadow-fixed-evidence
+          out="$PWD/shadow-fixed-evidence"
+          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+          cat > "$work/Dockerfile" <<'DOCKER'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::By-Hash=true -o APT::Update::Error-Mode=any update; \
+              mkdir /qualification; v='1:4.17.4-2ubuntu3.2'; \
+              apt-cache policy passwd login.defs > /qualification/apt-policy.txt; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --reinstall install "passwd=$v" "login.defs=$v"; \
+              cd /tmp; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false download "passwd=$v" "login.defs=$v"; \
+              sha256sum ./*.deb > /qualification/apt-package-sha256.txt; \
+              for p in passwd login.defs; do apt-cache show "$p=$v" > "/qualification/$p-apt-metadata.txt"; test "$(dpkg-query -W -f='${Version}' "$p")" = "$v"; done; \
+              dpkg-query -W -f='${binary:Package}\t${Version}\t${db:Status-Status}\n' > /qualification/dpkg.tsv; \
+              dpkg -V passwd login.defs > /qualification/dpkg-verify.txt; test ! -s /qualification/dpkg-verify.txt; \
+              apt-get check; test -z "$(dpkg --audit)"; \
+              rm -f /tmp/*.deb; rm -rf /var/lib/apt/lists/*
+          USER 65534:65534
+          RUN test "$(id -u)" = 65534 && getent passwd 65534 >/dev/null
+          DOCKER
+          docker build --platform linux/amd64 -t lifeline-shadow-fixed:qualification "$work"
+          cid=$(docker create --network none lifeline-shadow-fixed:qualification)
+          docker cp "$cid:/qualification/." "$out/"
+          docker rm "$cid" >/dev/null
+          docker image inspect --format '{{.Id}}' lifeline-shadow-fixed:qualification > "$out/image-id.txt"
+          docker save -o "$work/image.tar" lifeline-shadow-fixed:qualification
+          sha256sum "$work/image.tar" | cut -d ' ' -f 1 > "$out/archive-sha256.txt"
+          mkdir "$work/scanners"
+          bash ci/verified-scanner-release.sh "$work/image.tar" "$out" "$work/scanners"
+          test "$(docker image inspect --format '{{.Id}}' lifeline-shadow-fixed:qualification)" = "$(cat "$out/image-id.txt")"
+          printf '%s  %s\n' "$(cat "$out/archive-sha256.txt")" "$work/image.tar" | sha256sum -c -
+          python3 - "$out" <<'PY'
+          import json,pathlib,re,sys
+          from ci.verify_p0_scan import trivy_debian_version
+          p=pathlib.Path(sys.argv[1])
+          t=json.loads((p/"trivy.json").read_text());s=json.loads((p/"syft.json").read_text());g=json.loads((p/"grype.json").read_text())
+          expected={"passwd","login.defs"};v="1:4.17.4-2ubuntu3.2"
+          hashes={line.split()[0] for line in (p/"apt-package-sha256.txt").read_text().splitlines()}
+          assert len(hashes)==2
+          for name in expected:
+              metadata=(p/(name+"-apt-metadata.txt")).read_text()
+              assert any(h in hashes for h in re.findall(r"(?m)^SHA256: ([a-f0-9]{64})$",metadata))
+          observed_t={a["Name"] for r in t["Results"] for a in r.get("Packages") or [] if a["Name"] in expected and trivy_debian_version(a)==v and a.get("SrcName")=="shadow"}
+          observed_s={a["name"] for a in s["artifacts"] if a["name"] in expected and a["version"]==v and a["type"]=="deb"}
+          assert observed_t==observed_s==expected
+          tv=[{"package":a["PkgName"],"id":a["VulnerabilityID"],"severity":a["Severity"]} for r in t["Results"] for a in r.get("Vulnerabilities") or [] if a["Severity"] in ("CRITICAL","HIGH")]
+          gv=[{"package":a["artifact"]["name"],"id":a["vulnerability"]["id"],"severity":a["vulnerability"]["severity"]} for a in g["matches"] if a["vulnerability"]["severity"].upper() in ("CRITICAL","HIGH")]
+          ignored=len(g.get("ignoredMatches") or [])+sum(len(r.get("ModifiedFindings") or []) for r in t["Results"])
+          secrets=json.loads((p/"secret-count.json").read_text())["detected"]
+          result={"classification":"SCOPED_SIGNED_SHADOW_FIXED_VERSION_SCAN","publisher_notice":"https://ubuntu.com/security/notices/USN-9867-1","fixed_version":v,"package_bytes_match_signed_apt_metadata":True,"installed_package_integrity":"PASS","positive_scanner_coverage":"PASS","image_id":(p/"image-id.txt").read_text().strip(),"trivy_severe":tv,"grype_severe":gv,"ignored":ignored,"secrets":secrets,"combined_application":"NOT_RUN","release_authorized":False}
+          (p/"report.json").write_text(json.dumps(result,indent=2)+"\n");print(json.dumps(result))
+          assert not tv and not gv and ignored==secrets==0,"Unfiltered scoped security gate still blocked"
+          PY
+      - name: Hash all scoped evidence
+        if: always()
+        run: |
+          if [ -d shadow-fixed-evidence ]; then
+            (cd shadow-fixed-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: shadow-fixed-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: shadow-fixed-evidence/
+          if-no-files-found: error
+          retention-days: 14
