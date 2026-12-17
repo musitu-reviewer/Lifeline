@@ -15,5 +15,8 @@ mkdir "$tmp/durable"; chown "$frappe_uid:$frappe_gid" "$tmp/durable"; chmod 700 
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record > "$out/native-flow-financial-fixture.json"
 cp "$repo/ci/native_flow_site.py" "$repo/ci/github_qualification_context.py" "$tmp/"
 chmod 644 "$tmp/native_flow_site.py" "$tmp/github_qualification_context.py"
-as_frappe env/bin/python "$tmp/native_flow_site.py" | tee "$out/native-flow-site.json"
+as_frappe env/bin/python "$tmp/native_flow_site.py" --report "$tmp/durable/native-flow-site.json" > "$tmp/flow-private-diagnostics.log" 2>&1
+# Publish only the dedicated receipt after the native process succeeds.
+test -s "$tmp/durable/native-flow-site.json"
+python3 -m json.tool "$tmp/durable/native-flow-site.json" > "$out/native-flow-site.json"
 kill -TERM "$tari_proxy_pid"; wait "$tari_proxy_pid" || true; tari_proxy_pid=

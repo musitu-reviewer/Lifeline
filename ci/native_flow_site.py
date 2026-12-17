@@ -193,14 +193,25 @@ def main():
             require(entries(b,sb)==second,'Peer session changed after native deletion')
         after={s:snapshot(s) for s in (SITE_A,SITE_B)}
         require(after==before,'Native financial state changed')
-        print(json.dumps({'classification':'SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE','native_http_authentication':'PASS','server_authoritative_tenants':'PASS','two_native_sites':'PASS','native_lifeline_site':'PASS','peer_frappe_erpnext_site':'PASS','actual_local_model':'PASS','native_session_owner':'PASS','anonymous_denied':True,'wrong_site_credential_denied':True,'same_site_other_user_denied':True,'cross_site_session_denied':True,'restart_session_persistence':'PASS','post_restart_turn':'PASS','tenant_delete_isolation':'PASS','tools_enabled':0,'tools_executed':0,'financial_mutations':0,'financial_fixture':'COMMITTED_NATIVE_PAYMENT','financial_snapshot_before_sha256':snapshot_digest(before),'financial_snapshot_after_sha256':snapshot_digest(after),'external_network':False,'scheduler_integration':'NOT_RUN','release_authorized':False}),flush=True)
+        return {'classification':'SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE','native_http_authentication':'PASS','server_authoritative_tenants':'PASS','two_native_sites':'PASS','native_lifeline_site':'PASS','peer_frappe_erpnext_site':'PASS','actual_local_model':'PASS','native_session_owner':'PASS','anonymous_denied':True,'wrong_site_credential_denied':True,'same_site_other_user_denied':True,'cross_site_session_denied':True,'restart_session_persistence':'PASS','post_restart_turn':'PASS','tenant_delete_isolation':'PASS','tools_enabled':0,'tools_executed':0,'financial_mutations':0,'financial_fixture':'COMMITTED_NATIVE_PAYMENT','financial_snapshot_before_sha256':snapshot_digest(before),'financial_snapshot_after_sha256':snapshot_digest(after),'external_network':False,'scheduler_integration':'NOT_RUN','release_authorized':False}
     finally:
         server.terminate()
         try:server.wait(timeout=15)
         except subprocess.TimeoutExpired:server.kill();server.wait(timeout=5)
         lifecycle.stop()
 
+def write_report(path):
+    # The application and its dependencies may print diagnostics to stdout.
+    # Never parse stdout or accept a report before main and cleanup succeed.
+    report=main()
+    with pathlib.Path(path).open('x',encoding='utf-8') as stream:
+        json.dump(report,stream,sort_keys=True,allow_nan=False)
+        stream.write('\n')
+
 if __name__=='__main__':
     if sys.argv[1:]==['--serve']:serve()
-    elif not sys.argv[1:]:main()
+    elif len(sys.argv)==3 and sys.argv[1]=='--report':
+        path=pathlib.Path(sys.argv[2])
+        require(path.name=='native-flow-site.json' and path.parent.name=='durable' and path.parent.parent.name.startswith('lifeline-native.') and path.parent.parent.parent==pathlib.Path('/tmp'),'Exact private synthetic receipt path required')
+        write_report(path)
     else:raise SystemExit('Unexpected native Flow mode')
