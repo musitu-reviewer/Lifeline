@@ -1,0 +1,37 @@
+{
+  "classification": "MARITIME_TWO_VIRTUAL_MACHINE_READINESS_NOT_RELEASE",
+  "date": "2026-12-17",
+  "source": "d94521883d470ae486063c88423833f19b02a3e6a9d81a38103879332ac5883d",
+  "run": 50096068423,
+  "job": 154455082976,
+  "result": "PASS",
+  "credit_remaining_cents_before": 10000,
+  "hosts": [
+    {
+      "role": "primary",
+      "id": "sbx-unjil5qehpahjg5q",
+      "arch": "x86_64",
+      "vcpus": 4,
+      "memory_kib": 8156792,
+      "disk_kib": 51514188,
+      "docker_cli": false,
+      "deleted": true
+    },
+    {
+      "role": "recovery",
+      "id": "sbx-3hzivkrdjlrpskfb",
+      "arch": "x86_64",
+      "vcpus": 4,
+      "memory_kib": 8156792,
+      "disk_kib": 51514188,
+      "docker_cli": false,
+      "deleted": true
+    }
+  ],
+  "repeat_storage_read": true,
+  "separate_vm_storage": true,
+  "physical_host_independence": "NOT_ESTABLISHED",
+  "final_runtime_installed": false,
+  "physical_audio": "NOT_RUN",
+  "release_authorized": false
+}
