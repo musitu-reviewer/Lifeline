@@ -6,6 +6,7 @@ import unittest
 import subprocess
 import sys
 import zipfile
+from test_verify_delivery_image_archive import make_archive
 
 SCRIPT = pathlib.Path(__file__).with_name('stage_delivery_candidate.py')
 
@@ -20,14 +21,15 @@ class DeliveryTest(unittest.TestCase):
             model = src / 'tari-image.tar.gz'
             notices = src / 'NOTICE.txt'
             evidence = src / 'accepted-evidence-SHA256SUMS'
-            for path, data in [(app, b'app archive fixture'), (model, b'model archive fixture'),
-                               (notices, b'Unreviewed fixture notices'), (evidence, b'evidence manifest fixture')]:
+            app_id = make_archive(app, label='app')
+            model_id = make_archive(model, label='model')
+            for path, data in [(notices, b'Unreviewed fixture notices'), (evidence, b'evidence manifest fixture')]:
                 path.write_bytes(data)
             def sha(path):
                 return hashlib.sha256(path.read_bytes()).hexdigest()
             report = {'classification': 'SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE',
-                      'release_authorized': False, 'image_id': 'sha256:' + 'a'*64,
-                      'model_image_id': 'sha256:' + 'b'*64, 'archive_sha256': sha(app),
+                      'release_authorized': False, 'image_id': app_id,
+                      'model_image_id': model_id, 'archive_sha256': sha(app),
                       'archive_bytes': app.stat().st_size, 'model_archive_sha256': sha(model),
                       'model_archive_bytes': model.stat().st_size,
                       'accepted_evidence_manifest_sha256': sha(evidence), 'archive_integrity': 'PASS',
