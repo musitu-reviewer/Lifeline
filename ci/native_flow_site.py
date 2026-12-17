@@ -203,8 +203,10 @@ def main():
 def write_report(path):
     # The application and its dependencies may print diagnostics to stdout.
     # Never parse stdout or accept a report before main and cleanup succeed.
+    path=pathlib.Path(path)
+    if path.exists() or path.is_symlink(): raise FileExistsError(path)
     report=main()
-    with pathlib.Path(path).open('x',encoding='utf-8') as stream:
+    with path.open('x',encoding='utf-8') as stream:
         json.dump(report,stream,sort_keys=True,allow_nan=False)
         stream.write('\n')
 

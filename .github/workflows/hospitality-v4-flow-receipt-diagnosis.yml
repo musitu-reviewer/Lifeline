@@ -39,3 +39,4 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s ci -p test_native_flow_site.py -v
           bash -n ci/native-flow-site.sh
+          python3 -m unittest discover -s ci -p test_reconcile_banking_wheel.py -v
