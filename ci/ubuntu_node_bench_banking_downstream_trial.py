@@ -16,7 +16,7 @@ for(const name of ['frappe-react-sdk','socket.io-client','engine.io-client','ws'
  let dir=p.dirname(req.resolve(name)),doc;
  while(dir.startsWith(process.cwd()+'/')){
   const file=p.join(dir,'package.json');
-  if(fs.existsSync(file)){const m=JSON.parse(fs.readFileSync(file));if(m.name===name){doc=m;break}}
+  if(fs.existsSync(file)){const m=JSON.parse(fs.readFileSync(file));if(m.name===name&&semver.valid(m.version)){doc=m;break}}
   dir=p.dirname(dir);
  }
  if(!doc)throw Error('Missing dependency '+name);
