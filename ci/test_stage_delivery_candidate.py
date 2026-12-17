@@ -19,7 +19,7 @@ class DeliveryTest(unittest.TestCase):
             app = src / 'runtime-image.tar.gz'
             model = src / 'tari-image.tar.gz'
             notices = src / 'NOTICE.txt'
-            evidence = src / 'SHA256SUMS'
+            evidence = src / 'accepted-evidence-SHA256SUMS'
             for path, data in [(app, b'app archive fixture'), (model, b'model archive fixture'),
                                (notices, b'Unreviewed fixture notices'), (evidence, b'evidence manifest fixture')]:
                 path.write_bytes(data)
@@ -32,17 +32,31 @@ class DeliveryTest(unittest.TestCase):
                       'model_archive_bytes': model.stat().st_size,
                       'accepted_evidence_manifest_sha256': sha(evidence), 'archive_integrity': 'PASS',
                       'same_daemon_reimport': 'PASS', 'original_image_registration_absent_before_load': True,
-                      'distribution_rights': 'REVIEW_REQUIRED'}
+                      'distribution_rights': 'REVIEW_REQUIRED', 'reimport_financial_requests':400,
+                      **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_scheduler_lifecycle','offline_nonroot_smoke')}}
             (src / 'runtime-package-rehearsal.json').write_text(json.dumps(report))
             cmd = [sys.executable, str(SCRIPT), str(src), str(p / 'candidate.zip')]
             r = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             with zipfile.ZipFile(p / 'candidate.zip') as z:
                 self.assertEqual(set(z.namelist()), {'runtime-image.tar.gz', 'tari-image.tar.gz', 'NOTICE.txt',
-                                                   'SHA256SUMS', 'runtime-package-rehearsal.json', 'candidate-manifest.json'})
+                                                   'accepted-evidence-SHA256SUMS', 'runtime-package-rehearsal.json', 'candidate-manifest.json'})
                 m = json.loads(z.read('candidate-manifest.json'))
                 self.assertFalse(m['release_authorized'])
                 self.assertFalse(m['redistribution_authorized'])
+            # A final metadata manifest cannot substitute for the accepted pre-rehearsal manifest.
+            (src/'SHA256SUMS').write_bytes(b'final metadata manifest')
+            evidence.rename(src/'saved-manifest')
+            r = subprocess.run([*cmd[:-1], str(p/'missing.zip')], capture_output=True,text=True)
+            self.assertNotEqual(r.returncode,0)
+            (src/'saved-manifest').rename(evidence)
+            for field in ('reimport_attachment_restore','reimport_financial_print'):
+                bad={**report,field:'NOT_RUN'}
+                (src/'runtime-package-rehearsal.json').write_text(json.dumps(bad))
+                r=subprocess.run([*cmd[:-1],str(p/'incomplete.zip')],capture_output=True,text=True)
+                self.assertNotEqual(r.returncode,0)
+                self.assertFalse((p/'incomplete.zip').exists())
+            (src/'runtime-package-rehearsal.json').write_text(json.dumps(report))
             app.write_bytes(b'tampered')
             r = subprocess.run([*cmd[:-1], str(p / 'bad.zip')], capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0)

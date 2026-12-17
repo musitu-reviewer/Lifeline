@@ -26,6 +26,7 @@ cleanup() {
 }
 trap cleanup EXIT
 python3 ci/verify_combined_evidence.py "$out" > "$work/combined-verification.json"
+cp "$out/SHA256SUMS" "$work/accepted-evidence-SHA256SUMS"
 # Only exact scanned image identities are eligible. The model must be the
 # same sidecar that actually served the accepted native gateway.
 model=$(jq -er '.model_sidecar_image_id' "$out/native-tari/image-identity.json")
@@ -143,8 +144,10 @@ licenses["source_sbom_sha256"]=digest(out/"runtime-image/syft.json")
 (out/"runtime-license-inventory.json").write_text(json.dumps(licenses,indent=2)+"\n")
 (out/"paired-runtime-license-inventory.json").write_bytes((work/"paired-license-inventory.json").read_bytes())
 (out/"combined-independent-verification.json").write_bytes((work/"combined-verification.json").read_bytes())
+assert (out/"SHA256SUMS").read_bytes()==(work/"accepted-evidence-SHA256SUMS").read_bytes()
+(out/"accepted-evidence-SHA256SUMS").write_bytes((work/"accepted-evidence-SHA256SUMS").read_bytes())
 (out/"runtime-archive-reimport-smoke.txt").write_bytes((work/"reimport-smoke.txt").read_bytes())
-report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":reimport_review["database_restore"],"reimport_attachment_restore":reimport_review["attachment_restore"],"reimport_financial_print":reimport_review["financial_print"],"reimport_scheduler_lifecycle":reimport_review["scheduler"],"upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","original_image_registration_absent_before_load":True,"offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
+report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":reimport_review["database_restore"],"reimport_attachment_restore":reimport_review["attachment_restore"],"reimport_financial_print":reimport_review["financial_print"],"reimport_scheduler_lifecycle":reimport_review["scheduler"],"upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"accepted-evidence-SHA256SUMS"),"archive_integrity":"PASS","same_daemon_reimport":"PASS","original_image_registration_absent_before_load":True,"offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
 (out/"runtime-package-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
