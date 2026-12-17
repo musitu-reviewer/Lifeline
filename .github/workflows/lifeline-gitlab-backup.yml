@@ -1,0 +1,42 @@
+name: Lifeline GitLab backup
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: lifeline-gitlab-backup
+  cancel-in-progress: false
+jobs:
+  synchronize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: lifeline-backup
+    steps:
+      - name: Obtain reviewed synchronization script
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch main https://github.com/musitu-reviewer/Lifeline.git source
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Transfer and verify all branch and tag refs
+        shell: bash
+        env:
+          SYNC_KEY: ${{ secrets.GITLAB_SYNC_SSH_KEY }}
+          SYNC_KNOWN_HOSTS: ${{ secrets.GITLAB_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SYNC_KEY"
+          test -n "$SYNC_KNOWN_HOSTS"
+          umask 077
+          auth=$(mktemp -d)
+          trap 'rm -rf -- "$auth"' EXIT
+          printf '%s\n' "$SYNC_KEY" > "$auth/key"
+          printf '%s\n' "$SYNC_KNOWN_HOSTS" > "$auth/known_hosts"
+          unset SYNC_KEY SYNC_KNOWN_HOSTS
+          export GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$auth/known_hosts -i $auth/key"
+          bash source/recovery/gitlab-sync/sync.sh https://github.com/musitu-reviewer/Lifeline.git git@gitlab.com:musitu-intelligence-group/lifeline-github-mirror.git
