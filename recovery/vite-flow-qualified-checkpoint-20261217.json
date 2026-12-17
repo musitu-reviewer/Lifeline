@@ -1,0 +1,53 @@
+{
+  "classification": "SCOPED_VITE_AND_FLOW_QUALIFICATION_CHECKPOINT_NOT_RELEASE",
+  "vite": {
+    "run": 49980102999,
+    "job": 154058904688,
+    "conclusion": "success",
+    "version": "8.2.6",
+    "installed_roots": 5,
+    "bundles": 86,
+    "missing_bundles": [],
+    "bench_cli": "PASS",
+    "bench_pip_check": "PASS",
+    "asset_manifest_sha256": "bbade16eede4ab1ef493e6093204675d0a0872af0f72603b54f3295c4277ee8a",
+    "artifact": [
+      {
+        "id": 17082113660,
+        "digest": "sha256:e228a6cb94ce36fac8319b08953d459479b9f151a4a586d7dabb4adf529a4360",
+        "name": "vite-root-qualification-49980102999-1"
+      }
+    ],
+    "full_image_scan": "NOT_RUN"
+  },
+  "flow": {
+    "run": 49980127558,
+    "job": 154058979066,
+    "conclusion": "success",
+    "nonroot_read_write": "PASS",
+    "source_tree_immutable": true,
+    "daemon_started": false,
+    "artifact": [
+      {
+        "id": 17081948409,
+        "digest": "sha256:c893ddc75ce3e9efb4a42065b5f77bc7d70c9c1eb9eeb30f9549502831b3bab9",
+        "name": "flow-layout-49980127558-1"
+      }
+    ]
+  },
+  "cumulative": {
+    "prior_run": 49980342182,
+    "new_run": 49984027738,
+    "source_commit": "abb0e96284e035145e55e1ccc727e94609f23e8cc3b35c3256d0befd06691091",
+    "status": "pending",
+    "changes": [
+      "corrected pip",
+      "verified Vite roots",
+      "restricted Flow directories",
+      "existing esbuild and Pebble qualifications"
+    ],
+    "release_authorized": false
+  },
+  "verification_boundary": "Observed completed job logs and artifact metadata; exact combined-image scanner and regression tests pending.",
+  "release_authorized": false
+}
