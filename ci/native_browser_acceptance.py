@@ -192,6 +192,7 @@ def browser(args):
     options.add_argument("--user-data-dir="+str(args.work/"profile"))
     options.set_capability("goog:loggingPrefs",{"browser":"ALL"})
     driver=None
+    checkpoint='browser_startup'
     try:
         try:
             driver=webdriver.Chrome(service=Service(driver_path,log_output=str(args.work/"driver.log")),options=options)
@@ -214,12 +215,14 @@ def browser(args):
             raise
         wait=WebDriverWait(driver,45)
         origin="https://lifeline-v4.test:18080"
+        checkpoint='login_page'
         driver.get(origin+"/login")
         # Record only pre-authentication diagnostics, never cookies or form values.
         diagnostics={"classification":"PREAUTH_BROWSER_DIAGNOSTICS","url":driver.current_url.split("?")[0],"title":driver.title,"visible_inputs":driver.execute_script("return Array.from(document.querySelectorAll('input')).filter(e=>e.getClientRects().length).map(e=>({id:e.id,type:e.type,name:e.name}))"),"body_text":driver.find_element(By.TAG_NAME,"body").text[:1500]}
         print(json.dumps(diagnostics),flush=True)
         require(driver.current_url.startswith(origin+"/"),"Unexpected browser origin")
         require(not driver.title.startswith("Privacy error"),"Browser certificate verification failed")
+        checkpoint='login_form'
         wait.until(EC.visibility_of_element_located((By.ID,"login_email"))).send_keys(credential["actor"])
         wait.until(EC.visibility_of_element_located((By.ID,"login_password"))).send_keys(credential["password"])
         # Frappe renders multiple login sections, some hidden. Select only a
@@ -240,6 +243,7 @@ def browser(args):
         print(json.dumps({"classification":"NATIVE_BROWSER_SERVER_IDENTITY","verified_tls":"PASS","authenticated_actor":"PASS","release_authorized":False}),flush=True)
         # v16 uses the Desk route registry and shell-aware native router. Do
         # not guess an /app URL or inject the Page's script into the browser.
+        checkpoint='desk_preflight'
         try:
             wait.until(lambda d:d.execute_script("return typeof frappe!=='undefined' && !!frappe.boot?.page_info && typeof frappe.set_route==='function' && !!frappe.container"))
             boot=driver.execute_script("return {page_admitted:!!frappe.boot.page_info['lifeline-reception'],router_ready:!!frappe.router,container_ready:!!frappe.container,setup_complete:!!frappe.boot.setup_complete}")
@@ -247,8 +251,10 @@ def browser(args):
             print(json.dumps({"classification":"NATIVE_PAGE_BROWSER_PREFLIGHT","boot":boot,"page_endpoint":page_status,"release_authorized":False}),flush=True)
             require(boot["setup_complete"] and boot["page_admitted"] and boot["router_ready"] and boot["container_ready"],"Native setup or Desk Page admission incomplete")
             require(page_status.get("status")==200 and page_status.get("page_present") and page_status.get("script_present"),"Native authenticated Page endpoint did not return script")
+            checkpoint='desk_route'
             route=driver.execute_async_script("""const done=arguments[0];Promise.resolve(frappe.set_route('lifeline-reception')).then(()=>done(true),()=>done(false));""")
             require(route is True,"Native Desk router navigation failed")
+            checkpoint='reception_visible'
             wait.until(EC.visibility_of_element_located((By.XPATH,"//*[contains(text(),'Connected to synthetic site')]")))
         except Exception:
             # Post-authentication diagnostics: no cookies, headers or form values.
@@ -291,6 +297,7 @@ def browser(args):
                     "checkpoint":label,"category":categories.get(str(exc),"capture_exception"),
                     "exception_type":type(exc).__name__,"release_authorized":False}),flush=True)
                 raise
+        checkpoint='room_board'
         card=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]")))
         screenshot("01-room-board",card)
         due=(dt.datetime.now(dt.timezone(dt.timedelta(hours=2)))+dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
@@ -298,6 +305,7 @@ def browser(args):
         # Browser-native input value plus events; no direct mutation RPC.
         driver.execute_script("arguments[0].value=arguments[1]; arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",field,due)
         # Real interactive selector, negative admission, then a normal user click.
+        checkpoint='guest_selection'
         guest_select=Select(card.find_element(By.CSS_SELECTOR,"select"))
         require(guest_select.first_selected_option.get_attribute("value")=="","Guest must not be implicitly selected by browser")
         card.find_element(By.XPATH,".//button[normalize-space()='Start stay']").click()
@@ -338,9 +346,11 @@ def browser(args):
             label_node=wait.until(EC.visibility_of_element_located(locator))
             field=driver.find_element(By.ID,label_node.get_attribute("for"))
             field.clear();field.send_keys(value)
+        checkpoint='shift_open'
         enter_money("Opening cash (USD minor units, e.g. 1000 = $10)","1000")
         driver.find_element(By.XPATH,"//button[normalize-space()='Open shift']").click();confirm()
         wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Count and close shift']")))
+        checkpoint='invoice'
         click_room("Create synthetic invoice");confirm()
         wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[contains(.,'Native invoice:')]")))
         read_folio("Billed: USD 15.00 · Outstanding: USD 15.00 · OUTSTANDING")
@@ -353,18 +363,22 @@ def browser(args):
             # authoritative result has been accepted and the board refreshed.
             wait.until(EC.staleness_of(old))
             read_folio(expected)
+        checkpoint='partial_payment'
         receive("500","Billed: USD 15.00 · Outstanding: USD 10.00 · OUTSTANDING")
         screenshot("04-partial-payment",room_card())
+        checkpoint='settlement'
         receive("1000","Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
         driver.refresh()
         wait.until(EC.visibility_of_element_located(binding))
         read_folio("Billed: USD 15.00 · Outstanding: USD 0.00 · SETTLED")
         screenshot("05-settled-folio",room_card())
         # Staff checkout is explicit and follows authoritative settlement.
+        checkpoint='checkout'
         click_room("Checkout → dirty");confirm()
         dirty=(By.XPATH,"//article[h4[contains(.,'TEST-02')]]//p[normalize-space()='DIRTY']")
         wait.until(EC.visibility_of_element_located(dirty))
         require(not room_card().find_elements(By.CSS_SELECTOR,"[aria-label='Room time remaining']"),"Checkout left active countdown")
+        checkpoint='shift_close'
         enter_money("Counted cash (USD minor units)","2500")
         driver.find_element(By.XPATH,"//button[normalize-space()='Count and close shift']").click();confirm()
         wait.until(EC.visibility_of_element_located((By.XPATH,"//button[normalize-space()='Open shift']")))
@@ -376,6 +390,7 @@ def browser(args):
         # The deadline input admits minute precision; choose a future minute at
         # least 30 seconds away. Browser and database share the runner clock.
         import time
+        checkpoint='visual_alert'
         local_now=dt.datetime.now(dt.timezone(dt.timedelta(hours=2)))
         due_local=(local_now+dt.timedelta(seconds=90)).replace(second=0,microsecond=0)
         room1=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-01')]]")))
@@ -417,6 +432,7 @@ def browser(args):
         # Follow the actual native banking application and inspect the
         # rendered transaction list using the same authorized browser.
         # No direct reconciliation RPC, local-storage injection, or mock UI.
+        checkpoint='banking_browser'
         driver.get(origin+"/banking")
         bank_card=(By.XPATH,"//*[@role='button' and @title='Select "+BANK_UI_ACCOUNT+"']")
         wait.until(EC.visibility_of_element_located(bank_card))
@@ -437,6 +453,11 @@ def browser(args):
         identity=driver.execute_async_script("""const done=arguments[0];fetch("/api/method/frappe.auth.get_logged_user",{credentials:"same-origin",cache:"no-store"}).then(async r=>done({status:r.status,actor:(await r.json()).message})).catch(()=>done({status:0}));""")
         require(identity=={"status":200,"actor":ACTOR},"Banking browser actor differs")
         print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","native_visual_alert":"PASS","visual_alert_lag_us":visual_lag_us,"visual_alert_acknowledgment":"PASS","visual_alert_reload":"PASS","banking_browser":"PASS_SCOPED_READ_ONLY","banking_reload":"PASS","banking_socket_lifecycle":"NOT_RUN","physical_audio":"NOT_RUN","scope":"SYNTHETIC_USD_CASHIER_AND_ONE_ROOM_VISUAL_ALERT","physical_print":"NOT_RUN","release_authorized":False}))
+    except Exception as exc:
+        # Emit fixed stage and exception type only; preserve the original failure.
+        # No exception message, DOM, request, cookie or credential is exported.
+        print(json.dumps({'classification':'SYNTHETIC_BROWSER_STAGE_FAILURE','stage':checkpoint,'exception_type':type(exc).__name__,'release_authorized':False}),flush=True)
+        raise
     finally:
         try:
             if driver is not None:driver.quit()
