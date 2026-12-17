@@ -32,3 +32,26 @@ class FlowSiteContract(unittest.TestCase):
                 check(identity,dict(report,**change),app,model)
         with self.assertRaises(ValueError):
             check(dict(identity,app_image_id=model),report,app,model)
+
+    def test_financial_snapshot_detects_equal_count_value_change(self):
+        from unittest.mock import patch
+        from contextlib import contextmanager
+        import copy
+        class DB:
+            def exists(self,doctype,name): return name in probe.FINANCE
+            def count(self,name): return len(rows.get(name,[]))
+        class Frappe:
+            db=DB()
+            def get_all(self,doctype,**kwargs):
+                return copy.deepcopy(rows.get(doctype,[]))
+        rows={'Payment Entry':[{'name':'synthetic-1','paid_amount':'15.00'}],
+              'GL Entry':[{'name':'synthetic-gl','debit':'15.00','credit':'0.00'}]}
+        @contextmanager
+        def fixture(site): yield Frappe()
+        with patch.object(probe,'native',fixture):
+            first=probe.snapshot(probe.SITE_A)
+            rows['Payment Entry'][0]['paid_amount']='16.00'
+            second=probe.snapshot(probe.SITE_A)
+            self.assertNotEqual(first,second,'Equal-count financial mutation escaped snapshot')
+            rows['Payment Entry'][0]['paid_amount']='15.00'
+            self.assertEqual(first,probe.snapshot(probe.SITE_A))
