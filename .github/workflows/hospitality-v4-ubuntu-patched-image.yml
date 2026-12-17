@@ -31,6 +31,10 @@ on:
       - 'ci/ubuntu_node_bench_vite_root_trial.py'
       - 'ci/ubuntu_node_bench_studio_family_trial.py'
       - 'ci/parallel-security/renderer-family-update.cjs'
+      - 'ci/ubuntu_node_bench_lodash_family_trial.py'
+      - 'ci/parallel-security/lodash-family-update.cjs'
+      - 'ci/ubuntu_node_bench_cumulative_family_trial.py'
+      - 'ci/Dockerfile.tari-runtime-only'
       - 'ci/qualify_flow_runtime_layout.py'
       - 'ci/qualify_final_runtime_package.sh'
       - 'ci/verify_ubuntu_runtime_image.py'
@@ -176,10 +180,37 @@ jobs:
           artifact_ok 17085737484 49987471449 studio-family-qualification-49987471449-1 sha256:17d9b9f4e47f9122ced5722bdd3796121a8ffa60cc93bb381bfad5258397bbf1
           test "$(git hash-object ci/ubuntu_node_bench_studio_family_trial.py)" = a8ca3b46b622e7891c0cae9be885b257f4274c5e7fd1ce097cd16f2786b43d3e
           test "$(git hash-object ci/parallel-security/renderer-family-update.cjs)" = 4b7676f97e8756fea07efee9b1ca3ceaf297af212bbdf3d254d58e0cffd3e8c1
+          run_ok 49988310087 c5a2cfb9b9064fac67e600c9951e2f039836a3a165ca4e62c342583c21f5d74a
+          artifact_ok 17086482156 49988310087 lodash-family-qualification-49988310087-1 sha256:66d4343a5b34555163cf4407319b6aa4c4d5f8e4c943ef62e077a22398d318f9
+          run_ok 49987496895 ac7e7a64d6866d5848775033109295de9fb0b9c81a7359bb4e850c2c36ce1d90
+          artifact_ok 17085658438 49987496895 tari-runtime-security-49987496895-1 sha256:885b0e6b7464777a276331e91fabb6e1b81639da376dbb382bce2e9102db66fe
+          test "$(git hash-object ci/ubuntu_node_bench_lodash_family_trial.py)" = 43419874e2dcfb9b8927d8899d0a2a8462bed1641a9cbbdaedb9d0d289a124be
+          test "$(git hash-object ci/parallel-security/lodash-family-update.cjs)" = 2aefb7a254d28b9f2540dead038e7c369578faeda5f8d8fcb613124d53e305c1
+          test "$(git hash-object ci/Dockerfile.tari-runtime-only)" = 4185dce0366d157620ad4a1d3303c437e3b838c96c694b2b3f1945fe879548a8
           # Admit only the exact dependency plan exercised by the successful scoped build.
           test "$(git hash-object ci/parallel-security/critical-refresh.json)" = 'fd316f0ac5e69884130dfd0bccda8c52d587b9258c2118cd8d830b21004eef3f'
           run_ok 49914175565 55ad9725331964138470df72035a82a7a80cbe6d5144399b8cd6b7f5c73a31a1
           artifact_ok 17051748574 49914175565 pebble-xnet-49914175565-1 sha256:bd6791fe13c9c372964316a7b7bff08f98f08b93eefca90ac9d3791544485865
+      - name: Verify exact admitted Lodash evidence archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17086482156/zip > "$tmp"
+          printf '%s  %s\n' 66d4343a5b34555163cf4407319b6aa4c4d5f8e4c943ef62e077a22398d318f9 "$tmp" | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49988310087
+          name: lodash-family-qualification-49988310087-1
+          path: qualified-lodash-transfer
+      - name: Verify qualified Lodash plan before cumulative reconstruction
+        run: |
+          set -euo pipefail
+          (cd qualified-lodash-transfer && sha256sum -c SHA256SUMS)
+          jq -e '.classification=="SCOPED_LODASH_FAMILY_PLAN" and .release_authorized==false and (.approved|keys)==["lodash","lodash-es"] and (.affected|length)>0' qualified-lodash-transfer/lodash-family-plan.json >/dev/null
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -327,11 +358,12 @@ jobs:
           docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           cp -a qualified-esbuild-transfer "$work/"
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_studio_family_trial.py:/probe/ubuntu_node_bench_studio_family_trial.py:ro" -v "$PWD/ci/parallel-security/renderer-family-update.cjs:/probe/renderer-family-update.cjs:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/critical-refresh.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          cp qualified-lodash-transfer/lodash-family-plan.json "$work/approved-lodash-family-plan.json"
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_studio_family_trial.py:/probe/ubuntu_node_bench_studio_family_trial.py:ro" -v "$PWD/ci/parallel-security/renderer-family-update.cjs:/probe/renderer-family-update.cjs:ro" -v "$PWD/ci/ubuntu_node_bench_lodash_family_trial.py:/probe/ubuntu_node_bench_lodash_family_trial.py:ro" -v "$PWD/ci/parallel-security/lodash-family-update.cjs:/probe/lodash-family-update.cjs:ro" -v "$PWD/ci/ubuntu_node_bench_cumulative_family_trial.py:/probe/ubuntu_node_bench_cumulative_family_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/critical-refresh.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
           desk_rc=0
-          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_studio_family_trial.py acquire || desk_rc=$?
+          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_cumulative_family_trial.py acquire || desk_rc=$?
           if [ "$desk_rc" = 0 ]; then
-            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_studio_family_trial.py build || desk_rc=$?
+            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_cumulative_family_trial.py build || desk_rc=$?
           fi
           if [ -d "$work/node-bench-evidence" ]; then
             mkdir "$out/node-bench-evidence"
