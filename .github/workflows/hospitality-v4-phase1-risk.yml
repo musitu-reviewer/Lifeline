@@ -1,0 +1,53 @@
+name: Hospitality V4 scoped residual risk regression
+on:
+  push:
+    branches: [qualification/phase1-residual-risk-20261217]
+    paths: ['ci/phase1_risk.py','ci/test_phase1_risk.py','ci/verify_exact_shadow_package.sh','ci/verify_ubuntu_runtime_image.py','ci/verify_combined_evidence.py','ci/qualify_final_runtime_package.sh','.github/workflows/hospitality-v4-phase1-risk.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Replay exact historical raw scanner archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir risk-evidence
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17107542560/zip > "$RUNNER_TEMP/raw-scan.zip"
+          echo "09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918  $RUNNER_TEMP/raw-scan.zip" | sha256sum -c -
+          LIFELINE_RAW_SCAN_FIXTURE="$RUNNER_TEMP/raw-scan.zip" python3 -m unittest discover -s ci -p test_phase1_risk.py -v
+          python3 -m py_compile ci/phase1_risk.py ci/verify_ubuntu_runtime_image.py ci/verify_combined_evidence.py
+          bash -n ci/verify_exact_shadow_package.sh ci/ubuntu-runtime-image-scan.sh ci/qualify_final_runtime_package.sh
+          python3 -m unittest discover -s tests -p test_combined_evidence.py -v
+          printf '%s\n' '{"classification":"SCOPED_HISTORICAL_RAW_SCAN_RISK_REGRESSION_NOT_RELEASE","fixture_tests":5,"exact_final_image":"NOT_RUN","release_authorized":false}' > risk-evidence/regression.json
+      - name: Qualify package integrity collection against disposable publisher base
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+          cat > "$work/Dockerfile" <<'EOF'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          RUN apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update && apt-get -o APT::Get::AllowUnauthenticated=false -y --no-remove --reinstall install 'passwd=1:4.17.4-2ubuntu3.2' 'login.defs=1:4.17.4-2ubuntu3.2' && rm -rf /var/lib/apt/lists/*
+          USER 65534:65534
+          EOF
+          docker build --platform linux/amd64 -t lifeline-ubuntu-runtime:qualification "$work"
+          docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > risk-evidence/image-id.txt
+          bash ci/verify_exact_shadow_package.sh "$(cat risk-evidence/image-id.txt)" risk-evidence
+          jq -e '.installed_control_metadata_match==true and .dpkg_verify_exit==0 and .release_authorized==false' risk-evidence/shadow-package-proof.json
+      - name: Hash evidence
+        if: always()
+        run: |
+          if [ -d risk-evidence ]; then (cd risk-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS); fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: phase1-residual-risk-NOT-RELEASE
+          path: risk-evidence/
+          retention-days: 14
+          if-no-files-found: error
