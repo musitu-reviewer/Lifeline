@@ -1,0 +1,66 @@
+{
+  "classification": "CUMULATIVE_NATIVE_RENDERER_AND_FLOW_EVIDENCE_NOT_RELEASE",
+  "previous_head": "c3f2f5122a58e23407d6dbe4b11d731bca6a7f80f095be163700c3839f6fe46b",
+  "renderer": {
+    "source_commit": "c086b4e8798ad61f2adbd9ec940372fcd3c3ce29192f57ff83fdf89a83e35a98",
+    "run": 49992592295,
+    "conclusion": "failure",
+    "artifact_id": 17087654182,
+    "artifact_sha256": "d7c8ffd0938a09d3442226d333bd0c92a820aad14bb4ea4721a5581f985ece03",
+    "verified_manifest_files": 34,
+    "asset_readback": "PASS",
+    "invoice_pages": {
+      "legacy": 1,
+      "candidate": 1
+    },
+    "payment_pages": {
+      "legacy": 2,
+      "candidate": 1
+    },
+    "native_payment_identity_assertion": "FAIL",
+    "independent_pdftotext": {
+      "voucher": "ACC-PAY-2026-00001",
+      "amount": "15.00",
+      "voucher_present_in_both": true,
+      "amount_present_in_both": true
+    },
+    "pdfkit_removed": false,
+    "acceptance": "FAIL_PAGE_AND_NATIVE_IDENTITY_PARITY"
+  },
+  "flow": {
+    "run": 49992825781,
+    "artifact_id": 17087028512,
+    "artifact_sha256": "a99c16ba851689ffa722830dd2e00f6b9b1b99483039904aef7230346cdeff2d",
+    "verified_manifest_files": 5,
+    "lifecycle": "PASS_SCOPED_NO_TENANT_NO_AGENT",
+    "final_image": "NOT_RUN",
+    "scheduler": "NOT_RUN",
+    "cumulative_run": 49993568790
+  },
+  "combined": {
+    "run": 49984027738,
+    "image": "sha256:03b87abbaac15dd5ee32ce61e416acd0cf13dfca5d5822760b6c9e92a0e799b4",
+    "artifact_id": 17087596574,
+    "artifact_sha256": "c127e26d6e9c45c6cff4e71d2f23348166ff4e308741ede16df8cf74ed1128e1",
+    "verified_manifest_files": 172,
+    "financial_requests": 400,
+    "browser_checks": 16,
+    "trivy": {
+      "critical": 0,
+      "high": 9
+    },
+    "grype": {
+      "critical": 0,
+      "high": 7
+    },
+    "release_gate": false
+  },
+  "banking": {
+    "review_run": 49993340176,
+    "artifact_id": 17087638122,
+    "artifact_sha256": "80ad501977c5b7fe30e65244558a9f5e3e365563e8cfc70859abd8e1fa274ef7",
+    "human_independent_review": "REQUIRED",
+    "native_banking": "NOT_RUN"
+  },
+  "release_authorized": false
+}
