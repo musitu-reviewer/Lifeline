@@ -13,6 +13,35 @@ BANK_UI_DESCRIPTION="LIFELINE SYNTHETIC BROWSER DEPOSIT"
 def require(v,msg):
     if not v:raise ValueError(msg)
 
+def banking_reload_snapshot(driver, origin):
+    """Export only fixed route classes and bounded navigation metadata."""
+    url=urlsplit(driver.current_url)
+    expected=urlsplit(origin)
+    if (url.scheme,url.netloc)!=(expected.scheme,expected.netloc):
+        return {"route":"OTHER_ORIGIN"}
+    route={"/banking":"BANKING","/banking/":"BANKING_TRAILING_SLASH",
+           "/login":"LOGIN","/desk":"DESK","/app":"DESK","/":"ROOT"}.get(
+               url.path,"OTHER_SAME_ORIGIN")
+    raw=driver.execute_script("""const nav=performance.getEntriesByType('navigation')[0];
+        return {navigation_type:nav?.type??null,response_status:nav?.responseStatus??null,
+                redirect_count:nav?.redirectCount??null,
+                boot_actor_matches:window.frappe?.boot?.user?.name===arguments[0],
+                banking_root_present:!!document.getElementById('root')};""", ACTOR)
+    if not isinstance(raw,dict):
+        raw={}
+    kind=raw.get("navigation_type")
+    status=raw.get("response_status")
+    redirects=raw.get("redirect_count")
+    def boolean(key):
+        value=raw.get(key)
+        return value if type(value) is bool else None
+    return {"route":route,
+            "navigation_type":kind if isinstance(kind,str) and kind in ("navigate","reload","back_forward","prerender") else "UNKNOWN",
+            "response_status":status if type(status) is int and 0<=status<=599 else None,
+            "redirect_count":redirects if type(redirects) is int and 0<=redirects<=100 else None,
+            "boot_actor_matches":boolean("boot_actor_matches"),
+            "banking_root_present":boolean("banking_root_present")}
+
 SCREENSHOT_LABELS=("01-room-board","02-active-stay","03-outstanding-folio","04-partial-payment","05-settled-folio","06-closed-shift","07-overdue-alert","08-acknowledged-alert")
 def capture_synthetic_view(driver,root,label):
     """Preserve actual browser viewport bytes, never an unadmitted page."""
@@ -193,6 +222,7 @@ def browser(args):
     options.set_capability("goog:loggingPrefs",{"browser":"ALL"})
     driver=None
     checkpoint='browser_startup'
+    banking_before_reload=None
     try:
         try:
             driver=webdriver.Chrome(service=Service(driver_path,log_output=str(args.work/"driver.log")),options=options)
@@ -453,6 +483,10 @@ def browser(args):
                 "Native banking transaction amount or status differs")
         read_bank('banking_initial')
         checkpoint='banking_reload'
+        try:
+            banking_before_reload=banking_reload_snapshot(driver,origin)
+        except Exception as snapshot_exc:
+            banking_before_reload={'exception_type':type(snapshot_exc).__name__}
         driver.refresh()
         checkpoint='banking_reload_account'
         wait.until(EC.visibility_of_element_located(bank_card))
@@ -466,6 +500,12 @@ def browser(args):
         # No exception message, DOM, request, cookie or credential is exported.
         diagnostic={'classification':'SYNTHETIC_BROWSER_STAGE_FAILURE','stage':checkpoint,'exception_type':type(exc).__name__,'release_authorized':False}
         if checkpoint.startswith('banking_') and driver is not None:
+            if banking_before_reload is not None:
+                diagnostic['banking_before_reload']=banking_before_reload
+            try:
+                diagnostic['banking_navigation']=banking_reload_snapshot(driver,origin)
+            except Exception as snapshot_exc:
+                diagnostic['banking_navigation_exception']=type(snapshot_exc).__name__
             try:
                 # Only fixed booleans and counts; no DOM text, URLs, API
                 # response bodies, cookies, credentials or raw console output.

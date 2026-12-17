@@ -1,0 +1,26 @@
+name: Hospitality V4 banking reload navigation regression
+on:
+  push:
+    branches: [qualification/phase1-banking-reload-navigation-20261217]
+    paths: ['ci/native_browser_acceptance.py','ci/test_banking_reload_navigation.py','.github/workflows/hospitality-v4-banking-reload-navigation.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-banking-reload-navigation-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: lifeline_hospitality
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify bounded navigation evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p 'test_banking_reload_navigation.py' -v
+          python3 -m py_compile ci/native_browser_acceptance.py
+          python3 -m unittest discover -s tests -v
