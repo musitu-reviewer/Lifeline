@@ -13,8 +13,19 @@ def require(ok,msg):
 def asset_server(sites):
     # Legacy renderer needs a reachable native asset origin. Serve only the
     # synthetic bench's public assets over loopback, never a site or DB file.
-    assets=(sites/"assets").resolve()
     bench=sites.parent.resolve()
+    # The pinned publisher can keep its compiled bundles in bench/assets
+    # rather than sites/assets. Use the same manifest-bound discovery as
+    # recover_publisher_node.py, and admit only the actual public asset roots.
+    candidates=[p.resolve() for p in (bench/"assets",sites/"assets") if (p/"assets.json").is_file()]
+    require(candidates and all(p.is_relative_to(bench) for p in candidates),"Missing or invalid publisher asset root")
+    assets=candidates[0]
+    manifest=json.loads((assets/"assets.json").read_text())
+    for name in ("print_format.bundle.css","print.bundle.js"):
+        url=manifest.get(name)
+        require(isinstance(url,str) and url.startswith("/assets/"),"Missing native print bundle declaration")
+        target=(assets/url.removeprefix("/assets/")).resolve()
+        require(target.is_relative_to(bench) and target.is_file(),"Missing exact publisher print bundle: "+name)
     public=[assets]+[(bench/"apps"/app/app/"public").resolve() for app in ("frappe","erpnext","lifeline_hospitality")]
     missing=[]
     served=[]
