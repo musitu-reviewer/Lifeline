@@ -1,0 +1,46 @@
+name: Hospitality V4 consolidated Phase 1 review regression
+on:
+  push:
+    branches: [qualification/phase1-consolidated-review-20261217]
+    paths: ['.github/workflows/hospitality-v4-consolidated-review.yml','ci/**','tests/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  combined:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify preserved raw evidence and combined candidate regression
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17107542560/zip > "$RUNNER_TEMP/raw-scan.zip"
+          echo "09574f4a76506da7f720de8778406ed51e7898617d6057b52486bc3319a62918  $RUNNER_TEMP/raw-scan.zip" | sha256sum -c -
+          LIFELINE_RAW_SCAN_FIXTURE="$RUNNER_TEMP/raw-scan.zip" python3 -m unittest discover -s ci -p test_phase1_risk.py -v
+          python3 -m unittest discover -s tests -p test_phase1_residual_risk.py -v
+          python3 -m unittest discover -s ci -p test_verify_flow_exact_pair.py -v
+          python3 -m unittest discover -s tests -p test_combined_evidence.py -v
+          python3 -m unittest discover -s tests -p test_combined_tari_evidence.py -v
+          python3 -m py_compile ci/phase1_risk.py ci/verify_ubuntu_runtime_image.py ci/verify_combined_evidence.py ci/qualify_flow_tenant_session.py ci/verify_flow_exact_pair.py
+          for s in ci/verify_exact_shadow_package.sh ci/ubuntu-runtime-image-scan.sh ci/qualify_combined_flow_pair.sh ci/qualify_combined_tari.sh ci/qualify_final_runtime_package.sh; do bash -n "$s"; done
+          mkdir review-evidence
+          python3 - <<'PY'
+          import json,os,pathlib
+          r={'classification':'SCOPED_CONSOLIDATED_RISK_FLOW_REGRESSION_NOT_RELEASE','source_commit':os.environ['GITHUB_SHA'],'historical_raw_policy':'PASS','exact_pair_report_contract':'PASS','combined_evidence_regression':'PASS','script_syntax':'PASS','actual_cumulative_runtime':'NOT_RUN','independent_human_review':'OUTSTANDING','release_authorized':False}
+          pathlib.Path('review-evidence/report.json').write_text(json.dumps(r,indent=2)+'\n')
+          PY
+          (cd review-evidence && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: success()
+        with:
+          name: consolidated-phase1-review-NOT-RELEASE
+          path: review-evidence/
+          retention-days: 14
+          if-no-files-found: error
