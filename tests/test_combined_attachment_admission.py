@@ -29,6 +29,18 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.report("integrated-media.json","SCOPED_INTEGRATED_RUNTIME_MEDIA",exact_extension="PASS",system_ffmpeg_linkage="PASS",image_formats=4,video_frames=10)
         f="native-financial/"
         self.report(f+"native-concurrency.json","SCOPED_NATIVE_CONCURRENT_PAYMENT",first_attempts=100,first_distinct_connections=100,first_acknowledged=100,parallel_replay_requests=100,replay_distinct_connections=100,first_errors=[],duplicate_records=0,committed_delta={"Payment Entry":1,"GL Entry":2,"Payment Ledger Entry":1,"Lifeline Command":1,"Lifeline Receipt Intent":1,"Lifeline Shift Payment":1})
+        concurrency_path=f+"native-concurrency.json"
+        same=json.loads((self.root/concurrency_path).read_text())
+        distinct_first={"classification":"NATIVE_DISTINCT_FIRST_WAVE","workers":100,
+                        "acknowledged":100,"errors":{},"release_authorized":False}
+        distinct={"classification":"SCOPED_NATIVE_DISTINCT_PARTIAL_PAYMENT_WAVE",
+                  "first_attempts":100,"distinct_commands":10,"copies_per_command":10,
+                  "acknowledged":100,"distinct_connections":100,"parallel_replays":100,
+                  "replay_connections":100,"committed_delta":{"Payment Entry":10,"GL Entry":20,
+                  "Payment Ledger Entry":10,"Lifeline Command":10,"Lifeline Receipt Intent":10,
+                  "Lifeline Shift Payment":10},"outstanding_minor":"0","shift_expected_minor":"5500",
+                  "shift_difference_minor":"0","duplicate_records":0,"release_authorized":False}
+        self.raw(concurrency_path,"\n".join(json.dumps(r) for r in (same,distinct_first,distinct))+"\n")
         self.report(f+"lost-ack-reconciliation.json","SYNTHETIC_NATIVE_LOST_ACK_RECONCILIATION",commit_independently_observed=True,exact_key_replay=True,duplicate_records=0)
         self.report(f+"encrypted-backup.json","SYNTHETIC_ENCRYPTED_DB_BACKUP",cipher="AES-256-GCM",tamper_rejected=True,key_published=False,archive_published=False,ciphertext_sha256="b"*64)
         self.report(f+"encrypted-restore.json","SYNTHETIC_ENCRYPTED_DB_RESTORE",ciphertext_sha256="b"*64,fresh_schema=True,source_preserved_offline=True)
