@@ -10,7 +10,7 @@ jobs:
   native_voice_readback:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/tari-voice-read-admission-20261217'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     container:
       image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
       options: --user 0
@@ -37,7 +37,7 @@ jobs:
           python3 -c 'import sys,os,json; sys.path.insert(0,"ci"); from github_qualification_context import validate_voice; print(json.dumps(validate_voice(os.environ)))'
           python3 -m unittest discover -s ci -p test_voice_output.py -v
           apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update
-          apt-get -y --no-remove --no-install-recommends install espeak-ng
+          apt-get -y --no-remove --no-install-recommends install espeak-ng ffmpeg cmake build-essential
           mkdir -p native-evidence
           dpkg-query -W espeak-ng > native-evidence/tts-package.txt
           work=$(mktemp -d)
@@ -46,6 +46,17 @@ jobs:
           curl -fsSL --retry 2 --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/musitu-reviewer/Lifeline/actions/artifacts/17100605555/zip -o "$work/voice.zip"
           echo "93727db29a007f24fe9a78b987d2e19e0933eb8ff246368af711ffadc2241d11  $work/voice.zip" | sha256sum -c -
           unset GH_TOKEN
+          git init "$work/whisper"
+          git -C "$work/whisper" fetch --depth=1 https://github.com/ggml-org/whisper.cpp.git 306c88f4d1286aec1bf96e544632897886af5501
+          git -C "$work/whisper" checkout --detach FETCH_HEAD
+          test "$(git -C "$work/whisper" rev-parse HEAD)" = 306c88f4d1286aec1bf96e544632897886af5501
+          curl --fail --location --retry 2 --max-time 240 -o "$work/small.en.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-small.en.bin
+          echo "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d  $work/small.en.bin" | sha256sum -c -
+          cmake -S "$work/whisper" -B "$work/whisper/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON
+          cmake --build "$work/whisper/build" --target whisper-cli -j 2
+          sha256sum "$work/whisper/build/bin/whisper-cli" "$work/small.en.bin" > native-evidence/asr-payload-sha256.txt
+          cp "$work/whisper/LICENSE" native-evidence/whisper-license.txt
+          export LIFELINE_FRESH_ASR_ROOT="$work"
           python3 - "$work" <<'PY'
           import pathlib,sys,zipfile
           p=pathlib.Path(sys.argv[1])
@@ -60,9 +71,12 @@ jobs:
           anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
           assert src.count(anchor)==1
           insertion=r'''
-          cp "$repo/ci/native_voice_readback.py" "$repo/ci/voice_output.py" "$out/qualified-voice.json" "$tmp/"
-          chmod 644 "$tmp/native_voice_readback.py" "$tmp/voice_output.py" "$tmp/qualified-voice.json"
-          as_frappe env/bin/python "$tmp/native_voice_readback.py" --sites-path "$bench_dir/sites" --report "$tmp/qualified-voice.json" | tee "$out/native-voice-readback.json"
+          cp "$repo/ci/native_voice_readback.py" "$repo/ci/voice_output.py" "$repo/ci/voice_input.py" "$out/qualified-voice.json" "$tmp/"
+          chmod 644 "$tmp/native_voice_readback.py" "$tmp/voice_output.py" "$tmp/voice_input.py" "$tmp/qualified-voice.json"
+          mkdir -m 755 "$tmp/voice-asr"
+          install -m 755 "$LIFELINE_FRESH_ASR_ROOT/whisper/build/bin/whisper-cli" "$tmp/voice-asr/whisper-cli"
+          install -m 644 "$LIFELINE_FRESH_ASR_ROOT/small.en.bin" "$tmp/voice-asr/small.en.bin"
+          as_frappe env/bin/python "$tmp/native_voice_readback.py" --sites-path "$bench_dir/sites" --report "$tmp/qualified-voice.json" --asr-root "$tmp/voice-asr" | tee "$out/native-voice-readback.json"
           exit 0
           '''
           (p/'voice-native.sh').write_text(src.replace(anchor,anchor+'\n'+insertion))
