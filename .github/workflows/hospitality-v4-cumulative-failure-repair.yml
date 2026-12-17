@@ -1,0 +1,38 @@
+name: Hospitality V4 cumulative failure evidence reconciliation
+on:
+  push:
+    branches: [qualification/phase1-cumulative-failure-repair-20261217]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnosis:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-cumulative-failure-repair-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Independently verify original evidence and print bounded diagnostic fields
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17150374148/zip > "$RUNNER_TEMP/evidence.zip"
+          echo "bd67b20fd2a09a362a42e6ed05fbd7a38716064023d67efddaaf1b3f1e580aa4  $RUNNER_TEMP/evidence.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/evidence.zip" <<'PY'
+          import json,sys,zipfile,hashlib,re
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for line in z.read('SHA256SUMS').decode().splitlines():
+                  h,p=line.split('  ',1)
+                  assert hashlib.sha256(z.read(p.removeprefix('./'))).hexdigest()==h
+              for path in ('combined-image-id.txt','native-tari/model-runtime/image-id.txt','cumulative-stage-exits.txt'):
+                  print(path,z.read(path).decode().strip())
+              for row in json.loads(z.read('native-browser/browser-result.json')):
+                  print(json.dumps(row,sort_keys=True))
+              raw=z.read('native-tari/native-flow/native-flow-site.json').decode()
+              print('Native Flow stdout line count:',len(raw.splitlines()))
+              print('Native Flow JSON reports:',sum(1 for l in raw.splitlines() if l.startswith('{"classification": "SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE"')))
+          PY
