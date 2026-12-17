@@ -25,6 +25,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           work=$(mktemp -d)
           mkdir -p archive-regression-evidence
+          out=$(realpath archive-regression-evidence)
           original=lifeline-archive-test-original:qualification
           alias=lifeline-archive-test-reloaded:qualification
           extra=lifeline-archive-test-extra:qualification
