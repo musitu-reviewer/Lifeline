@@ -1,0 +1,36 @@
+name: Hospitality V4 postmerge complete Python regression
+on:
+  push:
+    branches: [qualification/phase1-postmerge-regression-20261217]
+    paths: ['tests/**','ci/**','.github/workflows/hospitality-v4-postmerge-regression.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: lifeline_hospitality
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Run full original suite with exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir postmerge-evidence
+          python -m unittest discover -s tests -v 2>&1 | tee postmerge-evidence/unit.log
+          printf '%s\n' "$GITHUB_SHA" > postmerge-evidence/source-commit.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: postmerge-regression-NOT-RELEASE
+          path: postmerge-evidence/
+          retention-days: 14
+          if-no-files-found: error
