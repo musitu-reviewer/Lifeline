@@ -1,0 +1,74 @@
+name: Maritime scoped read-only readiness
+on:
+  push:
+    branches: [qualification/maritime-connectivity-20261217]
+    paths: ['.github/workflows/maritime-readiness.yml']
+permissions: {}
+jobs:
+  readiness:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/maritime-connectivity-20261217' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify documented API access without provisioning
+        env:
+          COMPUTERS_KEY: ${{ secrets.MARITIME_COMPUTERS_API_KEY }}
+          SANDBOXES_KEY: ${{ secrets.MARITIME_SANDBOXES_API_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener=urllib.request.build_opener(NoRedirect())
+          base='https://api.maritime.sh'
+          allowed={'/api/v1/account/limits','/api/v1/computers','/api/sandboxes/ephemeral'}
+          def get(path,key):
+              if path not in allowed or not key or '\n' in key or '\r' in key:
+                  return None,'missing_or_invalid_configuration'
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+key,'Accept':'application/json'},method='GET')
+              try:
+                  with opener.open(req,timeout=20) as response:
+                      if response.status != 200:
+                          return None,'unexpected_http_status'
+                      body=response.read(1048577)
+                      if len(body)>1048576:
+                          return None,'response_too_large'
+                      return json.loads(body),'ok'
+              except urllib.error.HTTPError as err:
+                  return None,'http_'+str(err.code)
+              except Exception:
+                  return None,'request_or_response_error'
+          def safe_limits(value):
+              if not isinstance(value,dict):
+                  return {}
+              names=('includedMachines','machines','maxAwakeMachines','awakeMachines','minMemMb','maxMemMb','maxDiskGb')
+              out={k:value[k] for k in names if k in value and (type(value[k]) is int or value[k] is None)}
+              if value.get('plan') in ('free','starter','growth','scale','enterprise'):
+                  out['plan']=value['plan']
+              return out
+          def count(value,field):
+              if isinstance(value,list):
+                  return len(value)
+              if isinstance(value,dict) and isinstance(value.get(field),list):
+                  return len(value[field])
+              return None
+          report={}
+          for label,var,path,field in (
+              ('computers','COMPUTERS_KEY','/api/v1/computers','computers'),
+              ('sandboxes','SANDBOXES_KEY','/api/sandboxes/ephemeral','sandboxes')):
+              key=os.environ.get(var,'')
+              limits,ls=get('/api/v1/account/limits',key)
+              data,ds=get(path,key)
+              n=count(data,field)
+              report[label]={'limits_status':ls,'inventory_status':ds,'inventory_count_on_page':n,'limits':safe_limits(limits)}
+              report[label]['pass']=ls=='ok' and ds=='ok' and n is not None
+          report['classification']='MARITIME_READ_ONLY_CONNECTIVITY_NOT_HARDWARE_ACCEPTANCE'
+          report['machines_created']=0
+          report['release_authorized']=False
+          print(json.dumps(report,sort_keys=True))
+          if not all(report[k]['pass'] for k in ('computers','sandboxes')):
+              raise SystemExit('Maritime readiness check did not pass')
+          PY
