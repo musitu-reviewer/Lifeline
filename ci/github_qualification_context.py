@@ -27,12 +27,17 @@ def validate(env, expected_job):
 
 VOICE_WORKFLOW = 'Hospitality V4 scoped native voice transcript readback'
 VOICE_BRANCH = 'refs/heads/qualification/tari-voice-read-admission-20261217'
+ISOLATED_VOICE_WORKFLOW = 'Hospitality V4 isolated native synthetic speech'
+ISOLATED_VOICE_BRANCH = 'refs/heads/qualification/phase1-isolated-native-speech-20261217'
 
 
 def validate_voice(env):
+    workflow=env.get('GITHUB_WORKFLOW')
+    branch={VOICE_WORKFLOW:VOICE_BRANCH,ISOLATED_VOICE_WORKFLOW:ISOLATED_VOICE_BRANCH}.get(workflow)
+    if branch is None: raise ValueError('Unexpected scoped native voice workflow')
     required = {'CI':'true','GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':REPOSITORY,
-                'GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':VOICE_BRANCH,
-                'GITHUB_WORKFLOW':VOICE_WORKFLOW,'GITHUB_JOB':'native_voice_readback',
+                'GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':branch,
+                'GITHUB_WORKFLOW':workflow,'GITHUB_JOB':'native_voice_readback',
                 'RUNNER_ENVIRONMENT':'github-hosted','GITHUB_EVENT_NAME':'push'}
     if any(env.get(k)!=v for k,v in required.items()) or env.get('LIFELINE_RUNTIME_MODE','publisher')!='publisher':
         raise ValueError('Unexpected scoped native voice context')
@@ -47,7 +52,7 @@ def validate_voice(env):
 def native_runtime(env):
     mode=env.get('LIFELINE_RUNTIME_MODE','publisher')
     if mode=='publisher':
-        if env.get('GITHUB_WORKFLOW')==VOICE_WORKFLOW:
+        if env.get('GITHUB_WORKFLOW') in (VOICE_WORKFLOW,ISOLATED_VOICE_WORKFLOW):
             validate_voice(env)
         else:
             validate(env,'native_erpnext_baseline')
