@@ -1,0 +1,66 @@
+{
+  "classification": "PHASE1_SCOPED_INTEGRITY_AND_FLOW_PAIR_CONTINUATION_NOT_RELEASE",
+  "integration_head_before_checkpoint": "616b26e9bbe1fcfcf79e5c49e1e062472d003639fadbfe3f487cdb34e6843f3a",
+  "owner_acceptance": "0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db",
+  "risk": {
+    "pr": 17,
+    "source": "c7bae5a35ac7935601d39af706ab73d89c4f19320b96ff8a88839f2d7329dd4f",
+    "failed_run": 50045038799,
+    "failure": "Minimized publisher image omitted package documentation, manuals and translations; no changed runtime file reported",
+    "correction": "Restore complete signed package contents; no missing-file exemption",
+    "run": 50045571447,
+    "artifact": 17111326288,
+    "archive_sha256": "46b29b18164ca80ff8504a39fd6e4cac5a1dbc9a8ac5eb15f5023ecf4dabbdb9",
+    "manifest_entries_verified": 5,
+    "scope": "DISPOSABLE_UBUNTU_PUBLISHER_BASE",
+    "package_checksums": "PASS",
+    "installed_control_metadata": "PASS",
+    "dpkg_verify_exit": 0,
+    "dpkg_verify_output": "",
+    "policy_tests": 5,
+    "combined_regression_tests": 11,
+    "exact_cumulative_image": "NOT_RUN",
+    "independent_review": "OUTSTANDING",
+    "mergeable_reported": false
+  },
+  "flow": {
+    "pr": 18,
+    "source": "119408e64a2c6e1edf0eaa084b34a5a263dc06e16f59f4550d2b094acd8d6c01",
+    "run": 50046578279,
+    "tests_passed": 18,
+    "syntax": "PASS",
+    "exact_pair_execution": "NOT_RUN",
+    "restored_pair_execution": "NOT_RUN",
+    "native_frappe_session_integration": "NOT_RUN",
+    "mergeable_reported": false,
+    "previous_scoped_model_run": 50034192233
+  },
+  "voice": {
+    "pr": 12,
+    "native_readback_run": 50033038984,
+    "exact_image_audio": "NOT_RUN"
+  },
+  "license": {
+    "pr": 16,
+    "run": 50045039959,
+    "artifact": 17110907071,
+    "archive_sha256": "b6c8758cc2df33f797fa5ccba6ca8e97b64f16b5e6ea6401047f36b5aee3727f",
+    "manifest_entries_verified": 2,
+    "redistribution_approved": false
+  },
+  "cumulative": {
+    "50032748906": [
+      {
+        "id": 154252434377,
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Acquire exact public inputs and integrate without network"
+        ]
+      }
+    ],
+    "50040285900": []
+  },
+  "actual_delivery_archives": "NOT_GENERATED",
+  "release_authorized": false
+}
