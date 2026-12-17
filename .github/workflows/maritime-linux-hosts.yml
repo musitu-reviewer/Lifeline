@@ -20,7 +20,7 @@ jobs:
         run: |
           set -eu
           python3 - <<'PY'
-          import json, os, re, shlex, urllib.request, urllib.error, urllib.parse
+          import json, os, re, urllib.request, urllib.error, urllib.parse
           class SafeFailure(Exception): pass
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -61,10 +61,15 @@ jobs:
               require(r.get('vcpu')==4 and r.get('memoryMib')==8192 and r.get('diskGib')==50,'Unexpected VM allocation')
               u=urllib.parse.urlsplit(d.get('dataPlaneUrl',''))
               report['data_plane_shape']={'https':u.scheme=='https','host':u.hostname if u.hostname and re.fullmatch(r'[a-z0-9-]+\.sb\.mtm\.sh',u.hostname) else 'outside_documented_domain','expected_id_in_host':d['id'] in (u.hostname or ''),'path_is_v1':u.path.rstrip('/')=='/v1','explicit_port':u.port is not None}
-              # Never forward a VM token to an unexpected origin. Derive only the
-              # published provider hostname from the authenticated VM identity.
-              # The advertised origin is still recorded as mismatched.
-              d['dataPlaneUrl']='https://api-'+d['id']+'.sb.mtm.sh/v1'
+              # Diagnose only provider DNS suffix, never URL credentials or tokens.
+              hostname=u.hostname or ''
+              prefix='api-'+d['id']+'.'
+              suffix=hostname[len(prefix):] if hostname.startswith(prefix) else ''
+              report['provider_dns_suffix']=suffix if re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+){1,5}',suffix) else 'unexpected_hostname_shape'
+              _,live=api('GET','/v1/sandboxes/'+d['id']+'/usage')
+              report['control_plane_usage_state']=live.get('state') if isinstance(live,dict) and live.get('state') in ('running','paused','ended') else 'unknown'
+              require(u.scheme=='https' and u.hostname=='api-'+d['id']+'.sb.mtm.sh' and u.port in (None,443) and u.username is None and u.password is None and u.path.rstrip('/')=='/v1' and not u.query and not u.fragment,'Provider data-plane hostname requires verification')
+              d['dataPlaneUrl']=urllib.parse.urlunsplit(('https',u.hostname,'/v1','',''))
               report['connection_origin']='documented_provider_origin_only'
               token=d.get('secret','')
               require(isinstance(token,str) and bool(token) and '\n' not in token and '\r' not in token,'Missing VM token')
