@@ -90,3 +90,4 @@ report={"classification":"EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY","app_image_id":
 (root/"image-identity.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
+bash ci/qualify_combined_flow_pair.sh "$expected" "$modelimage" "$work/bridge" "$evidence"
