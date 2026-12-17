@@ -1,0 +1,56 @@
+{
+  "classification": "SCOPED_FLOW_LOCAL_MODEL_AND_MARITIME_TRANSPORT_CONTINUATION_NOT_RELEASE",
+  "integration_head_before_checkpoint": "8fa19e2c3f5d51c8308d7bac6eed642eb666379505ef3b4ddef6f43421cc23e3",
+  "flow": {
+    "source_commit": "f4f2af37a054e0a5cd91e472fb79300feda4426b651253cbebd577f102cd2022",
+    "run": 50034192233,
+    "local_job": 154239419103,
+    "local_artifact": 17105792982,
+    "local_artifact_sha256": "5c75ca44862ad1fe01237afbda40853f8a6ed2b20a690d6373a66c6f2ce8d1e6",
+    "mock_job": 154239418574,
+    "mock_artifact": 17104954713,
+    "mock_artifact_sha256": "13a0d424a077b183a6fa7bca17a1f541585d772941d233465d374861de7bf9b6",
+    "actual_model_execution": "PASS",
+    "two_tenant_partition": "PASS",
+    "restart_session_persistence": "PASS",
+    "post_restart_turn": "PASS",
+    "tenant_delete_isolation": "PASS",
+    "wrong_token_denied": true,
+    "anonymous_denied": true,
+    "tools_enabled": 0,
+    "tools_executed": 0,
+    "financial_mutations": 0,
+    "external_network": false,
+    "native_frappe_site_integration": "NOT_RUN",
+    "exact_final_app_image": "NOT_RUN",
+    "model_sidecar_security": "NOT_RUN",
+    "draft_pr": 13,
+    "merge_authorized": false
+  },
+  "maritime_transport": {
+    "implementation": "8fa19e2c3f5d51c8308d7bac6eed642eb666379505ef3b4ddef6f43421cc23e3",
+    "local_focused_baseline_failures": 5,
+    "local_focused_passes": 5,
+    "github_regression_run": 50035835560,
+    "github_python_tests": 233,
+    "bootstrap_jobs_passed": 4,
+    "transport_actual_archive": "NOT_RUN",
+    "trusted_evidence_provenance": "CALLER_MUST_AUTHENTICATE",
+    "release_authorized": false
+  },
+  "shadow": {
+    "failed_diagnostic": 50033452224,
+    "failure": "Shell format substitution; actual service OS image construction completed",
+    "corrected_run": 50034377241,
+    "status": "IN_PROGRESS_WHEN_OBSERVED",
+    "last_cumulative_high_each": 2,
+    "threshold_unchanged": true
+  },
+  "cumulative": {
+    "active_run": 50027249790,
+    "successor_run": 50032748906,
+    "active_status": "IN_PROGRESS_WHEN_OBSERVED",
+    "successor_status": "PENDING_WHEN_OBSERVED"
+  },
+  "release_authorized": false
+}
