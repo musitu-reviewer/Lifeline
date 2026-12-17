@@ -47,8 +47,11 @@ jobs:
           PY
           }
           acquire 49992592295 17087654182 c086b4e8798ad61f2adbd9ec940372fcd3c3ce29192f57ff83fdf89a83e35a98 d7c8ffd0938a09d3442226d333bd0c92a820aad14bb4ea4721a5581f985ece03 print
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o APT::Update::Error-Mode=any update
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install poppler-utils
           command -v pdfinfo
           command -v pdftotext
+          dpkg-query -W poppler-utils > owner-review/poppler-version.txt
           PYTHONPATH=ci python3 - "$work/print" <<'PY'
           import hashlib,json,pathlib,re,subprocess,sys
           from collect_release_dossier import inventory
