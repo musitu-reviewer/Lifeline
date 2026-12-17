@@ -1,0 +1,70 @@
+{
+  "classification": "SCOPED_AB_CUMULATIVE_CONTINUATION_NOT_RELEASE",
+  "previous_checkpoint": "fe3128a1d9254de0c2844153cf0c49318385eccbb7da70b84c40ce3453984f2a",
+  "integration_head_before_checkpoint": "2817314f5ef85b218812a2f6400dd9063f87fec6bd683c62c08a3219a933b1dd",
+  "banking_cumulative": {
+    "run": 50011538607,
+    "artifact": 17098078865,
+    "archive_sha256": "a32c1c52f14e95df0c6d1a7d1261c73e8990c39577b0cfafc53c914f1ca032e3",
+    "manifest_entries_verified": 218,
+    "app_image_id": "sha256:f948fce1047c46f0f8548348c4cfd369e7c376af74eae2cefbf7f3420aee7df5",
+    "model_image_id": "sha256:7ef4c727f173ddc1eba2dc27427ad9202cce6f7e002b6f7d52305b1dcdea6ab7",
+    "trivy": {
+      "critical": 0,
+      "high": 3
+    },
+    "grype": {
+      "critical": 0,
+      "high": 3
+    },
+    "ignored_records": 0,
+    "secrets": 0,
+    "missing_coverage": 0,
+    "websocket_high_findings": 0,
+    "remaining": [
+      "pdfkit",
+      "passwd",
+      "login.defs"
+    ],
+    "native_financial": "PASS_SCOPED",
+    "browser": "PASS_SCOPED",
+    "attachment_restore": "PASS_SCOPED",
+    "flow_daemon": "PASS_SCOPED",
+    "scheduler": "PASS_SCOPED",
+    "tari_gateway": "PASS_SCOPED",
+    "native_banking_acceptance": "NOT_RUN",
+    "cumulative_verifier": "FAIL_SECURITY"
+  },
+  "vendor_notice": {
+    "url": "https://ubuntu.com/security/notices/USN-9867-1",
+    "fixed_version": "1:4.17.4-2ubuntu3.2",
+    "installed_version": "1:4.17.4-2ubuntu3.2",
+    "decision": "SCANNER_VENDOR_DISAGREEMENT_UNRESOLVED_NO_WAIVER"
+  },
+  "voice": {
+    "run": 50019559076,
+    "artifact": 17099553834,
+    "archive_sha256": "027aea485a3741a925ddbd50696dcd28d9b6ea1808717be33ce34b812671d6d6",
+    "exact_transcriptions": 16,
+    "total": 16,
+    "raw_silence": "[BLANK_AUDIO]",
+    "overall": "FAIL",
+    "corrected_source": "07eac6e9145b15c6cb8d7878d05ee00cc5adf64dc1986601fb605a71ce1ece9b",
+    "rerun": 50020248193,
+    "application_integration": "NOT_RUN",
+    "human_speech": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "cumulative_successor": {
+    "cancelled_run": 50017010680,
+    "new_source": "2817314f5ef85b218812a2f6400dd9063f87fec6bd683c62c08a3219a933b1dd",
+    "new_run": 50020136953,
+    "trigger_paths_added": [
+      "ci/runtime_license_pair.py",
+      "ci/runtime_license_inventory.py",
+      "ci/collect_release_dossier.py"
+    ],
+    "security_threshold_unchanged": true
+  },
+  "release_authorized": false
+}
