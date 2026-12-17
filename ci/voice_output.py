@@ -34,8 +34,8 @@ def spoken_readback(answer):
     if not labels:
         return 'No stays are overdue.'
     if len(labels) == 1:
-        return 'The stay in room ' + labels[0] + ' is overdue.'
-    return 'The stays in rooms ' + ' and '.join(labels) + ' are overdue.'
+        return 'The stay in room ' + labels[0] + ' is past the scheduled end time.'
+    return 'The stays in rooms ' + ' and '.join(labels) + ' are past the scheduled end time.'
 
 
 def output_matches(actual, expected):
