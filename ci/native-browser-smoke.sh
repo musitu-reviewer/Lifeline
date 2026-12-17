@@ -175,6 +175,19 @@ else
   fi
 fi
 as_frappe test -r "$bench_dir/sites/assets/assets.json"
+# Banking Vite's direct entry resources are not covered by the 86 Desk bundles.
+# Record their actual image bytes as a separate preflight before starting TLS.
+as_frappe env/bin/python - "$bench_dir" "$repo/ci" <<'PY' | tee "$out/banking-entry-assets.json"
+import json,pathlib,sys
+sys.path.insert(0,sys.argv[2])
+from banking_asset_preflight import entry_assets
+bench=pathlib.Path(sys.argv[1])
+root=(bench/'sites/assets/erpnext/banking').resolve()
+assert root.is_relative_to(bench.resolve()),'Unexpected banking asset root'
+rows=entry_assets(root)
+print(json.dumps({'classification':'SCOPED_BANKING_ENTRY_ASSET_BYTES_NOT_RELEASE','assets':rows,'dynamic_imports':'NOT_VERIFIED','release_authorized':False}))
+PY
+
 # Native browser qualification is independent of the financial golden-case job.
 if [ "$runtime_mode" = ubuntu-combined ]; then
   test "${LIFELINE_BROWSER_MODE:-container}" = host
