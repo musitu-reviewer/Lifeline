@@ -5,7 +5,7 @@ test "$GITHUB_WORKFLOW" = 'Hospitality V4 synthetic installation rollback'
 test "$GITHUB_REPOSITORY_ID" = 1498891738
 test "$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)" = "$GITHUB_SHA"
 scenario=${LIFELINE_UPGRADE_SCENARIO:-success}
-case "$scenario" in success|failed-post-migration) ;; *) exit 1;; esac
+case "$scenario" in success|failed-post-migration|interrupted-post-migration) ;; *) exit 1;; esac
 prior='65fd292ccdc65ee38372ca635b325f2942d756f46da51582adcdcd9a6dcd51d0'
 prior_wheel="${wheels[0]}"
 test -f "$prior_wheel"
@@ -44,11 +44,40 @@ as_frappe env/bin/python -m pip --isolated install --no-index --no-deps --force-
 if [ "$upgrade_rc" = 0 ]; then
   verify_version > "$out/install-upgraded-source.txt" || upgrade_rc=$?
 fi
+interrupted=false
 if [ "$upgrade_rc" = 0 ]; then
-  as_frappe bench --site lifeline-v4.test migrate > "$tmp/upgrade-migrate.log" 2>&1 || upgrade_rc=$?
+  if [ "$scenario" = interrupted-post-migration ]; then
+    # Interrupt a real upgrade worker only after its actual migration returns
+    # successfully, before the acceptance readback. No production services.
+    mkfifo -m 600 "$tmp/upgrade-continue"
+    (
+      trap - EXIT
+      as_frappe bench --site lifeline-v4.test migrate > "$tmp/upgrade-migrate.log" 2>&1 || exit 1
+      printf '%s\n' 'MIGRATION_SUCCEEDED_AWAITING_ACCEPTANCE' > "$tmp/upgrade-checkpoint"
+      read -r _ < "$tmp/upgrade-continue"
+    ) & upgrade_worker=$!
+    for ((i=0;i<900;i++)); do
+      [ -f "$tmp/upgrade-checkpoint" ] && break
+      kill -0 "$upgrade_worker" 2>/dev/null || break
+      sleep 1
+    done
+    if [ -f "$tmp/upgrade-checkpoint" ] && grep -qx MIGRATION_SUCCEEDED_AWAITING_ACCEPTANCE "$tmp/upgrade-checkpoint" && kill -TERM "$upgrade_worker"; then
+      wait "$upgrade_worker" || upgrade_rc=$?
+      if [ "$upgrade_rc" = 143 ]; then
+        interrupted=true
+        cp "$tmp/upgrade-checkpoint" "$out/install-interrupted-checkpoint.txt"
+      fi
+    else
+      kill -TERM "$upgrade_worker" 2>/dev/null || true
+      wait "$upgrade_worker" || true
+      upgrade_rc=1
+    fi
+  else
+    as_frappe bench --site lifeline-v4.test migrate > "$tmp/upgrade-migrate.log" 2>&1 || upgrade_rc=$?
+  fi
 fi
-if [ "$upgrade_rc" = 0 ]; then
-  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$state" --phase replay | tee "$out/install-upgraded-readback.json" || upgrade_rc=$?
+if [ "$upgrade_rc" = 0 ] || [ "$interrupted" = true ]; then
+  as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$state" --phase replay | tee "$out/install-upgraded-readback.json" || upgrade_rc=1
 fi
 # Inject a deterministic acceptance failure only after a real successful
 # target install, migration and ledger replay on this disposable site.
@@ -81,23 +110,29 @@ for _ in $(seq 1 30); do redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG &&
 redis-cli -h 127.0.0.1 -p 16379 ping | grep -qx PONG
 as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$state" --phase replay | tee "$out/install-rollback-readback.json"
 rm -f "$tmp/recovery-private/backup.aesgcm" "$tmp/recovery-key-private/key" "$tmp/prior-site-config.json"
-python3 - "$out" "$prior" "$GITHUB_SHA" "$prior_hash" "$target_hash" "$upgrade_rc" "$scenario" "$controlled_failure" <<'PY'
+python3 - "$out" "$prior" "$GITHUB_SHA" "$prior_hash" "$target_hash" "$upgrade_rc" "$scenario" "$controlled_failure" "$interrupted" <<'PY'
 import json,sys
 from pathlib import Path
-out,prior,target,ph,th,rc,scenario,controlled=sys.argv[1:]
+out,prior,target,ph,th,rc,scenario,controlled,interrupted=sys.argv[1:]
 root=Path(out)
 before=json.loads((root/"install-prior-backup.json").read_text())
 after=json.loads((root/"install-rollback-restore.json").read_text())
 assert before["ciphertext_sha256"]==after["ciphertext_sha256"] and after["fresh_schema"] is True
-for name in ("install-prior-readback.json","install-rollback-readback.json")+(("install-upgraded-readback.json",) if rc=="0" or controlled=="true" else ()):
+for name in ("install-prior-readback.json","install-rollback-readback.json")+(("install-upgraded-readback.json",) if rc=="0" or controlled=="true" or interrupted=="true" else ()):
     r=json.loads((root/name).read_text())
     assert r["identical_replays"]==100 and r["duplicate_records"]==0
 report={"classification":"SCOPED_NATIVE_APPLICATION_UPGRADE_ROLLBACK","prior_commit":prior,"target_commit":target,"prior_wheel_sha256":ph,"target_wheel_sha256":th,"upgrade_exit":int(rc),"scenario":scenario,"controlled_failure":controlled=="true","rollback":"PASS","restored_database":"PASS","replays_each_stage":100,"duplicates":0,"runtime":"PUBLISHER_BASELINE_ONLY","physical_host":"NOT_RUN","production_key_custody":"NOT_RUN","release_authorized":False}
+if scenario=="interrupted-post-migration":
+    assert interrupted=="true" and rc=="143" and controlled=="false"
+    assert (root/"install-interrupted-checkpoint.txt").read_text().strip()=="MIGRATION_SUCCEEDED_AWAITING_ACCEPTANCE"
+    report.update(interrupted=True,migration_checkpoint="PASS",interrupted_worker_exit=int(rc))
 (root/"installation-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
 if [ "$scenario" = failed-post-migration ]; then
   test "$controlled_failure" = true && test "$upgrade_rc" = 86
+elif [ "$scenario" = interrupted-post-migration ]; then
+  test "$interrupted" = true && test "$controlled_failure" = false && test "$upgrade_rc" = 143
 else
   test "$controlled_failure" = false && test "$upgrade_rc" = 0
 fi

@@ -31,7 +31,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        scenario: [success, failed-post-migration]
+        scenario: [success, failed-post-migration, interrupted-post-migration]
     container:
       image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
       credentials:
@@ -85,7 +85,7 @@ jobs:
         with:
           pattern: installation-rehearsal-NOT-RELEASE-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: native-pair
-      - name: Bind both native upgrade scenarios to identical wheel bytes
+      - name: Bind all three native upgrade scenarios to identical wheel bytes
         shell: bash
         run: |
           set -euo pipefail
@@ -94,10 +94,10 @@ jobs:
           PYTHONPATH=ci python3 - <<'PY'
           import json,os,pathlib
           from collect_release_dossier import inventory,digest,require
-          from rollback_pair import verify_pair
+          from rollback_pair import verify_triplet
           from qualify_application_package import FILENAME,verify_wheel
           rows=[]
-          for scenario in ("success","failed-post-migration"):
+          for scenario in ("success","failed-post-migration","interrupted-post-migration"):
               root=pathlib.Path("native-pair")/f"installation-rehearsal-NOT-RELEASE-{scenario}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
               files=inventory(root)
               report=json.loads((root/"installation-rehearsal.json").read_text())
@@ -107,7 +107,7 @@ jobs:
                   require(files.get(name)==report[role+"_wheel_sha256"],"Wheel manifest mismatch")
                   verify_wheel(root/name,report[role+"_wheel_sha256"])
               rows.append(report)
-          result=verify_pair(*rows)
+          result=verify_triplet(*rows)
           require(result["same_wheel_pair"] is True,"Native rehearsal wheel bytes differ")
           result["native_same_wheel_pair_rehearsal"]="PASS"
           result["full_runtime_rollback"]="NOT_RUN"
