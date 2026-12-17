@@ -1,0 +1,21 @@
+name: Hospitality V4 retained runtime recovery regression
+on:
+  push:
+    branches: [qualification/phase1-retained-runtime-recovery-20261217]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-retained-runtime-recovery-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends restic
+          python3 -m unittest discover -s ci -p test_retain_runtime_pair.py -v
