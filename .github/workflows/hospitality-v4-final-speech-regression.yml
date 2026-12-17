@@ -2,7 +2,7 @@ name: Hospitality V4 final speech integration regression
 on:
   push:
     branches: [qualification/phase1-final-image-speech-20261217]
-    paths: ['ci/voice_output.py','ci/test_native_reasoning_speech.py','ci/native_reasoning_speech.py','ci/test_native_reasoning_speech_pipeline.py','ci/native_tari_gateway.py','ci/native-tari-gateway.sh','ci/prepare_combined_voice.sh','ci/Dockerfile.ubuntu-patched-runtime','.github/workflows/hospitality-v4-final-speech-regression.yml','.github/workflows/hospitality-v4-ubuntu-patched-image.yml']
+    paths: ['ci/voice_output.py','ci/test_native_reasoning_speech.py','ci/native_reasoning_speech.py','ci/verify_native_tari_gateway.py','ci/qualify_combined_tari.sh','ci/verify_combined_evidence.py','ci/qualify_final_runtime_package.sh','ci/test_native_reasoning_speech_pipeline.py','ci/native_tari_gateway.py','ci/native-tari-gateway.sh','ci/prepare_combined_voice.sh','ci/Dockerfile.ubuntu-patched-runtime','.github/workflows/hospitality-v4-final-speech-regression.yml','.github/workflows/hospitality-v4-ubuntu-patched-image.yml']
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,6 @@ jobs:
           python3 -m unittest discover -s ci -p 'test_native_reasoning_speech*.py' -v
           python3 -m unittest discover -s ci -p test_voice_output.py -v
           python3 -m unittest discover -s tests -v
-          python3 -m py_compile ci/native_tari_gateway.py
-          bash -n ci/native-tari-gateway.sh
+          python3 -m py_compile ci/native_tari_gateway.py ci/native_reasoning_speech.py ci/verify_native_tari_gateway.py ci/verify_combined_evidence.py
+          bash -n ci/native-tari-gateway.sh ci/qualify_combined_tari.sh ci/qualify_final_runtime_package.sh
           if [ -e ci/prepare_combined_voice.sh ]; then bash -n ci/prepare_combined_voice.sh; fi
