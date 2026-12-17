@@ -1,0 +1,44 @@
+name: Hospitality V4 scoped complete Python regression reconciliation
+on:
+  push:
+    branches: [qualification/phase1-bootstrap-reconciliation-20261217]
+    paths: ['.github/workflows/hospitality-v4-phase1-bootstrap-reconciliation.yml', 'tests/**']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-bootstrap-reconciliation-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: lifeline_hospitality
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Re-run complete bootstrap Python regression without suppression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir regression-evidence
+          python -m unittest discover -s tests -v 2>&1 | tee regression-evidence/unit.log
+      - name: Bind evidence
+        if: always()
+        shell: bash
+        run: |
+          if [ -d regression-evidence ]; then
+            printf '%s\n' "$GITHUB_SHA" > regression-evidence/source-commit.txt
+            (cd regression-evidence && sha256sum unit.log source-commit.txt > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: full-bootstrap-python-regression-NOT-RELEASE
+          path: regression-evidence/
+          if-no-files-found: error
+          retention-days: 14
