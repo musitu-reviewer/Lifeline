@@ -17,3 +17,18 @@ class FlowSiteContract(unittest.TestCase):
                 dict(api_base='https://example.test/v1'),dict(user_context={'site':probe.SITE_B,'user':probe.ACTOR,'session':'fixture'})):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 probe.check_config(dict(config,**change),probe.SITE_A,probe.ACTOR,'fixture')
+
+    def test_native_evidence_rejects_unauthenticated_or_unsafe_scope(self):
+        from verify_native_flow_site import check
+        app,model='sha256:'+'a'*64,'sha256:'+'b'*64
+        identity=dict(classification='SCOPED_EXACT_PAIR_NATIVE_FLOW_NOT_RELEASE',app_image_id=app,model_image_id=model,app_network='none',model_network='none',runtime_packages_reinstalled=False,release_authorized=False)
+        report=dict(classification='SCOPED_NATIVE_FRAPPE_FLOW_SITE_QUALIFICATION_NOT_RELEASE',release_authorized=False,
+            **{k:'PASS' for k in ('native_http_authentication','server_authoritative_tenants','two_native_sites','native_lifeline_site','peer_frappe_erpnext_site','actual_local_model','native_session_owner','restart_session_persistence','post_restart_turn','tenant_delete_isolation')},
+            anonymous_denied=True,wrong_site_credential_denied=True,same_site_other_user_denied=True,cross_site_session_denied=True,
+            tools_enabled=0,tools_executed=0,financial_mutations=0,external_network=False,scheduler_integration='NOT_RUN')
+        self.assertEqual(check(identity,report,app,model),report)
+        for change in (dict(native_http_authentication='NOT_RUN'),dict(cross_site_session_denied=False),dict(tools_executed=1),dict(financial_mutations=1),dict(actual_local_model='MOCK'),dict(release_authorized=True)):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                check(identity,dict(report,**change),app,model)
+        with self.assertRaises(ValueError):
+            check(dict(identity,app_image_id=model),report,app,model)
