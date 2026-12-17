@@ -1,0 +1,58 @@
+{
+  "classification": "PHASE1_FINAL_SPEECH_NATIVE_FLOW_CANDIDATES_NOT_RELEASE",
+  "date": "2026-12-17",
+  "integration_head": "886dfe2a6fdfe8cd5acb7d247349ca9c29b3907ce75347293ff9c1484e560b99",
+  "previous_verified_evidence": "8029b59101856eb42828e0b6319fcd4528d53076140d0612eae662874a5652e2",
+  "speech": {
+    "pr": 28,
+    "commit": "9f528b151573c464c56411de292049856fafee70defc44cd6b537790226cf933",
+    "red": 50113419063,
+    "green": 50114335715,
+    "job": 154519386946,
+    "focused": 1,
+    "voice_output_tests": 4,
+    "full_python": 266,
+    "implementation": "IMPLEMENTED",
+    "actual_final_image": "NOT_RUN",
+    "physical_audio": "NOT_RUN"
+  },
+  "native_flow": {
+    "pr": 30,
+    "commit": "56571ecb57ad249aa6a0e23b8b97d269a736ceeb51067e4efbccbf02a6be985a",
+    "red": 50115174003,
+    "green": 50115973389,
+    "job": 154525106434,
+    "focused": 2,
+    "full_python": 265,
+    "implementation": "IMPLEMENTED",
+    "actual_native_http_runtime": "NOT_RUN",
+    "native_flow_scheduler": "NOT_RUN"
+  },
+  "browser": {
+    "prs": [
+      26,
+      27,
+      29
+    ],
+    "emitted_assets_candidate": "bf50d7e7c6fe1399714f353e2ad745d5bdd5b91ead361d3edebf87c72135b3c7",
+    "regression": 50115548693,
+    "last_actual_browser": "FAIL_BANKING_INITIAL_ACCOUNT",
+    "missing_asset_http_count": 2
+  },
+  "review": {
+    "prs": [
+      26,
+      27,
+      28,
+      29,
+      30
+    ],
+    "recorded_reviews": 0,
+    "mergeable": true,
+    "draft": true,
+    "shared_verifier_and_tari_harness_reconciliation": "REQUIRED"
+  },
+  "archive": "BLOCKED_BY_FINAL_IMAGE_GATES_AND_PRIVATE_ARCHIVE_STORAGE",
+  "full_runtime_rollback": "NOT_RUN_PRIOR_AND_TARGET_IMMUTABLE_ARCHIVES_REQUIRED",
+  "release_authorized": false
+}
