@@ -75,7 +75,7 @@ jobs:
               require(isinstance(token,str) and bool(token) and '\n' not in token and '\r' not in token,'Missing VM token')
               return d,token
           def command(box,token,cmd,timeout_seconds=30):
-              _,d=call('POST',box['dataPlaneUrl']+'/commands',{'X-Maritime-Token':token},{'cmd':cmd,'timeoutMs':timeout_seconds*1000})
+              _,d=call('POST',box['dataPlaneUrl']+'/commands',{'X-Maritime-Token':token},{'cmd':cmd,'timeoutSeconds':timeout_seconds})
               require(isinstance(d,dict) and d.get('exitCode')==0 and isinstance(d.get('stdout'),str),'VM probe failed')
               return d['stdout'].strip()
           def inspect(box,token):
