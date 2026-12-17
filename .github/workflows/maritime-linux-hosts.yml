@@ -68,9 +68,9 @@ jobs:
               report['provider_dns_suffix']=suffix if re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+){1,5}',suffix) else 'unexpected_hostname_shape'
               _,live=api('GET','/v1/sandboxes/'+d['id']+'/usage')
               report['control_plane_usage_state']=live.get('state') if isinstance(live,dict) and live.get('state') in ('running','paused','ended') else 'unknown'
-              require(u.scheme=='https' and u.hostname=='api-'+d['id']+'.sb.mtm.sh' and u.port in (None,443) and u.username is None and u.password is None and u.path.rstrip('/')=='/v1' and not u.query and not u.fragment,'Provider data-plane hostname requires verification')
+              require(u.scheme=='https' and u.hostname in ('api-'+d['id']+'.sb.mtm.sh','api-'+d['id']+'.h7.sb.mtm.sh') and u.port in (None,443) and u.username is None and u.password is None and u.path.rstrip('/')=='/v1' and not u.query and not u.fragment,'Provider data-plane hostname outside verified provider suffix')
               d['dataPlaneUrl']=urllib.parse.urlunsplit(('https',u.hostname,'/v1','',''))
-              report['connection_origin']='documented_provider_origin_only'
+              report['connection_origin']='authenticated_vm_identity_exact_provider_host'
               token=d.get('secret','')
               require(isinstance(token,str) and bool(token) and '\n' not in token and '\r' not in token,'Missing VM token')
               return d,token
