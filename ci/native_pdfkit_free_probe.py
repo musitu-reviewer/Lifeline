@@ -4,6 +4,7 @@ The expected input is the previously qualified native synthetic financial state.
 No real customer, payment provider or printer is contacted.
 """
 import argparse
+import base64
 import hashlib
 import importlib.metadata as md
 import importlib.util
@@ -35,7 +36,7 @@ def main():
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg["db_host"]=="127.0.0.1" and int(cfg["db_port"])==13306,"Synthetic local database required")
     require(importlib.util.find_spec("pdfkit") is None,"PDFKit module remains installed")
     require(not any(re.sub(r"[-_.]+","-",d.metadata["Name"]).lower()=="pdfkit" for d in md.distributions() if d.metadata.get("Name")),"PDFKit distribution remains installed")
-    require(md.version("frappe")=="16.65.0+lifeline.pdf1" and md.version("erpnext")=="16.63.0" and md.version("plutoprint")=="0.23.0","Exact source versions required")
+    require(md.version("frappe")=="16.65.0+lifeline.pdf2" and md.version("erpnext")=="16.63.0" and md.version("plutoprint")=="0.23.0","Exact source versions required")
     import frappe
     from pypdf import PdfReader,PdfWriter
     from frappe.utils import pdf
@@ -70,7 +71,19 @@ def main():
                 require(abs(float(page.mediabox.width)-595.0)<=1 and abs(float(page.mediabox.height)-842.0)<=1,"Page geometry differs: "+name)
             return {"pages":pages,"sha256":hashlib.sha256(data).hexdigest(),"text_readback":"PASS","geometry":"PASS","encrypted":bool(secret)}
         docs=(("invoice","Sales Invoice",state["invoice"]["invoice_id"],1),("payment","Payment Entry",state["payment"]["payment_id"],2))
-        with native_asset_layout(a.sites_path):
+        with native_asset_layout(a.sites_path) as assets:
+            from frappe.utils import get_bench_path
+            from frappe.utils.pdf_generator.page import read_local_resource
+            require(pathlib.Path(get_bench_path()).resolve()==a.sites_path.parent.resolve(),"Native wheel bench root differs")
+            manifest=json.loads((assets/"assets.json").read_text())
+            readbacks={}
+            for bundle in ("print_format.bundle.css","print.bundle.css","print.bundle.js"):
+                url=manifest[bundle]
+                path=(assets/url.removeprefix("/assets/")).resolve()
+                raw=read_local_resource("http://127.0.0.1:18888"+url)
+                require(raw is not None and base64.b64decode(raw[0])==path.read_bytes(),"Exact native print asset differs: "+bundle)
+                readbacks[bundle]=hashlib.sha256(path.read_bytes()).hexdigest()
+            (a.out/"native-print-asset-readback.json").write_text(json.dumps(readbacks,indent=2)+"\n")
             writer=PdfWriter()
             for label,doctype,name,pages in docs:
                 require(frappe.has_permission(doctype,ptype="read",doc=frappe.get_doc(doctype,name)),"Native read permission missing")
