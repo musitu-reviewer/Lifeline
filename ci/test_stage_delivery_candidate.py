@@ -33,7 +33,7 @@ class DeliveryTest(unittest.TestCase):
                       'accepted_evidence_manifest_sha256': sha(evidence), 'archive_integrity': 'PASS',
                       'same_daemon_reimport': 'PASS', 'original_image_registration_absent_before_load': True,
                       'distribution_rights': 'REVIEW_REQUIRED', 'reimport_financial_requests':400,
-                      **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','offline_nonroot_smoke')}}
+                      **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','reimport_browser','reimport_flow_daemon','reimport_tari_gateway','offline_nonroot_smoke')}}
             (src / 'runtime-package-rehearsal.json').write_text(json.dumps(report))
             cmd = [sys.executable, str(SCRIPT), str(src), str(p / 'candidate.zip')]
             r = subprocess.run(cmd, capture_output=True, text=True)
@@ -50,7 +50,7 @@ class DeliveryTest(unittest.TestCase):
             r = subprocess.run([*cmd[:-1], str(p/'missing.zip')], capture_output=True,text=True)
             self.assertNotEqual(r.returncode,0)
             (src/'saved-manifest').rename(evidence)
-            for field in ('reimport_attachment_restore','reimport_financial_print'):
+            for field in ('reimport_attachment_restore','reimport_financial_print','reimport_browser','reimport_flow_daemon','reimport_tari_gateway'):
                 bad={**report,field:'NOT_RUN'}
                 (src/'runtime-package-rehearsal.json').write_text(json.dumps(bad))
                 r=subprocess.run([*cmd[:-1],str(p/'incomplete.zip')],capture_output=True,text=True)

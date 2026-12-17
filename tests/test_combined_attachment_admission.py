@@ -288,3 +288,27 @@ class CombinedAttachmentAdmission(unittest.TestCase):
         self.raw(name,json.dumps(data))
         with self.assertRaisesRegex(ValueError,"Native banking duplicate"):
             verify_archive_native(self.root,self.image)
+
+    def test_reimport_pair_checks_restored_model_and_browser_identity(self):
+        from verify_combined_evidence import verify_archive_pair
+        self.attachment_reports()
+        model="sha256:"+"c"*64
+        payload=(self.root/"native-tari/model-runtime/image-payload-sha256.txt").read_text()
+        self.raw("native-tari/reimport-model-payload.txt",payload)
+        self.assertEqual(verify_archive_pair(self.root,self.image,model)["tari_gateway"],"PASS")
+        with self.assertRaisesRegex(ValueError,"Reimport Tari model identity"):
+            verify_archive_pair(self.root,self.image,"sha256:"+"f"*64)
+        self.raw("native-tari/reimport-model-payload.txt","changed")
+        with self.assertRaisesRegex(ValueError,"Reimport Tari payload"):
+            verify_archive_pair(self.root,self.image,model)
+        self.raw("native-tari/reimport-model-payload.txt",payload)
+        self.raw("native-browser/browser-image-id.txt","sha256:"+"f"*64)
+        with self.assertRaisesRegex(ValueError,"Native browser image identity"):
+            verify_archive_pair(self.root,self.image,model)
+
+    def test_reimport_pair_requires_flow_lifecycle(self):
+        from verify_combined_evidence import verify_archive_pair
+        self.attachment_reports()
+        (self.root/"flow-lifecycle.json").unlink()
+        with self.assertRaisesRegex(ValueError,"Flow lifecycle"):
+            verify_archive_pair(self.root,self.image,"sha256:"+"c"*64)

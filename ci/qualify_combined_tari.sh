@@ -7,10 +7,15 @@ test "$GITHUB_REPOSITORY_ID" = 1498891738
 test "$GITHUB_WORKFLOW" = 'Hospitality V4 Ubuntu patched service image integration'
 test "$GITHUB_JOB" = exact_python_install
 test "$RUNNER_ENVIRONMENT" = github-hosted
-test "$#" = 2
+test "$#" = 2 || test "$#" = 3
 out=$(realpath "$1")
 expected="$2"
-test "$out" = "$PWD/python-integration-evidence"
+mode=${3:-initial}
+case "$mode" in
+  initial) test "$out" = "$PWD/python-integration-evidence";;
+  reimport) test "$out" = "$PWD/python-integration-evidence/archive-reimport-native";;
+  *) exit 1;;
+esac
 test "$expected" = "$(docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification)"
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 work=$(mktemp -d)
@@ -22,9 +27,28 @@ mkdir -p "$work/source"
 mkdir -m 700 "$work/bridge"
 # Rebuild and scan the actual model-containing image in this runner. Do not
 # reuse a previous image's security claim or mount an unscanned executable.
-bash ci/qualify_tari_runtime_security.sh --combined "$evidence/model-runtime"
+if [ "$mode" = initial ]; then
+  bash ci/qualify_tari_runtime_security.sh --combined "$evidence/model-runtime"
+else
+  # The same exact model was independently scanned before its archive was
+  # reimported. Preserve that provenance; do not rebuild or claim a new scan.
+  prior="$PWD/python-integration-evidence/native-tari"
+  python3 - "$prior" "$expected" <<'PY'
+import pathlib,sys
+sys.path.insert(0,"ci")
+from verify_combined_evidence import verify_native_tari
+verify_native_tari(pathlib.Path(sys.argv[1]).parent,sys.argv[2])
+PY
+  cp -a "$prior/model-runtime" "$evidence/model-runtime"
+fi
 modelimage=$(cat "$evidence/model-runtime/image-id.txt")
 test "$modelimage" = "$(docker image inspect --format '{{.Id}}' lifeline-tari-runtime:qualification)"
+if [ "$mode" = reimport ]; then
+  test "$modelimage" = "$(docker image inspect --format '{{.Id}}' lifeline-tari-archive-rehearsal:qualification)"
+  test "$expected" = "$(docker image inspect --format '{{.Id}}' lifeline-archive-rehearsal:qualification)"
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$modelimage" -ec 'sha256sum /opt/llama-server /model.gguf' > "$evidence/reimport-model-payload.txt"
+  cmp "$evidence/model-runtime/image-payload-sha256.txt" "$evidence/reimport-model-payload.txt"
+fi
 cp "$evidence/model-runtime/gateway-model-build.json" "$evidence/gateway-model-build.json"
 printf '%s\n' "$modelimage" > "$evidence/model-sidecar-image-id.txt"
 modelcid=$(docker run -d --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec --memory 6g --cpus 2 --pids-limit 256 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -v "$work/bridge:/bridge:rw" "$modelimage")

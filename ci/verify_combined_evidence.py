@@ -169,6 +169,51 @@ def verify_archive_native(root,image):
     return {"classification":"SCOPED_REIMPORTED_NATIVE_ACCEPTANCE_NOT_RELEASE","image_id":image,"finance":"PASS","financial_requests":400,"database_restore":"PASS","attachment_restore":"PASS","financial_print":"PASS","scheduler":"PASS","banking":"PASS","release_authorized":False}
 
 
+def verify_native_browser(root,image):
+    require((root/"native-browser/browser-image-id.txt").read_text().strip()==image,"Native browser image identity differs")
+    b=root/"native-browser"
+    browser=one(read(b,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
+    require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection",
+            "unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload",
+            "explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment",
+            "visual_alert_reload")),"Browser acceptance incomplete")
+    br=read(b,"browser-readback.json","NATIVE_BROWSER_DB_READBACK")
+    require(br["stay_count"]==br["invoice_count"]==1 and br["payment_count"]==br["receipt_intents"]==2 and
+            br["guest_binding"]==br["payment_gl"]==br["allocations"]==br["explicit_checkout"]=="PASS" and
+            br["billed_minor"]=="1500" and br["outstanding_minor"]=="0" and br["room_readiness"]=="DIRTY",
+            "Independent cashier readback failed")
+    require(browser["physical_audio"]==browser["physical_print"]==br["physical_audio"]==br["physical_print"]=="NOT_RUN",
+            "Unexpected physical acceptance claim")
+    return br
+
+
+def verify_native_tari(root,image):
+    t=root/"native-tari"
+    identity=read(t,"image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY")
+    require(identity["app_image_id"]==image and re.fullmatch(r"sha256:[a-f0-9]{64}",identity["model_sidecar_image_id"]) and identity["app_network"]==identity["model_network"]=="none" and identity["runtime_packages_reinstalled"] is False and identity["native_authority"]=="PASS" and identity["model_sidecar_security"]=="PASS_SCOPED_EXACT_MODEL_IMAGE" and identity["physical_audio"]=="NOT_RUN","Tari image identity or qualification scope differs")
+    admission=read(t,"native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME")
+    require(admission["packages_reinstalled"] is False,"Tari runtime reinstalled")
+    model=read(t,"gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD")
+    require(model["offline_build"]=="PASS" and all(re.fullmatch(r"[a-f0-9]{64}",model[k]) for k in ("model_sha256","server_sha256")),"Tari model artifact identity missing")
+    require((t/"model-runtime/report.json").is_file(),"Exact model security evidence missing")
+    model_scan=review_model(t/"model-runtime")
+    require(model_scan==read(t/"model-runtime","report.json","SCOPED_EXACT_TARI_MODEL_IMAGE_QUALIFICATION") and
+            model_scan["image_id"]==identity["model_sidecar_image_id"] and model_scan["model_image_security_gate"] is True and
+            all(model_scan[k]==model[k] for k in ("model_sha256","server_sha256")),"Exact gateway model security evidence differs")
+    check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
+    return identity
+
+
+def verify_archive_pair(root,image,model):
+    verify_native_browser(root,image)
+    verify_flow_lifecycle(root,image)
+    identity=verify_native_tari(root,image)
+    require(identity["model_sidecar_image_id"]==model,"Reimport Tari model identity differs")
+    t=root/"native-tari"
+    require((t/"reimport-model-payload.txt").read_bytes()==(t/"model-runtime/image-payload-sha256.txt").read_bytes(),"Reimport Tari payload differs")
+    return {"classification":"SCOPED_REIMPORTED_APP_MODEL_PAIR_NOT_RELEASE","app_image_id":image,"model_image_id":model,"browser":"PASS","flow_daemon":"PASS","tari_gateway":"PASS","release_authorized":False}
+
+
 def review(root):
     files=inventory(root)
     image=bind_image(root)
@@ -195,32 +240,8 @@ def review(root):
             media["image_formats"]==4 and media["video_frames"]==10,"Media incomplete")
     distinct=verify_native_financial(root)
     verify_native_banking(root,image)
-    b=root/"native-browser"
-    browser=one(read(b,"browser-result.json"),"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION")
-    require(all(browser[k]=="PASS" for k in ("verified_tls","login","start_stay","guest_selection",
-            "unselected_guest_denied","reload_readback","invoice","partial_cash","settlement","folio_reload",
-            "explicit_checkout","dirty_room_reload","shift_close","native_visual_alert","visual_alert_acknowledgment",
-            "visual_alert_reload")),"Browser acceptance incomplete")
-    br=read(b,"browser-readback.json","NATIVE_BROWSER_DB_READBACK")
-    require(br["stay_count"]==br["invoice_count"]==1 and br["payment_count"]==br["receipt_intents"]==2 and
-            br["guest_binding"]==br["payment_gl"]==br["allocations"]==br["explicit_checkout"]=="PASS" and
-            br["billed_minor"]=="1500" and br["outstanding_minor"]=="0" and br["room_readiness"]=="DIRTY",
-            "Independent cashier readback failed")
-    require(browser["physical_audio"]==browser["physical_print"]==br["physical_audio"]==br["physical_print"]=="NOT_RUN",
-            "Unexpected physical acceptance claim")
-    t=root/"native-tari"
-    identity=read(t,"image-identity.json","EXACT_COMBINED_APP_IMAGE_TARI_GATEWAY")
-    require(identity["app_image_id"]==image and re.fullmatch(r"sha256:[a-f0-9]{64}",identity["model_sidecar_image_id"]) and identity["app_network"]==identity["model_network"]=="none" and identity["runtime_packages_reinstalled"] is False and identity["native_authority"]=="PASS" and identity["model_sidecar_security"]=="PASS_SCOPED_EXACT_MODEL_IMAGE" and identity["physical_audio"]=="NOT_RUN","Tari image identity or qualification scope differs")
-    admission=read(t,"native/runtime-admission.json","PREINSTALLED_COMBINED_RUNTIME")
-    require(admission["packages_reinstalled"] is False,"Tari runtime reinstalled")
-    model=read(t,"gateway-model-build.json","SCOPED_TARI_GATEWAY_MODEL_BUILD")
-    require(model["offline_build"]=="PASS" and all(re.fullmatch(r"[a-f0-9]{64}",model[k]) for k in ("model_sha256","server_sha256")),"Tari model artifact identity missing")
-    require((t/"model-runtime/report.json").is_file(),"Exact model security evidence missing")
-    model_scan=review_model(t/"model-runtime")
-    require(model_scan==read(t/"model-runtime","report.json","SCOPED_EXACT_TARI_MODEL_IMAGE_QUALIFICATION") and
-            model_scan["image_id"]==identity["model_sidecar_image_id"] and model_scan["model_image_security_gate"] is True and
-            all(model_scan[k]==model[k] for k in ("model_sha256","server_sha256")),"Exact gateway model security evidence differs")
-    check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
+    verify_native_browser(root,image)
+    verify_native_tari(root,image)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
             "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"native_banking":"PASS_SCOPED_EXACT_APP_IMAGE","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",

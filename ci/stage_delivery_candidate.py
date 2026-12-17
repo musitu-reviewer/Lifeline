@@ -35,7 +35,7 @@ def stage(root, output):
             report.get('distribution_rights') == 'REVIEW_REQUIRED', 'Unexpected rehearsal scope')
     require(report.get('archive_integrity') == report.get('same_daemon_reimport') == 'PASS' and
             report.get('original_image_registration_absent_before_load') is True, 'Archive rehearsal incomplete')
-    require(all(report.get(k) == 'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','offline_nonroot_smoke')) and type(report.get('reimport_financial_requests')) is int and report['reimport_financial_requests']==400, 'Reimport runtime qualification incomplete')
+    require(all(report.get(k) == 'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','reimport_browser','reimport_flow_daemon','reimport_tari_gateway','offline_nonroot_smoke')) and type(report.get('reimport_financial_requests')) is int and report['reimport_financial_requests']==400, 'Reimport runtime qualification incomplete')
     images = [report.get(k) for k in ('image_id', 'model_image_id')]
     require(all(isinstance(v, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', v) for v in images) and
             images[0] != images[1], 'Invalid image identities')

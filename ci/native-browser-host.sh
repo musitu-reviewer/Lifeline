@@ -16,7 +16,12 @@ if [ "$runtime_mode" = ubuntu-combined ]; then
   test "$image" = "$(docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification)"
   [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
   out=$(realpath "$2")
-  test "$out" = "$repo/python-integration-evidence/native-browser"
+  case "$out" in
+    "$repo/python-integration-evidence/native-browser") ;;
+    "$repo/python-integration-evidence/archive-reimport-native/native-browser")
+      test "$image" = "$(docker image inspect --format '{{.Id}}' lifeline-archive-rehearsal:qualification)";;
+    *) exit 1;;
+  esac
 else
   test "$runtime_mode" = publisher && test "$#" = 0
 fi
