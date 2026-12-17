@@ -103,7 +103,7 @@ def main():
                 require(result.get('tool')==tool and result.get('rooms')==rooms
                         and result.get('authority')=='Frappe room board' and bool(result.get('as_of')),
                         'Native authorized room readback mismatch');admitted+=1
-            spoken=synthesize(result)
+            spoken=synthesize(result, a.asr_root)
             expected_text='I cannot answer that request.' if oracle[phrase] is None else {
                 'rooms.list_available':'Available rooms: test zero one.',
                 'stays.list_due':'Overdue stays: test zero two.'
@@ -123,14 +123,17 @@ def main():
             else:
                 raise ValueError('Unauthorized read admitted')
         require(persisted()==before,'Persisted native room/stay/financial state changed')
+        output_matches=sum(r.get('output_exact_match') is True for r in output)
+        output_pass=fresh is not None and output_matches==16
         print(json.dumps({'classification':'SCOPED_NATIVE_SYNTHETIC_VOICE_TRANSCRIPT_READBACK_NOT_RELEASE',
                           'read_admissions':admitted,'unsupported_abstentions':abstained,'silence_abstention':True,
                           'unauthorized_actors_denied':denied,'persisted_state_unchanged':True,'financial_mutations':0,
                           'actual_speech_archive':17100605555,'publisher_fixture_only':True,'live_microphone':'NOT_RUN',
                           'speech_output':'PASS_SCOPED_NATIVE_TTS','spoken_readbacks':output,'live_asr_in_fixture':'PASS_SCOPED_SYNTHETIC' if fresh else 'NOT_RUN',
                           'fresh_asr_evidence':fresh,
-                          'output_transcription':'NOT_RUN','network_isolation':'NOT_ESTABLISHED_FOR_PUBLISHER_FIXTURE',
+                          'output_transcription':('PASS' if output_pass else 'FAIL') if fresh else 'NOT_RUN','output_exact_matches':output_matches,'network_isolation':'NOT_ESTABLISHED_FOR_PUBLISHER_FIXTURE',
                           'voice_engine_in_same_image':'NOT_RUN','physical_audio':'NOT_RUN','release_authorized':False}),flush=True)
+        require(fresh is None or output_pass,'Actual spoken response transcription mismatch')
     finally:
         frappe.db.rollback();frappe.destroy()
 
