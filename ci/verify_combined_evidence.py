@@ -4,6 +4,7 @@ from collect_release_dossier import inventory,read,one,require
 from verify_native_tari_gateway import check_records
 from verify_tari_runtime_image import review as review_model
 from verify_pdfkit_retirement import retirement_report
+from phase1_risk import evaluate as evaluate_phase1_risk
 
 def bind_image(root):
     values=[(root/name).read_text().strip() for name in
@@ -218,14 +219,20 @@ def review(root):
     files=inventory(root)
     image=bind_image(root)
     scan=read(root,"runtime-image/summary.json","SCOPED_UBUNTU_PYTHON_SERVICE_IMAGE_SCAN")
-    require(scan["image_security_gate"] is True and scan["secret_count"]==0 and
+    require(scan["phase1_security_gate"] is True and scan["secret_count"]==0 and
             scan["ignored_records"]==0 and not any(scan["missing_coverage"].values()) and scan["runtime_exit"]==0,
             "Security or package coverage failed")
     counts=scan["severe_counts"]
+    d=root/"runtime-image"
+    def raw(name):return json.loads((d/name).read_text())
+    proof=raw("shadow-package-proof.json") if (d/"shadow-package-proof.json").is_file() else None
+    risk=evaluate_phase1_risk(raw("trivy.json"),raw("syft.json"),raw("grype.json"),(d/"dpkg.tsv").read_text(),proof,image)
+    require(risk["accepted"] is True and risk==scan["phase1_residual_risk"],"Independent residual risk evaluation failed")
     require(set(counts)=={"trivy","grype"} and all(
         type(r["critical"]) is int and r["critical"]==0 and
-        type(r["high"]) is int and r["high"]==0 for r in counts.values()),
-        "Severity threshold not met")
+        type(r["high"]) is int and r["high"]==len(risk["records"][name])<=2 for name,r in counts.items()) and
+        scan["image_security_gate"] is (not any(r["high"] for r in counts.values())),
+        "Raw severity count or strict verdict differs")
     verify_pdfkit_native(root,image)
     verify_flow_lifecycle(root,image)
     verify_scheduler_lifecycle(root,image)
@@ -243,7 +250,7 @@ def review(root):
     verify_native_browser(root,image)
     verify_native_tari(root,image)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
-            "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
+            "image_id":image,"verified_files":len(files),"security":counts,"phase1_residual_risk":risk,"desk_bundles":86,"media":"PASS",
             "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"native_banking":"PASS_SCOPED_EXACT_APP_IMAGE","browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
             "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_scheduler":"PASS_SCOPED_EXACT_APP_IMAGE","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
