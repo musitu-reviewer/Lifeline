@@ -17,13 +17,19 @@ def capture_synthetic_view(driver,root,label):
     path=root/(label+".png")
     require(not path.exists() and not path.is_symlink(),"Screenshot already exists")
     url=urlsplit(driver.current_url)
-    require(url.scheme=="https" and url.netloc=="lifeline-v4.test:18080" and
-            url.path in ("/app/lifeline-reception","/desk/lifeline-reception") and not url.query and not url.fragment,
+    # Native Desk routing can use a path or a hash route; admit only this
+    # exact synthetic origin and exact native Reception route.
+    route_path=url.path.rstrip("/")
+    route_ok=(route_path in ("/app/lifeline-reception","/desk/lifeline-reception") and not url.fragment) or (
+        route_path in ("/app","/desk") and url.fragment in ("lifeline-reception","/lifeline-reception"))
+    require(url.scheme=="https" and url.netloc=="lifeline-v4.test:18080" and route_ok and not url.query,
             "Screenshot requires native synthetic reception route")
-    require(driver.execute_script("""return document.body.innerText.includes('SYNTHETIC ONLY') &&
+    require(driver.execute_script("""return typeof frappe!=='undefined' &&
+      Array.isArray(frappe.get_route()) && frappe.get_route().join('/')==='lifeline-reception' &&
+      document.body.innerText.includes('SYNTHETIC ONLY') &&
       document.body.innerText.includes('Connected to synthetic site') &&
-      !Array.from(document.querySelectorAll('input[type=password]')).some(e=>e.getClientRects().length) &&
-      !document.querySelector('iframe');""") is True,"Synthetic page admission required before capture")
+      !Array.from(document.querySelectorAll('input[type=password],iframe')).some(e=>e.getClientRects().length);""") is True,
+      "Synthetic page admission required before capture")
     data=driver.get_screenshot_as_png()
     require(isinstance(data,bytes) and data.startswith(b"\x89PNG\r\n\x1a\n") and 32<len(data)<=8*1024*1024,
             "Invalid or oversized screenshot")
@@ -242,7 +248,19 @@ def browser(args):
             if not host_mode:return
             if focus is not None:
                 driver.execute_script("arguments[0].scrollIntoView({block:'center',inline:'nearest'});",focus)
-            screenshots.append(capture_synthetic_view(driver,screenshot_dir,label))
+            try:
+                screenshots.append(capture_synthetic_view(driver,screenshot_dir,label))
+            except Exception as exc:
+                # Fixed diagnostic categories only. Do not publish actual URL,
+                # DOM text, Selenium message, credentials, or a failed capture.
+                categories={"Screenshot requires native synthetic reception route":"route_not_admitted",
+                            "Synthetic page admission required before capture":"synthetic_dom_not_admitted",
+                            "Invalid or oversized screenshot":"invalid_png",
+                            "Screenshot already exists":"duplicate_capture"}
+                print(json.dumps({"classification":"SYNTHETIC_SCREENSHOT_CAPTURE_FAILURE",
+                    "checkpoint":label,"category":categories.get(str(exc),"capture_exception"),
+                    "exception_type":type(exc).__name__,"release_authorized":False}),flush=True)
+                raise
         card=wait.until(EC.visibility_of_element_located((By.XPATH,"//article[h4[contains(.,'TEST-02')]]")))
         screenshot("01-room-board",card)
         due=(dt.datetime.now(dt.timezone(dt.timedelta(hours=2)))+dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
