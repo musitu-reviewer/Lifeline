@@ -28,30 +28,41 @@ async function main(){
  const mode=process.argv[2],file=path.join(out,"banking-parent-plan.json");
  const manifest=JSON.parse(fs.readFileSync(path.join(root,"package.json"),"utf8")),entries=read();
  const originalRange=manifest.dependencies["frappe-react-sdk"];
- need(originalRange==="^1.17.1","Publisher SDK range changed");
+ if(mode==="apply")need(originalRange==="^1.17.1","Publisher SDK range changed");
  if(mode==="apply"){
   const r=await fetch("https://registry.npmjs.org/frappe-react-sdk",{redirect:"error",signal:AbortSignal.timeout(60000)});need(r.ok,"Registry unavailable");
   const raw=await r.text();need(Buffer.byteLength(raw)<32*1024*1024,"Registry size");
   const data=JSON.parse(raw);
-  const candidates=Object.values(data.versions).filter(m=>semver.valid(m.version)&&!semver.prerelease(m.version)&&!m.deprecated&&semver.satisfies(m.version,originalRange)).sort((a,b)=>semver.rcompare(a.version,b.version));
-  const examined=candidates.map(m=>({version:m.version,socket_range:m.dependencies?.["socket.io-client"]||null,compatible:!!semver.validRange(m.dependencies?.["socket.io-client"]||"INVALID")&&semver.satisfies("4.8.4",m.dependencies?.["socket.io-client"]||"INVALID")}));
-  const chosen=examined.find(m=>m.compatible);
+  // The existing range has no compatible publisher release. A newer direct
+  // dependency may be evaluated as an explicit application migration, not as
+  // a forced transitive resolution or an edited upstream package manifest.
+  const baseline=semver.minVersion(originalRange);
+  need(baseline,"Invalid banking SDK baseline");
+  const candidates=Object.values(data.versions).filter(m=>m.name==="frappe-react-sdk"&&semver.valid(m.version)&&!semver.prerelease(m.version)&&!m.deprecated&&semver.gte(m.version,baseline)).sort((a,b)=>semver.rcompare(a.version,b.version));
+  const examined=candidates.map(m=>({version:m.version,in_original_range:semver.satisfies(m.version,originalRange),socket_range:m.dependencies?.["socket.io-client"]||null,compatible:!!semver.validRange(m.dependencies?.["socket.io-client"]||"INVALID")&&semver.satisfies("4.8.4",m.dependencies?.["socket.io-client"]||"INVALID")}));
+  const chosen=examined.find(m=>m.compatible&&m.in_original_range)||examined.find(m=>m.compatible);
   const plan={classification:"SCOPED_BANKING_PARENT_PLAN",examined,chosen:chosen||null,release_authorized:false};
   fs.writeFileSync(file,JSON.stringify(plan,null,2)+"\n");console.log(JSON.stringify(plan));
   need(chosen,"No published compatible banking SDK parent permits qualified Socket.IO 4.8.4");
   const approved={};
   for(const [name,v] of [["frappe-react-sdk",chosen.version],["socket.io-client","4.8.4"],["engine.io-client","6.6.9"],["ws","8.23.3"]])approved[name]=await metadata(name,v);
   const chain=["frappe-react-sdk","socket.io-client","engine.io-client","ws"];
+  const migratedRange=chosen.in_original_range?originalRange:chosen.version;
   const edges={};
   for(let i=0;i<chain.length;i++){
-   const name=chain[i],range=i===0?originalRange:approved[chain[i-1]].entry.dependencies?.[name],candidate=approved[name];
+   const name=chain[i],range=i===0?migratedRange:approved[chain[i-1]].entry.dependencies?.[name],candidate=approved[name];
    need(semver.validRange(range)&&semver.satisfies(candidate.version,range),"Parent range rejects "+name);
    const selector=name+"@"+range;entries[selector]=candidate.entry;edges[name]=selector;
   }
   fs.writeFileSync(path.join(root,"yarn.lock"),lock.stringify(entries));
-  fs.writeFileSync(file,JSON.stringify({...plan,approved,edges},null,2)+"\n");
+  if(migratedRange!==originalRange){
+   manifest.dependencies["frappe-react-sdk"]=migratedRange;
+   fs.writeFileSync(path.join(root,"package.json"),JSON.stringify(manifest,null,2)+"\n");
+  }
+  fs.writeFileSync(file,JSON.stringify({...plan,approved,edges,original_range:originalRange,qualified_root_range:migratedRange,explicit_root_migration:migratedRange!==originalRange},null,2)+"\n");
  }else if(mode==="verify"){
   const plan=JSON.parse(fs.readFileSync(file,"utf8")),observed=[];
+  need(originalRange===plan.qualified_root_range,"Unexpected banking root migration");
   const {createRequire}=require("node:module");let req=createRequire(path.join(root,"package.json"));
   for(const name of ["frappe-react-sdk","socket.io-client","engine.io-client","ws"]){
    const a=plan.approved[name],e=entries[plan.edges[name]];
