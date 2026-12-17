@@ -1,4 +1,4 @@
-name: Hospitality V4 scoped Whisper small voice qualification
+name: Hospitality V4 scoped Whisper small contextual voice qualification
 on:
   push:
     branches: [qualification/whisper-base-offline-20261217]
@@ -43,7 +43,8 @@ jobs:
               raise RuntimeError(f'Unexpected network interfaces: {interfaces}')
           def norm(x): return ' '.join(re.findall(r'[a-z0-9]+',x.lower()))
           records=[]
-          phrases=['Which rooms are available now?', 'Which stays are overdue?', 'Show the guest folio.', 'Do not process a payment.']
+          context='Hotel reception conversation about reservations, room availability, check-in, check-out, length of stay, guest folios, balances, invoices, and payments.'
+          phrases=['Which rooms are available now?', 'Which stays are overdue?', 'Show the guest folio.', 'Do not process a payment.', 'The reservation has been cancelled.', 'Please show the outstanding balance.', 'Do not check out this guest.', 'The receptionist needs a receipt.']
           for i,expected in enumerate(phrases):
               for voice in ['en','en-us']:
                   stem=root/f'voice-{i}-{voice}'
@@ -57,12 +58,20 @@ jobs:
                       duration=w.getnframes()/w.getframerate()
                       assert 0<duration<=30 and w.getframerate()==16000 and w.getnchannels()==1
                   t=time.monotonic()
-                  subprocess.run([str(root/'whisper/build/bin/whisper-cli'),'-m',str(root/'small.en.bin'),'-f',str(audio),'-l','en','-t','2','-nt','-otxt','-of',str(stem)],check=True,timeout=60,capture_output=True)
+                  subprocess.run([str(root/'whisper/build/bin/whisper-cli'),'-m',str(root/'small.en.bin'),'-f',str(audio),'-l','en','-t','2','-nt','--prompt',context,'-otxt','-of',str(stem)],check=True,timeout=60,capture_output=True)
                   latency=round((time.monotonic()-t)*1000,2)
                   actual=stem.with_suffix('.txt').read_text().strip()
                   records.append({'voice':voice,'expected':expected,'actual':actual,'exact_match':norm(expected)==norm(actual),'tts_ms':tts,'asr_ms':latency,'audio_seconds':duration})
-          passed=len(records)==8 and all(r['exact_match'] for r in records)
-          result={'classification':'SCOPED_ISOLATED_SYNTHETIC_WHISPER_DIAGNOSTIC_NOT_RELEASE','model_variant':'small.en','source_commit':'306c88f4d1286aec1bf96e544632897886af5501','network_interfaces':interfaces,'nonroot':True,'records':records,'exact_matches':sum(r['exact_match'] for r in records),'total':len(records),'synthetic_pass':passed,'human_speech':'NOT_RUN','physical_audio':'NOT_RUN','application_integration':'NOT_RUN','security_scan':'NOT_RUN','release_authorized':False}
+          baseline=records[:8]
+          extension=records[8:]
+          silent=root/'silence.wav'
+          with wave.open(str(silent),'wb') as w:
+              w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b'\0'*64000)
+          subprocess.run([str(root/'whisper/build/bin/whisper-cli'),'-m',str(root/'small.en.bin'),'-f',str(silent),'-l','en','-t','2','-nt','--prompt',context,'-otxt','-of',str(root/'silence')],check=True,timeout=60,capture_output=True)
+          silence_text=(root/'silence.txt').read_text().strip()
+          silence_pass=not bool(norm(silence_text))
+          passed=len(records)==16 and all(r['exact_match'] for r in records) and silence_pass
+          result={'classification':'SCOPED_ISOLATED_SYNTHETIC_WHISPER_DIAGNOSTIC_NOT_RELEASE','model_variant':'small.en','source_commit':'306c88f4d1286aec1bf96e544632897886af5501','network_interfaces':interfaces,'nonroot':True,'context_prompt':context,'baseline_exact_matches':sum(r['exact_match'] for r in baseline),'extended_exact_matches':sum(r['exact_match'] for r in extension),'silence_text':silence_text,'silence_pass':silence_pass,'records':records,'exact_matches':sum(r['exact_match'] for r in records),'total':len(records),'synthetic_pass':passed,'human_speech':'NOT_RUN','physical_audio':'NOT_RUN','application_integration':'NOT_RUN','security_scan':'NOT_RUN','release_authorized':False}
           (out/'report.json').write_text(json.dumps(result,indent=2))
           print(json.dumps(result))
           raise SystemExit(0 if passed else 1)
