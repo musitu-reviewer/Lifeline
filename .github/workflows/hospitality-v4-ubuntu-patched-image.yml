@@ -617,7 +617,13 @@ jobs:
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
           tari_rc=0
           bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
-          test "$flow_rc" = 0 && test "$pdfkit_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$scheduler_rc" = 0 && test "$banking_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
+          # Record every exit status before explicitly denying archive admission.
+          printf '%s\n' "flow=$flow_rc" "pdfkit=$pdfkit_rc" "pip_coverage=$pip_coverage_rc" "pebble_coverage=$pebble_coverage_rc" "desk_probe=$desk_probe_rc" "media=$media_rc" "esbuild=$esbuild_rc" "scan=$scan_rc" "coverage=$coverage_rc" "native=$native_rc" "scheduler=$scheduler_rc" "banking=$banking_rc" "browser=$browser_rc" "tari=$tari_rc" > "$out/cumulative-stage-exits.txt"
+          if ! { test "$flow_rc" = 0 && test "$pdfkit_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$scheduler_rc" = 0 && test "$banking_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0; }; then
+            cat "$out/cumulative-stage-exits.txt" >&2
+            echo 'Cumulative stage failed; archive rehearsal denied.' >&2
+            exit 1
+          fi
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
           bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
