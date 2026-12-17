@@ -1,0 +1,47 @@
+{
+  "classification": "OWNER_REVIEW_APPROVED_REVISED_PHASE1_SECURITY_GATE_NOT_INDEPENDENT_RELEASE_APPROVAL",
+  "date": "2026-12-17",
+  "owner_statement": "Owner reviewed and approved revised security gate",
+  "approval_source": "Explicit owner statement in current conversation; not a GitHub reviewer signature",
+  "scope": "Revised application-runtime security gate only",
+  "owner_policy_checkpoint": "0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db",
+  "security_candidate": {
+    "pr": 17,
+    "commit": "c7bae5a35ac7935601d39af706ab73d89c4f19320b96ff8a88839f2d7329dd4f",
+    "qualification_run": 50045571447
+  },
+  "consolidated_candidate": {
+    "pr": 19,
+    "commit": "c80548c78aff1fcdb554084fe92bf5294d19f3bf41f85a4d4b9a6b2daa5a97b0",
+    "qualification_run": 50047860175,
+    "approval_scope": "Security portion only; no implied approval of other changes"
+  },
+  "constraints": {
+    "critical_max": 0,
+    "named_high_max_per_scanner": 2,
+    "packages": [
+      "passwd",
+      "login.defs"
+    ],
+    "version": "1:4.17.4-2ubuntu3.2",
+    "cve": "CVE-2026-150246",
+    "other_high_max": 0,
+    "model_high_max": 0,
+    "ignored_max": 0,
+    "secrets_max": 0,
+    "missing_coverage_max": 0,
+    "exact_image_integrity_required": true,
+    "independent_human_review_required": true
+  },
+  "latest_cumulative": {
+    "run": 50032748906,
+    "conclusion": "failure",
+    "artifact": 17111902716,
+    "strict_security_verdict": "FAIL",
+    "revised_exact_image_gate": "NOT_RUN"
+  },
+  "integration_head_before_checkpoint": "5032c92822b7edee95e3fddf8e07b47903a939ee8d7ba2b70ce8f9b5ea9610d6",
+  "independent_review": "OUTSTANDING",
+  "automated_gate_merged": false,
+  "release_authorized": false
+}
