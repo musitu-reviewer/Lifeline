@@ -36,6 +36,24 @@ async function main(){
    else retire.push({key,name,range,old:value.version});
   }
   need(changes.some(x=>x.key.startsWith("vue@"))&&changes.some(x=>x.key.startsWith("@tiptap/starter-kit@")),"Expected parent edges absent");
+  // Yarn otherwise resolves newly introduced or differently ranged edges to
+  // unrelated versions. Seed each compatible selector from authenticated
+  // publisher metadata, including dependencies of the replacement parents.
+  // Never edit publisher manifests or override an incompatible range.
+  const manifest=JSON.parse(fs.readFileSync(path.join(root,"package.json")));
+  const edgeChanges=[];
+  function seed(name,range,parent){
+   const a=approved[name];if(!a||!semver.validRange(range)||!semver.satisfies(a.version,range))return;
+   const key=name+"@"+range,old=entries[key];
+   if(old&&old.version===a.version&&old.integrity===a.entry.integrity)return;
+   entries[key]=a.entry;
+   edgeChanges.push({key,parent,from:old?.version??null,to:a.version,integrity:a.entry.integrity});
+  }
+  for(const [key] of Object.entries(entries)){const [name,range]=split(key);seed(name,range,"existing-selector");}
+  for(const [parent,e] of Object.entries(entries))for(const group of ["dependencies","optionalDependencies"])for(const [name,range] of Object.entries(e[group]||{}))seed(name,range,parent);
+  for(const group of ["dependencies","devDependencies","optionalDependencies"])for(const [name,range] of Object.entries(manifest[group]||{}))seed(name,range,"root");
+  need(edgeChanges.length>0,"Expected missing compatible family selectors absent");
+  changes.push(...edgeChanges);
   // Keep the previously approved core 3.30.5 target. Seed every newly
   // introduced compatible incoming family edge with its verified candidate;
   // otherwise Yarn may select an unrelated newer sibling for a caret range.
