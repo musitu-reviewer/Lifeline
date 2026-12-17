@@ -9,7 +9,9 @@ class Browser:
         self.current_url=url
         self.data=data
         self.calls=0
-    def execute_script(self,script):
+    def execute_script(self,script,*args):
+        self.asserted_actor=args
+        
         self.calls+=1
         return self.data
 
