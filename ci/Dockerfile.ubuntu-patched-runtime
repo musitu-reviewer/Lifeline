@@ -13,6 +13,26 @@ RUN --mount=type=bind,source=restic-transfer,target=/qualification,readonly set 
     test "$(dpkg-query -W -f='${Version}' restic)" = 0.20.0+lifeline2; \
     restic version | grep -F 'compiled with go1.27.5'; \
     apt-get check; test -z "$(dpkg --audit)"; \
+    v='1:4.17.4-2ubuntu3.2'; \
+    if [ "$(dpkg-query -W -f='${Version}' passwd)" = "$v" ] && [ "$(dpkg-query -W -f='${Version}' login.defs)" = "$v" ]; then \
+      receipt=/usr/share/doc/lifeline-shadow-provenance; mkdir -m 0755 "$receipt"; \
+      work=$(mktemp -d); chmod 0755 "$work"; \
+      for p in passwd login.defs; do \
+        mkdir "$work/$p"; cd "$work/$p"; \
+        apt-cache show "$p=$v" > "$receipt/$p-apt-metadata.txt"; \
+        apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false download "$p=$v"; \
+        set -- ./*.deb; test "$#" = 1; test -f "$1"; \
+        test "$(dpkg-deb -f "$1" Package)" = "$p"; test "$(dpkg-deb -f "$1" Version)" = "$v"; \
+        sha256sum "$1" | cut -d ' ' -f1 > "$receipt/$p-deb-sha256.txt"; \
+        grep -Fx "SHA256: $(cat "$receipt/$p-deb-sha256.txt")" "$receipt/$p-apt-metadata.txt"; \
+        dpkg-deb -e "$1" control; test -s control/md5sums; \
+        cp control/md5sums "$receipt/$p-download-md5sums.txt"; \
+        count=0; for f in /var/lib/dpkg/info/"$p".md5sums /var/lib/dpkg/info/"$p":*.md5sums; do \
+          if [ -f "$f" ]; then cmp "$f" control/md5sums; count=$((count+1)); fi; \
+        done; test "$count" = 1; \
+      done; cd /; rm -rf "$work"; printf '%s\n' "$v" > "$receipt/version.txt"; \
+      chmod 0644 "$receipt"/*; \
+    fi; \
     rm -rf /var/lib/apt/lists/*; \
     useradd --system --create-home --shell /usr/sbin/nologin lifeline
 # Reuse the independently qualified runtime-only Node architecture from
