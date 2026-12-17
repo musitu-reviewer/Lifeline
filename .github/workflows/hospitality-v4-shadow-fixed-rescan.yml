@@ -29,7 +29,7 @@ jobs:
               mkdir /qualification; v='1:4.17.4-2ubuntu3.2'; \
               apt-cache policy passwd login.defs > /qualification/apt-policy.txt; \
               apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
-              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --reinstall install "passwd=$v" "login.defs=$v"; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o DPkg::Options::=--path-include=\* -y --no-remove --reinstall install "passwd=$v" "login.defs=$v"; \
               cd /tmp; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false download "passwd=$v" "login.defs=$v"; \
               sha256sum ./*.deb > /qualification/apt-package-sha256.txt; \
               for p in passwd login.defs; do apt-cache show "$p=$v" > "/qualification/$p-apt-metadata.txt"; test "$(dpkg-query -W -f='${Version}' "$p")" = "$v"; done; \
