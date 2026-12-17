@@ -21,6 +21,10 @@ on:
       - 'ci/native-browser-smoke.sh'
       - 'ci/native_browser_acceptance.py'
       - 'ci/github_browser_context.py'
+      - 'ci/prepare_combined_voice.sh'
+      - 'ci/native_reasoning_speech.py'
+      - 'ci/voice_input.py'
+      - 'ci/voice_output.py'
       - 'ci/verify_integrated_desk.py'
       - 'ci/verify_integrated_desk_coverage.py'
       - 'ci/Dockerfile.ubuntu-desk-runtime'
@@ -501,6 +505,7 @@ jobs:
           mkdir "$work/runtime-context"
           mkdir "$work/runtime-context/restic-transfer"
           cp qualified-restic-transfer/restic_0.20.0+lifeline2_amd64.deb "$work/runtime-context/restic-transfer/"
+          bash ci/prepare_combined_voice.sh "$work/runtime-context"
           mv "$work/qualified-venv" "$work/runtime-context/qualified-venv"
           docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-patched-runtime -t lifeline-ubuntu-runtime:qualification "$work/runtime-context"
           # Derive one disposable combined image. Keep the rebuilt application
