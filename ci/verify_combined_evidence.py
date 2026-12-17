@@ -3,6 +3,7 @@ import json,pathlib,re,sys
 from collect_release_dossier import inventory,read,one,require
 from verify_native_tari_gateway import check_records
 from verify_tari_runtime_image import review as review_model
+from verify_pdfkit_retirement import retirement_report
 
 def bind_image(root):
     values=[(root/name).read_text().strip() for name in
@@ -84,6 +85,28 @@ def verify_scheduler_lifecycle(root,image):
             "Scheduler lifecycle execution, restart or shutdown incomplete")
     return restart
 
+def verify_pdfkit_native(root,image):
+    scan_dir=root/"runtime-image"
+    def load(name):
+        return json.loads((scan_dir/name).read_text())
+    package=retirement_report(image_id=(scan_dir/"image-id.txt").read_text().strip(),expected_image=image,
+        python_inventory=load("python-inventory.json"),trivy=load("trivy.json"),syft=load("syft.json"),grype=load("grype.json"))
+    require(package["retired_from_package_evidence"] is True and package==read(root,"pdfkit-retirement-coverage.json"),"PDFKit package retirement not independently verified")
+    require(load("python-inventory.json").get("frappe")=="16.65.0+lifeline.pdf2","Exact renderer distribution differs")
+    integration=read(root,"pdfkit-runtime-integration.json","SCOPED_CUMULATIVE_PDFKIT_SOURCE_INTEGRATION")
+    require(integration["frappe_version"]=="16.65.0+lifeline.pdf2" and integration["source_preimages_and_postimages"]==integration["wheel_payload_delta"]==integration["pip_check"]=="PASS" and integration["pdfkit_module_absent"] is integration["pdfkit_distribution_absent"] is integration["other_distributions_unchanged"] is True,"Exact source integration incomplete")
+    f=root/"native-financial"
+    native=read(f,"pdfkit-free-native-report.json","SCOPED_NATIVE_PDFKIT_FREE_FINANCIAL_PRINT")
+    require(native["pdfkit_distribution_absent"] is native["pdfkit_module_absent"] is native["guest_denied"] is native["unsupported_renderer_denied"] is True and type(native["financial_mutations"]) is int and native["financial_mutations"]==0 and native["physical_print"]=="NOT_RUN","Native renderer isolation or read-only contract incomplete")
+    expected={"invoice":(1,False),"invoice_encrypted":(1,True),"payment":(2,False),"payment_encrypted":(2,True),"merged":(3,False),"folio":(1,False),"attached_invoice":(1,False)}
+    require(set(native["documents"])==set(expected),"Native document coverage incomplete")
+    for name,(pages,encrypted) in expected.items():
+        row=native["documents"][name]
+        require(type(row["pages"]) is int and row["pages"]==pages and row["encrypted"] is encrypted and row["text_readback"]==row["geometry"]=="PASS" and re.fullmatch(r"[a-f0-9]{64}",row["sha256"]) is not None,"Native document qualification differs: "+name)
+    assets=read(f,"native-print-asset-readback.json")
+    require(set(assets)=={"print_format.bundle.css","print.bundle.css","print.bundle.js"} and all(re.fullmatch(r"[a-f0-9]{64}",x) for x in assets.values()),"Native print asset readback missing")
+    return native
+
 def review(root):
     files=inventory(root)
     image=bind_image(root)
@@ -96,6 +119,7 @@ def review(root):
         type(r["critical"]) is int and r["critical"]==0 and
         type(r["high"]) is int and r["high"]==0 for r in counts.values()),
         "Severity threshold not met")
+    verify_pdfkit_native(root,image)
     verify_flow_lifecycle(root,image)
     verify_scheduler_lifecycle(root,image)
     desk=read(root,"integrated-desk.json","SCOPED_COMBINED_DESK_BENCH_RUNTIME")
@@ -168,7 +192,7 @@ def review(root):
     check_records([json.loads(line) for line in (t/"native/native-tari-gateway.json").read_text().splitlines() if line.strip()],combined=True)
     return {"classification":"INDEPENDENT_SAME_IMAGE_SYNTHETIC_QUALIFICATION_NOT_RELEASE",
             "image_id":image,"verified_files":len(files),"security":counts,"desk_bundles":86,"media":"PASS",
-            "finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
+            "pdfkit_retirement":"PASS_SCOPED_EXACT_APP_IMAGE","finance":"PASS","financial_concurrent_requests":400,"distinct_payment_commands":distinct["distinct_commands"],"browser":"PASS","same_host_restore":"PASS","same_image_attachment_restore":"PASS","separate_host":"NOT_ESTABLISHED",
             "flow_daemon":"PASS_SCOPED_EXACT_APP_IMAGE","flow_scheduler":"PASS_SCOPED_EXACT_APP_IMAGE","offline_tari":"PASS_SCOPED_EXACT_APP_IMAGE","model_sidecar_security":"PASS_SCOPED_EXACT_MODEL_IMAGE","physical_hardware":"NOT_RUN",
             "commercial_acceptance":"NOT_ESTABLISHED","release_authorized":False}
 

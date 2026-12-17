@@ -176,7 +176,7 @@ as_frappe env/bin/python -m pip --isolated install --no-index --no-deps "${wheel
 else
   as_frappe bench --version | tee "$out/bench-version.txt"
   grep -Fx '5.31.1' "$out/bench-version.txt"
-  as_frappe env/bin/python -c 'import importlib.metadata as m; assert m.version("frappe")=="16.65.0" and m.version("erpnext")=="16.63.0"; print("Exact native distribution versions verified")'
+  as_frappe env/bin/python -c 'import importlib.metadata as m; assert m.version("frappe")=="16.65.0+lifeline.pdf2" and m.version("erpnext")=="16.63.0"; print("Exact native distribution versions verified")'
   # Application wheel was installed during combined-image construction.
   # Verify imported bytes against the checked-out source without reinstalling.
   printf '%s\n' '{"classification":"PREINSTALLED_COMBINED_RUNTIME","packages_reinstalled":false,"release_authorized":false}' > "$out/runtime-admission.json"
@@ -342,6 +342,19 @@ Path(sys.argv[2]).write_text(json.dumps({"classification":"SYNTHETIC_NATIVE_DURA
 PY
 else
   as_frappe env/bin/python "$tmp/native_durability.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --phase record | tee "$out/durability-write.json"
+fi
+# Requalify every scoped financial print route on the same immutable
+# combined image before restart/replay and concurrent posting tests.
+if [ "$runtime_mode" = ubuntu-combined ]; then
+  cp "$repo/ci/native_pdfkit_free_probe.py" "$repo/ci/native_financial_renderer_trial.py" "$tmp/"
+  chmod 644 "$tmp/native_pdfkit_free_probe.py" "$tmp/native_financial_renderer_trial.py"
+  mkdir "$tmp/durable/renderer-output"
+  chown "$frappe_uid:$frappe_gid" "$tmp/durable/renderer-output"
+  chmod 700 "$tmp/durable/renderer-output"
+  renderer_rc=0
+  as_frappe env/bin/python "$tmp/native_pdfkit_free_probe.py" --sites-path "$bench_dir/sites" --state "$tmp/durable/durability-state.json" --out "$tmp/durable/renderer-output" | tee "$out/pdfkit-native-probe.log" || renderer_rc=$?
+  cp -a "$tmp/durable/renderer-output/." "$out/"
+  test "$renderer_rc" = 0
 fi
 old_db_pid="$db_pid"
 kill -TERM "$db_pid"

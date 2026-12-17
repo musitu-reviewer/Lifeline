@@ -139,7 +139,7 @@ as_frappe env/bin/python -m pip --isolated install --no-index --no-deps "${wheel
 else
   as_frappe bench --version | tee "$out/bench-version.txt"
   grep -Fx '5.31.1' "$out/bench-version.txt"
-  as_frappe env/bin/python -c 'import importlib.metadata as m; assert m.version("frappe")=="16.65.0" and m.version("erpnext")=="16.63.0"'
+  as_frappe env/bin/python -c 'import importlib.metadata as m; assert m.version("frappe")=="16.65.0+lifeline.pdf2" and m.version("erpnext")=="16.63.0"'
   printf '%s\n' '{"classification":"PREINSTALLED_COMBINED_BROWSER_RUNTIME","packages_reinstalled":false,"release_authorized":false}' > "$out/runtime-admission.json"
 fi
 as_frappe env/bin/python -m pip check

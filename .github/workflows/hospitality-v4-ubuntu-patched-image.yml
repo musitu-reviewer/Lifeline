@@ -7,6 +7,10 @@ on:
       - 'ci/Dockerfile.ubuntu-patched-runtime'
       - 'ci/recover_publisher_inputs.py'
       - 'ci/ubuntu_python_integration.py'
+      - 'ci/parallel-security/integrate_pdfkit_retirement.py'
+      - 'ci/parallel-security/pdfkit_source_migration.py'
+      - 'ci/native_pdfkit_free_probe.py'
+      - 'ci/verify_pdfkit_retirement.py'
       - 'ci/ubuntu_wheel_resolution.py'
       - 'ci/verify_restic_xnet_transfer.py'
       - 'ci/install_esbuild_replacement.py'
@@ -230,6 +234,28 @@ jobs:
           set -euo pipefail
           (cd qualified-banking-transfer && sha256sum -c SHA256SUMS)
           jq -e '.classification=="SCOPED_DOWNSTREAM_BANKING_BUILD" and .banking_bundle=="PASS" and .release_authorized==false' qualified-banking-transfer/downstream-banking-build.json >/dev/null
+      - name: Admit exact native PDFKit retirement qualification evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/50014372779 | jq -e '.head_sha=="d4788f5433a537f3e645448f6054f18377134dbdf8a44c8c0fc10a783868a696" and .head_branch=="integration/hospitality-v4-github-20261216" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17097910425 | jq -e '.workflow_run.id==50014372779 and .name=="native-pdfkit-removal-50014372779-1" and .expired==false and .digest=="sha256:bb633b36a20aa5af51104b85f2638018c8a62f580b3fc14d6142357024f3b700"' >/dev/null
+          test "$(git hash-object ci/parallel-security/pdfkit_source_migration.py)" = ff4a704f7f9e60b52ad970186b1f0a5835bc01a6b219742a481c54991cfa6ef1
+          tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17097910425/zip > "$tmp"
+          printf '%s  %s\n' bb633b36a20aa5af51104b85f2638018c8a62f580b3fc14d6142357024f3b700 "$tmp" | sha256sum -c -
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50014372779
+          name: native-pdfkit-removal-50014372779-1
+          path: qualified-pdfkit-transfer
+      - name: Verify scoped PDFKit retirement manifest
+        run: |
+          set -euo pipefail
+          (cd qualified-pdfkit-transfer && sha256sum -c SHA256SUMS)
       - name: Verify exact admitted Lodash evidence archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -410,6 +436,11 @@ jobs:
             cp -a "$work/node-bench-evidence/." "$out/node-bench-evidence/"
           fi
           test "$desk_rc" = 0
+          # Derive the qualified PDFKit-free application from exact source and
+          # verify the complete wheel payload delta before any runtime layer.
+          cp -a qualified-pdfkit-transfer "$work/"
+          docker run --network none "${common[@]}" -v "$PWD/ci/parallel-security/integrate_pdfkit_retirement.py:/probe/integrate_pdfkit_retirement.py:ro" -v "$PWD/ci/parallel-security/pdfkit_source_migration.py:/probe/pdfkit_source_migration.py:ro" lifeline-ubuntu-python:qualification /probe/integrate_pdfkit_retirement.py
+          cp "$work/pdfkit-runtime-integration.json" "$out/"
           # Install the independently qualified wheel into both actual runtime
           # venvs BEFORE copying either tree into an image layer. Keep all other
           # distribution identities unchanged and retain both inventory deltas.
@@ -526,6 +557,8 @@ jobs:
           # Keep both scanners' evidence even if application media fails.
           scan_rc=0
           bash ci/ubuntu-runtime-image-scan.sh lifeline-ubuntu-runtime:qualification "$out/runtime-image" || scan_rc=$?
+          pdfkit_rc=0
+          python3 ci/verify_pdfkit_retirement.py "$out/runtime-image" "$(cat "$out/combined-image-id.txt")" > "$out/pdfkit-retirement-coverage.json" || pdfkit_rc=$?
           # A successful replacement requires actual scanner visibility,
           # not simply the disappearance of an old vulnerability record.
           pebble_coverage_rc=0
@@ -572,7 +605,7 @@ jobs:
           LIFELINE_RUNTIME_MODE=ubuntu-combined bash ci/native-browser-host.sh "$(cat "$out/combined-image-id.txt")" "$out/native-browser" || browser_rc=$?
           tari_rc=0
           bash ci/qualify_combined_tari.sh "$out" "$(cat "$out/combined-image-id.txt")" || tari_rc=$?
-          test "$flow_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$scheduler_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
+          test "$flow_rc" = 0 && test "$pdfkit_rc" = 0 && test "$pip_coverage_rc" = 0 && test "$pebble_coverage_rc" = 0 && test "$desk_probe_rc" = 0 && test "$media_rc" = 0 && test "$esbuild_rc" = 0 && test "$scan_rc" = 0 && test "$coverage_rc" = 0 && test "$native_rc" = 0 && test "$scheduler_rc" = 0 && test "$browser_rc" = 0 && test "$tari_rc" = 0
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
           bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"

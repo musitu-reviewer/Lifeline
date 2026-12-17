@@ -27,7 +27,13 @@ def main():
     p.add_argument("--state",type=pathlib.Path,required=True)
     p.add_argument("--out",type=pathlib.Path,required=True)
     a=p.parse_args()
-    require(os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 native PDFKit removal qualification","Exact synthetic workflow required")
+    mode=os.environ.get("LIFELINE_RUNTIME_MODE","publisher")
+    require((mode,os.environ.get("GITHUB_WORKFLOW"),os.environ.get("GITHUB_JOB")) in {
+        ("publisher","Hospitality V4 native PDFKit removal qualification","native_erpnext_baseline"),
+        ("ubuntu-combined","Hospitality V4 Ubuntu patched service image integration","exact_python_install"),
+    },"Exact synthetic workflow required")
+    if mode=="ubuntu-combined":
+        require(os.environ.get("LIFELINE_QUALIFICATION_MODE","financial")=="financial","Exact financial acceptance mode required")
     require(os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.getuid()!=0 and os.getgid()!=0,"Restricted runner required")
     require(a.sites_path.resolve()==pathlib.Path(native_runtime(os.environ))/"sites","Exact native runtime required")
     require(a.state.parent.name=="durable" and a.state.parent.parent.name.startswith("lifeline-native."),"Exact synthetic state required")
