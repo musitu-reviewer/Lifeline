@@ -5,6 +5,10 @@ SITE="lifeline-v4.test"
 ACTOR="reception@example.test"
 COMPANY="LIFELINE SYNTHETIC"
 GUEST_CUSTOMER="LIFELINE SYNTHETIC GUEST"
+BANK_UI_NAME="LIFELINE SYNTHETIC BROWSER BANK"
+BANK_UI_ACCOUNT="LIFELINE SYNTHETIC BROWSER ACCOUNT"
+BANK_UI_REFERENCE="LIFELINE-SYNTHETIC-BROWSER-STATEMENT"
+BANK_UI_DESCRIPTION="LIFELINE SYNTHETIC BROWSER DEPOSIT"
 
 def require(v,msg):
     if not v:raise ValueError(msg)
@@ -71,6 +75,22 @@ def frappe_action(args,mode):
             require(not page.is_permitted(),"Unprivileged reception Page access")
             frappe.set_user("Administrator")
             print(json.dumps({"classification":"NATIVE_PAGE_SERVER_PREFLIGHT","role_registry":"PASS","native_script":"PASS","guest_denied":True,"release_authorized":False}),flush=True)
+            # Independent statement fixture; never post a payment here.
+            require(not frappe.db.count("Bank Account") and not frappe.db.count("Bank Transaction"),"Fresh synthetic bank browser fixture required")
+            from native_durability import count
+            before=count(frappe)
+            bank_ledger=frappe.conf["lifeline_bank_fixture"]["account"]
+            require(bank_ledger!=frappe.conf["lifeline_accounting_fixture"]["cash_account"],"Bank must not be cashier ledger")
+            frappe.get_doc({"doctype":"Bank","bank_name":BANK_UI_NAME}).insert()
+            bank_account=frappe.get_doc({"doctype":"Bank Account","account_name":BANK_UI_ACCOUNT,"bank":BANK_UI_NAME,
+                "company":COMPANY,"is_company_account":1,"account":bank_ledger,"is_default":1}).insert()
+            from frappe.utils import today
+            txn=frappe.get_doc({"doctype":"Bank Transaction","bank_account":bank_account.name,"company":COMPANY,
+                "date":today(),"currency":"USD","deposit":10,"withdrawal":0,"reference_number":BANK_UI_REFERENCE,
+                "description":BANK_UI_DESCRIPTION,"transaction_id":BANK_UI_REFERENCE}).insert()
+            txn.submit()
+            require(count(frappe)==before,"Statement fixture changed cashier financial authority")
+            require(txn.status=="Unreconciled" and txn.unallocated_amount==10 and not txn.payment_entries,"Unexpected native statement state")
             from frappe.utils.password import update_password
             password=secrets.token_urlsafe(32)
             update_password(ACTOR,password)
@@ -118,7 +138,20 @@ def frappe_action(args,mode):
             result=json.loads(shift.result_json)
             require(result=={"expected_minor":"2500","counted_minor":"2500","difference_minor":"0","ledger_difference_minor":"0","state":"CLOSED"},"Cashier reconciliation mismatch")
             require(frappe.db.count("Lifeline Shift Payment",{"shift":shift.name})==2,"Cashier allocations missing")
-            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","explicit_checkout":"PASS","room_readiness":"DIRTY","shift_reconciliation":result,"alert_occurrences":1,"alert_acknowledgment":"PASS","alert_occupancy_preserved":True,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN","release_authorized":False}))
+            # Readback is independent of the browser DOM and checks that the
+            # read-only banking UI never reconciled or posted the deposit.
+            require(frappe.db.count("Bank Account")==1 and frappe.db.count("Bank Transaction")==1,"Unexpected bank browser fixture records")
+            txn_id=frappe.db.get_value("Bank Transaction",{"reference_number":BANK_UI_REFERENCE},"name")
+            require(bool(txn_id),"Expected bank browser statement missing")
+            txn=frappe.get_doc("Bank Transaction",txn_id)
+            require(txn.docstatus==1 and txn.status=="Unreconciled" and txn.currency=="USD" and
+                policy.native_minor(txn.deposit)==1000 and policy.native_minor(txn.withdrawal)==0 and
+                policy.native_minor(txn.unallocated_amount)==1000 and policy.native_minor(txn.allocated_amount)==0 and
+                not txn.payment_entries and txn.description==BANK_UI_DESCRIPTION and txn.company==COMPANY,
+                "Read-only banking UI changed native statement")
+            account=frappe.get_doc("Bank Account",txn.bank_account)
+            require(account.account_name==BANK_UI_ACCOUNT and account.account==frappe.conf["lifeline_bank_fixture"]["account"],"Bank account authority differs")
+            print(json.dumps({"classification":"NATIVE_BROWSER_DB_READBACK","stay_count":len(rows),"state":rows[0]["state"],"guest_binding":"PASS","invoice_count":1,"payment_count":2,"receipt_intents":2,"billed_minor":"1500","outstanding_minor":"0","native_invoice_gl":invoice,"payment_gl":"PASS","allocations":"PASS","explicit_checkout":"PASS","room_readiness":"DIRTY","shift_reconciliation":result,"alert_occurrences":1,"alert_acknowledgment":"PASS","alert_occupancy_preserved":True,"banking_statement_unchanged":True,"banking_statement_minor":"1000","banking_financial_mutations":0,"physical_audio":"NOT_RUN","physical_print":"NOT_RUN","release_authorized":False}))
     finally:frappe.db.rollback();frappe.destroy()
 
 def serve(args):
@@ -381,7 +414,29 @@ def browser(args):
             (screenshot_dir/"screenshots.json").write_text(json.dumps({
                 "classification":"ACTUAL_SYNTHETIC_RECEPTION_VIEWPORT_EVIDENCE",
                 "context":context,"screenshots":screenshots,"release_authorized":False},indent=2)+"\n")
-        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","native_visual_alert":"PASS","visual_alert_lag_us":visual_lag_us,"visual_alert_acknowledgment":"PASS","visual_alert_reload":"PASS","physical_audio":"NOT_RUN","scope":"SYNTHETIC_USD_CASHIER_AND_ONE_ROOM_VISUAL_ALERT","physical_print":"NOT_RUN","release_authorized":False}))
+        # Follow the actual native banking application and inspect the
+        # rendered transaction list using the same authorized browser.
+        # No direct reconciliation RPC, local-storage injection, or mock UI.
+        driver.get(origin+"/banking")
+        bank_card=(By.XPATH,"//*[@role='button' and @title='Select "+BANK_UI_ACCOUNT+"']")
+        wait.until(EC.visibility_of_element_located(bank_card))
+        wait.until(EC.element_to_be_clickable(bank_card)).click()
+        bank_tab=(By.XPATH,"//*[@role='tab' and normalize-space()='Transactions']")
+        statement_ref=(By.XPATH,"//*[normalize-space(text())='"+BANK_UI_REFERENCE+"']")
+        def read_bank():
+            wait.until(EC.element_to_be_clickable(bank_tab)).click()
+            wait.until(EC.visibility_of_element_located(statement_ref))
+            panel=wait.until(EC.visibility_of_element_located((By.XPATH,"//*[@role='tabpanel' and @data-state='active']")))
+            require(BANK_UI_DESCRIPTION in panel.text and BANK_UI_REFERENCE in panel.text and
+                "10.00" in panel.text and "Not Reconciled" in panel.text,
+                "Native banking transaction amount or status differs")
+        read_bank()
+        driver.refresh()
+        wait.until(EC.visibility_of_element_located(bank_card))
+        read_bank()
+        identity=driver.execute_async_script("""const done=arguments[0];fetch("/api/method/frappe.auth.get_logged_user",{credentials:"same-origin",cache:"no-store"}).then(async r=>done({status:r.status,actor:(await r.json()).message})).catch(()=>done({status:0}));""")
+        require(identity=={"status":200,"actor":ACTOR},"Banking browser actor differs")
+        print(json.dumps({"classification":"ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION","verified_tls":"PASS","login":"PASS","start_stay":"PASS","guest_selection":"PASS","unselected_guest_denied":"PASS","reload_readback":"PASS","browser_version":driver.capabilities.get("browserVersion"),"countdown_progress":"PASS","unbilled_folio":"PASS","shift_open":"PASS","invoice":"PASS","partial_cash":"PASS","settlement":"PASS","folio_reload":"PASS","explicit_checkout":"PASS","dirty_room_reload":"PASS","shift_close":"PASS","native_visual_alert":"PASS","visual_alert_lag_us":visual_lag_us,"visual_alert_acknowledgment":"PASS","visual_alert_reload":"PASS","banking_browser":"PASS_SCOPED_READ_ONLY","banking_reload":"PASS","banking_socket_lifecycle":"NOT_RUN","physical_audio":"NOT_RUN","scope":"SYNTHETIC_USD_CASHIER_AND_ONE_ROOM_VISUAL_ALERT","physical_print":"NOT_RUN","release_authorized":False}))
     finally:
         try:
             if driver is not None:driver.quit()
