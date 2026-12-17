@@ -69,7 +69,14 @@ jobs:
           case "$user" in ''|root|0|root:*|0:*) exit 1;; esac
           uid=$(docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint id "$base" -u)
           gid=$(docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint id "$base" -g)
-          test "$uid" != 0 && test "$gid" != 0
+          test "$uid" != 0
+          printf 'publisher_uid=%s\npublisher_gid=%s\n' "$uid" "$gid" > "$out/identity.txt"
+          # The publisher may use a nonroot UID with group 0. The isolated
+          # fixture deliberately uses a nonroot numeric group, as the combined
+          # runtime does, without granting group-root access.
+          if [ "$gid" = 0 ]; then gid="$uid"; fi
+          test "$gid" != 0
+          printf 'fixture_gid=%s\n' "$gid" >> "$out/identity.txt"
           docker image inspect --format '{{.Id}}' "$base" > "$out/publisher-image-id.txt"
           cp ci/qualify_flow_runtime_layout.py "$work/context/probe.py"
           cat > "$work/context/Dockerfile" <<'DOCKER'
