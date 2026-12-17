@@ -86,6 +86,9 @@ jobs:
           USER root
           ARG APP_UID
           ARG APP_GID
+          # Frappe verifies daemon PID identity via the real procps executable.
+          # This package is already present in the cumulative Ubuntu image.
+          RUN set -eu; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o APT::Update::Error-Mode=any update; apt-get -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install procps; apt-get check; test -z "$(dpkg --audit)"; command -v ps; rm -rf /var/lib/apt/lists/*
           RUN install -d -o root -g root -m 0755 /work/bench /work/bench/apps /work/bench/sites && install -d -o "$APP_UID" -g "$APP_GID" -m 0700 /work/bench/flow-server /work/bench/sites/flow-server
           RUN install -d -o "$APP_UID" -g "$APP_GID" -m 0750 /work/bench/config /work/bench/logs && printf '{"flow_server_manager":"local"}\n' > /work/bench/sites/common_site_config.json && chmod 0644 /work/bench/sites/common_site_config.json
           COPY --chmod=0644 qualify_flow_runtime_layout.py /probe/qualify_flow_runtime_layout.py
@@ -94,7 +97,8 @@ jobs:
           ENV FRAPPE_BENCH_ROOT=/work/bench
           WORKDIR /work/bench
           DOCKER
-          docker build --network none --platform linux/amd64 --build-arg APP_UID="$uid" --build-arg APP_GID="$gid" -t lifeline-flow-layout:qualification "$work/context"
+          docker build --platform linux/amd64 --build-arg APP_UID="$uid" --build-arg APP_GID="$gid" -t lifeline-flow-layout:qualification "$work/context"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/bin/dpkg-query lifeline-flow-layout:qualification -W procps > "$out/procps-version.txt"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /home/frappe/frappe-bench/env/bin/python lifeline-flow-layout:qualification /probe/qualify_flow_runtime_layout.py | tee "$out/report.json"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /home/frappe/frappe-bench/env/bin/python lifeline-flow-layout:qualification /probe/lifecycle.py | tee "$out/lifecycle.json"
       - name: Remove temporary registry authentication
