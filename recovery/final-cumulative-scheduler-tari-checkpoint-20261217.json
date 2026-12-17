@@ -1,0 +1,106 @@
+{
+  "classification": "SYNTHETIC_INTERMEDIATE_QUALIFICATION_NOT_RELEASE",
+  "source_head": "6ac1df134f77730d8863b2bc237b4430d21802abe479aacf5c3e9c694b0d1012",
+  "release_authorized": false,
+  "application": {
+    "run": 49990287142,
+    "source": "1045005e0a8f9d76750e63ee478929bbd726e85a477f3692c4f10cbf55e7ec38",
+    "artifact": 17088762288,
+    "zip_sha256": "ccf0c58e8e6a73ccafc709d30477882d81dfb94f61b71608aacc7ded86f12551",
+    "manifest_files_verified": 193,
+    "image_id": "sha256:b9161c23907af1cf4ebb8d6f5369720e39dfbca6c25ab7dcaa516847399dfc62",
+    "trivy": {
+      "critical": 0,
+      "high": 5
+    },
+    "grype": {
+      "critical": 0,
+      "high": 3
+    },
+    "secrets": 0,
+    "ignored": 0,
+    "financial_requests": 400,
+    "duplicate_payments": 0,
+    "shift_difference_minor": 0,
+    "browser": "PASS",
+    "desk_bundles": 86,
+    "database_restore": "PASS",
+    "attachment_restore": "PASS"
+  },
+  "tari": {
+    "image_id": "sha256:5cffa3b8c3ad60558c3eae45167b2cc77144c5886a7fecfbfe30b7dcc7694abe",
+    "original_requested_image": "sha256:73a76363660530377e51492337e4a9f719a654ef34337fff64df4b44d189e98d",
+    "same_payload": true,
+    "exact_original_image_recovered": false,
+    "trivy": {
+      "critical": 0,
+      "high": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 0
+    },
+    "gateway": "PASS_SCOPED",
+    "mean_warm_gateway_ms": 1407.5,
+    "financial_mutations": 0,
+    "physical_audio": "NOT_RUN"
+  },
+  "flow": {
+    "daemon_run": 49992825781,
+    "scheduler_run": 49995562176,
+    "scheduler_artifact": 17088163157,
+    "scheduler_zip_sha256": "eb29593e0651de7aca3c4022d21002dde5b02db0b5be3f6f6fa3f7be88d75dc6",
+    "scheduler_manifest_files_verified": 31,
+    "completed_jobs": 2,
+    "persisted_alerts": 1,
+    "duplicate_alerts": 0,
+    "financial_mutations": 0,
+    "scope": "PUBLISHER_NATIVE",
+    "final_image": "NOT_RUN"
+  },
+  "release_verifier": {
+    "commit": "6ac1df134f77730d8863b2bc237b4430d21802abe479aacf5c3e9c694b0d1012",
+    "bootstrap_run": 49996361265,
+    "python_tests": 193,
+    "python_failures": 0,
+    "invalid_evidence_rejected": true
+  },
+  "installation": {
+    "implementation_commit": "2d2a0aef972403a0e1bebb1c3b61baff251d64ef9ecf0521696b101a9cec6972",
+    "exact_archive_rehearsal": "NOT_RUN",
+    "upgrade_rollback": "NOT_RUN",
+    "previous_full_image_archive": "NOT_RECOVERED"
+  },
+  "remaining": [
+    {
+      "component": "banking ws",
+      "findings": 2,
+      "reason": "Scoped compatible downstream build and automated provenance review passed; human independent approval and cumulative acceptance remain."
+    },
+    {
+      "component": "passwd and login.defs",
+      "findings": 2,
+      "reason": "No verified fixed signed Ubuntu 26.04 package identified; prior purge simulation removes required dependencies."
+    },
+    {
+      "component": "pdfkit",
+      "findings": 1,
+      "reason": "Replacement has not satisfied native payment document identity and pagination parity."
+    },
+    {
+      "component": "final image",
+      "reason": "Rerun all functional, service, security and recovery gates on one exact zero-severity image."
+    },
+    {
+      "component": "external acceptance",
+      "reason": "Physical hardware, independent-host recovery, key custody, distribution and production payment authorization not established."
+    }
+  ],
+  "executions": {
+    "cumulative": 49996361223,
+    "previous_cumulative": 49995351930,
+    "shared_scheduler": 49996361611,
+    "native_scoped": 49996361383
+  },
+  "decision": "NO_GO"
+}
