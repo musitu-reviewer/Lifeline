@@ -1,0 +1,72 @@
+name: Hospitality V4 native synthetic banking reconciliation
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths:
+      - '.github/workflows/hospitality-v4-native-banking-reconciliation.yml'
+      - 'ci/native_banking_reconciliation.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_erpnext_baseline:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+      credentials:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exercise native synthetic statement matching and split-tender reconciliation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_WORKFLOW" = 'Hospitality V4 native synthetic banking reconciliation'
+          mkdir -p native-evidence
+          python3 ci/github_qualification_context.py native_erpnext_baseline > native-evidence/github-context.json
+          # Derive a short-lived test harness from the existing qualified native
+          # site setup. Do not modify the main financial or release harness.
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          python3 - "$work" <<'PY'
+          import pathlib,sys
+          src=pathlib.Path("ci/native-erpnext-smoke.sh").read_text()
+          anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
+          assert src.count(anchor)==1
+          insertion=r'''
+          test "$GITHUB_WORKFLOW" = 'Hospitality V4 native synthetic banking reconciliation'
+          cp "$repo/ci/native_durability.py" "$repo/ci/github_qualification_context.py" "$repo/ci/native_banking_reconciliation.py" "$tmp/"
+          chmod 644 "$tmp/native_durability.py" "$tmp/github_qualification_context.py" "$tmp/native_banking_reconciliation.py"
+          rc=0
+          as_frappe env/bin/python "$tmp/native_banking_reconciliation.py" --sites-path "$bench_dir/sites" | tee "$out/native-banking-reconciliation.json" || rc=$?
+          exit "$rc"
+          '''
+          p=pathlib.Path(sys.argv[1])/"scoped-native-banking.sh"
+          p.write_text(src.replace(anchor,anchor+"\n"+insertion))
+          PY
+          sha256sum ci/native-erpnext-smoke.sh "$work/scoped-native-banking.sh" > native-evidence/test-harness-sha256.txt
+          bash -n "$work/scoped-native-banking.sh"
+          bash "$work/scoped-native-banking.sh"
+      - name: Hash scoped evidence
+        if: always()
+        shell: bash
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-banking-reconciliation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
