@@ -3,7 +3,7 @@
 No runtime package removal, no production document, no renderer fallback admission.
 """
 import argparse,base64,hashlib,io,json,os,pathlib,re,mimetypes,threading
-from contextlib import contextmanager
+from contextlib import contextmanager, chdir
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import unquote,urlsplit
 from github_qualification_context import native_runtime
@@ -35,6 +35,14 @@ def native_asset_layout(sites):
     finally:
         if native.is_symlink():native.unlink()
         if had_native:saved.rename(native)
+
+@contextmanager
+def native_print_workdir(sites):
+    """Match the native Frappe web worker's sites-root relative asset lookup."""
+    sites=pathlib.Path(sites).resolve(strict=True)
+    with native_asset_layout(sites) as assets, chdir(sites):
+        require(pathlib.Path("assets/assets.json").resolve(strict=True)==(assets/"assets.json").resolve(strict=True),"Native relative asset manifest differs")
+        yield assets
 
 def asset_server(sites):
     # Legacy renderer needs a reachable native asset origin. Serve only the

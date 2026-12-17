@@ -16,7 +16,7 @@ import re
 import secrets
 from github_qualification_context import native_runtime
 from native_durability import SITE, COMPANY, ACTOR, count, verify
-from native_financial_renderer_trial import native_asset_layout
+from native_financial_renderer_trial import native_print_workdir
 
 def require(ok,message):
     if not ok: raise ValueError(message)
@@ -77,14 +77,20 @@ def main():
                 require(abs(float(page.mediabox.width)-595.0)<=1 and abs(float(page.mediabox.height)-842.0)<=1,"Page geometry differs: "+name)
             return {"pages":pages,"sha256":hashlib.sha256(data).hexdigest(),"text_readback":"PASS","geometry":"PASS","encrypted":bool(secret)}
         docs=(("invoice","Sales Invoice",state["invoice"]["invoice_id"],1),("payment","Payment Entry",state["payment"]["payment_id"],2))
-        with native_asset_layout(a.sites_path) as assets:
-            from frappe.utils import get_bench_path
+        with native_print_workdir(a.sites_path) as assets:
+            from frappe.utils import get_bench_path,get_assets_json
             from frappe.utils.pdf_generator.page import read_local_resource
             require(pathlib.Path(get_bench_path()).resolve()==a.sites_path.parent.resolve(),"Native wheel bench root differs")
             manifest=json.loads((assets/"assets.json").read_text())
+            # This is the fresh synthetic site's exact shared asset cache.
+            # Force a genuine Frappe read of the manifest, not an injected map.
+            frappe.client_cache.delete_value("assets_json",shared=True)
+            native_manifest=get_assets_json()
+            require(isinstance(native_manifest,dict),"Native Frappe asset manifest unavailable")
             readbacks={}
             for bundle in ("print_format.bundle.css","print.bundle.css","print.bundle.js"):
                 url=manifest[bundle]
+                require(native_manifest.get(bundle)==url,"Native Frappe bundle resolution differs: "+bundle)
                 path=(assets/url.removeprefix("/assets/")).resolve()
                 raw=read_local_resource("http://127.0.0.1:18888"+url)
                 require(raw is not None and base64.b64decode(raw[0])==path.read_bytes(),"Exact native print asset differs: "+bundle)
