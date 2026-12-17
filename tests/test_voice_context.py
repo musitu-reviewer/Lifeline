@@ -21,3 +21,12 @@ class VoiceContext(unittest.TestCase):
             with self.subTest(key=key):
                 with self.assertRaises(ValueError):
                     native_runtime(dict(self.env,**{key:value}))
+
+    def test_isolated_voice_exact_context_only(self):
+        isolated=dict(self.env,GITHUB_REF='refs/heads/qualification/phase1-isolated-native-speech-20261217',GITHUB_WORKFLOW='Hospitality V4 isolated native synthetic speech')
+        self.assertEqual(native_runtime(isolated),'/home/frappe/frappe-bench')
+        for key,value in (('GITHUB_REF',self.env['GITHUB_REF']),('GITHUB_WORKFLOW',self.env['GITHUB_WORKFLOW']),('GITHUB_REPOSITORY_ID','0'),('GITHUB_EVENT_NAME','pull_request'),('LIFELINE_RUNTIME_MODE','ubuntu-combined')):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                native_runtime(dict(isolated,**{key:value}))
+        with self.assertRaises(ValueError):
+            validate(isolated,'native_erpnext_baseline')
