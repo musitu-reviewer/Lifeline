@@ -1,5 +1,5 @@
 """Scoped banking build against explicitly versioned downstream SDK source."""
-import json,os,pathlib,sys
+import json,os,pathlib,shutil,sys
 import ubuntu_node_bench as original
 import ubuntu_node_bench_vite_root_trial as previous
 ROOT=original.BENCH/"apps/erpnext/banking"
@@ -24,7 +24,7 @@ for(const name of ['frappe-react-sdk','socket.io-client','engine.io-client','ws'
  if(name==='frappe-react-sdk'){
   if(range!=='file:./lifeline-sdk-source/package'||doc.version!=='1.17.1-lifeline.1')throw Error('Wrong downstream identity');
  }else{
-  if(!semver.satisfies(doc.version,range))throw Error('Incompatible dependency '+name);
+  if(!semver.validRange(range)||!semver.satisfies(doc.version,range))throw Error('Incompatible dependency '+JSON.stringify({name,actual:doc.version,range,parent:prior.name,parentVersion:prior.version,path:p.relative(process.cwd(),dir)}));
   const e=parsed.object[name+'@'+range];if(!e||e.version!==doc.version||!e.integrity?.startsWith('sha512-'))throw Error('Unbound registry dependency '+name);
   const u=new URL(e.resolved);if(!['https://registry.npmjs.org','https://registry.yarnpkg.com'].includes(u.origin)||u.username||u.password||u.search||!/^#[a-f0-9]{40}$/.test(u.hash))throw Error('Unexpected archive source');
   if(name==='socket.io-client'&&doc.version!=='4.8.4'||name==='engine.io-client'&&!semver.satisfies(doc.version,'^6.6.9')||name==='ws'&&!semver.satisfies(doc.version,'^8.23.0'))throw Error('Unqualified dependency version '+name);
@@ -43,11 +43,19 @@ console.log(JSON.stringify(rows))
 def acquire():
     previous.acquire()
     original.run("downstream-sdk-source",[sys.executable,"/probe/banking_sdk_downstream.py"],ROOT,original.env(),timeout=180)
-    original.run("downstream-sdk-install",["yarn","install","--ignore-scripts","--non-interactive","--production=false"],ROOT,original.env(),timeout=1200)
+    # Reconstruct the banking install from the new local SDK and existing lock;
+    # do not carry stale hoisted packages from the preceding Vite trial.
+    modules=ROOT/"node_modules"
+    previous.require(modules.is_dir() and not modules.is_symlink(),"Expected local dependency tree")
+    shutil.rmtree(modules)
+    original.run("downstream-sdk-install",["yarn","install","--force","--ignore-scripts","--non-interactive","--production=false"],ROOT,original.env(),timeout=1200)
     (OUT/"downstream-banking-yarn.lock").write_bytes((ROOT/"yarn.lock").read_bytes())
     (OUT/"downstream-banking-package.json").write_bytes((ROOT/"package.json").read_bytes())
     verify("acquired")
 def build():
+    modules=ROOT/"node_modules"
+    previous.require(modules.is_dir() and not modules.is_symlink(),"Expected local dependency tree")
+    shutil.rmtree(modules)
     original.run("downstream-sdk-offline",["yarn","install","--offline","--frozen-lockfile","--ignore-scripts","--force","--non-interactive","--production=false"],ROOT,original.env(True),timeout=1200)
     previous.require((ROOT/"yarn.lock").read_bytes()==(OUT/"downstream-banking-yarn.lock").read_bytes(),"Offline lock drift")
     verify("offline")
