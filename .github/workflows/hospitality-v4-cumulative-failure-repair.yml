@@ -38,3 +38,5 @@ jobs:
           PY
       - name: Native Flow evidence writer regression
         run: python3 -m unittest discover -s ci -p test_native_flow_site.py -v
+      - name: Rebuilt banking wheel payload contract
+        run: python3 -m unittest discover -s ci -p test_reconcile_banking_payload.py -v
