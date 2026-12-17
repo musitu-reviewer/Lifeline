@@ -1,0 +1,123 @@
+name: Hospitality V4 final cumulative browser failure readback
+on:
+  push:
+    branches: [qualification/phase1-final-cumulative-readback-20261217]
+    paths: ['.github/workflows/hospitality-v4-final-cumulative-readback.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-final-cumulative-readback-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify retained artifact and reproduce scoped evidence checks without overriding gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir diagnostic
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50096807197" | jq -e '.head_sha=="4f2471973efc8ce020ea77a180b749f55fc02d3bbfed793db73fc8f817035231" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17139613757" | jq -e '.workflow_run.id==50096807197 and .expired==false and .digest=="sha256:ef7f99956d60face9b0ebeb6f535894340ad0ec2f0cd28308dc3da914d26c58b"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17139613757/zip" > "$work/source.zip"
+          printf '%s  %s\n' ef7f99956d60face9b0ebeb6f535894340ad0ec2f0cd28308dc3da914d26c58b "$work/source.zip" | sha256sum -c -
+          python3 - "$work" <<'PY'
+          import pathlib,sys,stat,zipfile
+          root=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(root/'source.zip') as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert p.parts and not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall(root/'source')
+          PY
+          PYTHONPATH=ci python3 - "$work/source" <<'PY'
+          import json,pathlib,sys
+          from collect_release_dossier import inventory
+          from verify_combined_evidence import bind_image,verify_pdfkit_native,verify_flow_lifecycle,verify_scheduler_lifecycle,verify_native_financial,verify_native_banking,verify_native_browser,verify_native_tari,review
+          from verify_flow_exact_pair import read_pair
+          root=pathlib.Path(sys.argv[1]); out=pathlib.Path('diagnostic')
+          files=inventory(root)
+          image=bind_image(root)
+          model='sha256:907f0763b61e78871271d7043b7b481bb5b13e8bf852b04587bb157af528a888'
+          assert image=='sha256:326bc77494aff208c435719b0bdd83e0b807fc971d9d98850888642106600f15'
+          app=root/'runtime-image'
+          scan=json.loads((app/'summary.json').read_text())
+          assert scan['phase1_security_gate'] is True and scan['phase1_residual_risk']['accepted'] is True
+          assert scan['phase1_residual_risk']['reason']=='OWNER_ACCEPTED_NAMED_RESIDUALS'
+          assert not any(scan['missing_coverage'].values()) and scan['secret_count']==scan['ignored_records']==0
+          exits=dict(line.split('=') for line in (root/'cumulative-stage-exits.txt').read_text().splitlines())
+          assert len(exits)==14 and exits['browser']=='1' and all(v=='0' for k,v in exits.items() if k!='browser')
+          try: review(root)
+          except ValueError as e: print('Cumulative rejection:',str(e))
+          else: raise AssertionError('Blocked artifact admitted')
+          # Read only allowlisted synthetic package diagnostics, no credentials or customer data.
+          log=(app/'shadow-package-proof.log').read_text()
+          assert len(log)<200000
+          (out/'shadow-package-proof.log').write_text(log)
+          print('EXACT SHADOW PROOF LOG:')
+          print(log[-10000:])
+          for name in ('shadow-dpkg-verify-exit.txt','shadow-dpkg-verify-output.txt'):
+              if (app/name).is_file():
+                  s=(app/name).read_text()
+                  assert len(s)<20000
+                  (out/name).write_text(s)
+                  print(name,repr(s))
+          browser=root/'native-browser'
+          browser_files=sorted(str(p.relative_to(browser)) for p in browser.rglob('*') if p.is_file())
+          print('Browser retained evidence filenames:',json.dumps(browser_files))
+          browser_diagnostics=[]
+          if (browser/'browser-result.json').is_file():
+              rows=json.loads((browser/'browser-result.json').read_text())
+              for row in rows:
+                  # Structured synthetic diagnostic only; do not publish URLs,
+                  # page bodies, request headers, credentials or raw browser logs.
+                  safe={k:v for k,v in row.items() if k in ('classification','exception_type','error_type','status','stage','login','verified_tls','title_matches','login_form_present','login_button_present','visible_login_form','browser_sandbox','driver_started','release_authorized') and isinstance(v,(str,bool,int,type(None)))}
+                  if row.get('classification')=='NATIVE_PAGE_BROWSER_PREFLIGHT':
+                      for name,keys in (('boot',('page_admitted','router_ready','container_ready','setup_complete')),('page_endpoint',('status','page_present','script_present','exception_type'))):
+                          data=row.get(name,{})
+                          safe[name]={k:v for k,v in data.items() if k in keys and isinstance(v,(bool,int,str,type(None)))}
+                  browser_diagnostics.append(safe)
+          print('Browser scoped status:',json.dumps(browser_diagnostics,sort_keys=True))
+          (out/'browser-diagnostic.json').write_text(json.dumps(dict(files=browser_files,rows=browser_diagnostics,release_authorized=False),indent=2)+'\n')
+          assert any(r.get('classification')=='SYNTHETIC_BROWSER_STAGE_FAILURE' for r in browser_diagnostics)
+          results={}
+          for name,probe in {
+              'pdfkit':lambda:verify_pdfkit_native(root,image),
+              'flow_daemon':lambda:verify_flow_lifecycle(root,image),
+              'scheduler':lambda:verify_scheduler_lifecycle(root,image),
+              'finance':lambda:verify_native_financial(root),
+              'banking':lambda:verify_native_banking(root,image),
+              'browser':lambda:verify_native_browser(root,image),
+              'tari':lambda:verify_native_tari(root,image),
+              'flow_exact_pair':lambda:read_pair(root/'native-tari',image,model)
+          }.items():
+              try:
+                  observed=probe()
+                  if name=='tari': assert observed['model_sidecar_image_id']==model
+                  results[name]={'status':'PASS_SCOPED'}
+                  if name=='flow_exact_pair': results[name]['evidence']=observed
+              except (ValueError,AssertionError,OSError,KeyError,TypeError) as e:
+                  results[name]={'status':'FAIL','reason':str(e)[:300]}
+          report=dict(classification='FAILED_CUMULATIVE_EXACT_PROOF_DIAGNOSTIC_NOT_RELEASE',source_run=50096807197,source_artifact=17139613757,verified_files=len(files),app_image_id=image,model_image_id=model,raw_counts=scan['severe_counts'],risk_reason=scan['phase1_residual_risk']['reason'],proof_exists=(app/'shadow-package-proof.json').is_file(),stage_exits=exits,functional=results,archive_reimport='NOT_RUN',release_authorized=False)
+          (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report,sort_keys=True))
+          PY
+          (cd diagnostic && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cumulative-proof-diagnostic-NOT-RELEASE
+          path: diagnostic/
+          if-no-files-found: error
+          retention-days: 14
