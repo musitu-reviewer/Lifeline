@@ -25,7 +25,7 @@ docker run --rm --platform linux/amd64 --cap-drop ALL --cap-add SETUID --cap-add
   apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o APT::Update::Error-Mode=any update
   apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false download "passwd=1:4.17.4-2ubuntu3.2" "login.defs=1:4.17.4-2ubuntu3.2"
 '
-runtime=(docker run --rm --network none --read-only --user 0:0 --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$image")
+runtime=(docker run --rm --network none --read-only --user 0:0 --cap-drop ALL --security-opt no-new-privileges --env HOME=/root --entrypoint /bin/sh "$image")
 for p in passwd login.defs; do
   case "$p" in
     passwd) hash=ad891409b350fd1948436d4fb8d81fc01c639e49105bce1cc4a6a5dd39e0f392;;
