@@ -24,10 +24,33 @@ def validate(env, expected_job):
             'run_id':env['GITHUB_RUN_ID'],'run_attempt':env['GITHUB_RUN_ATTEMPT'],'job':expected_job}
 
 
+
+VOICE_WORKFLOW = 'Hospitality V4 scoped native voice transcript readback'
+VOICE_BRANCH = 'refs/heads/qualification/tari-voice-read-admission-20261217'
+
+
+def validate_voice(env):
+    required = {'CI':'true','GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':REPOSITORY,
+                'GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':VOICE_BRANCH,
+                'GITHUB_WORKFLOW':VOICE_WORKFLOW,'GITHUB_JOB':'native_voice_readback',
+                'RUNNER_ENVIRONMENT':'github-hosted','GITHUB_EVENT_NAME':'push'}
+    if any(env.get(k)!=v for k,v in required.items()) or env.get('LIFELINE_RUNTIME_MODE','publisher')!='publisher':
+        raise ValueError('Unexpected scoped native voice context')
+    if not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',env.get('GITHUB_SHA','')):
+        raise ValueError('Exact GitHub commit required')
+    if any(not re.fullmatch(r'[1-9][0-9]*',env.get(k,'')) for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')):
+        raise ValueError('Exact GitHub run and attempt required')
+    return {'classification':'SCOPED_VOICE_FIXTURE_CONTEXT','commit':env['GITHUB_SHA'],
+            'run_id':env['GITHUB_RUN_ID'],'run_attempt':env['GITHUB_RUN_ATTEMPT'],'release_authorized':False}
+
+
 def native_runtime(env):
     mode=env.get('LIFELINE_RUNTIME_MODE','publisher')
     if mode=='publisher':
-        validate(env,'native_erpnext_baseline')
+        if env.get('GITHUB_WORKFLOW')==VOICE_WORKFLOW:
+            validate_voice(env)
+        else:
+            validate(env,'native_erpnext_baseline')
         return '/home/frappe/frappe-bench'
     if mode=='ubuntu-combined':
         if env.get('GITHUB_REPOSITORY_ID')!='1498891738' or env.get('GITHUB_WORKFLOW')!='Hospitality V4 Ubuntu patched service image integration':
