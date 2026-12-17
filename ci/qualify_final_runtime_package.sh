@@ -50,6 +50,9 @@ rehearse_archive() {
   gzip -t "$archive" || return 1
   sha256sum "$archive" > "$work/$prefix.sha256" || return 1
   stat -c '%s' "$archive" > "$work/$prefix.bytes" || return 1
+  # Independently prove config and ordered uncompressed layer identities before removing the image.
+  python3 ci/verify_delivery_image_archive.py "$archive" "$image" > "$out/$prefix-content-identity.json" || return 1
+  sha256sum -c "$work/$prefix.sha256" || return 1
   # Remove both exact local tags, without force or broader pruning.
   # The archive cannot pass by merely reattaching a tag to an image
   # that remained registered in the daemon throughout the rehearsal.
@@ -145,6 +148,10 @@ def archive(name):
     return value,size
 app_sha,app_bytes=archive("runtime-image")
 model_sha,model_bytes=archive("tari-image")
+for prefix,expected_id in (("runtime-image",image),("tari-image",model)):
+    content=read(out,prefix+"-content-identity.json","SCOPED_DOCKER_SAVE_CONTENT_IDENTITY_NOT_RELEASE")
+    assert content["image_id"]==expected_id and content["platform"]=="linux/amd64" and content["layer_digests"]=="PASS"
+    assert type(content["layers"]) is int and content["layers"]>0
 assert (work/"runtime-image.absent-before-load").read_text().strip()==image
 assert (work/"tari-image.absent-before-load").read_text().strip()==model
 (out/"tari-archive-reimport-payload.txt").write_bytes((work/"model-reimport-payload.txt").read_bytes())
@@ -158,7 +165,7 @@ licenses["source_sbom_sha256"]=digest(out/"runtime-image/syft.json")
 assert (out/"SHA256SUMS").read_bytes()==(work/"accepted-evidence-SHA256SUMS").read_bytes()
 (out/"accepted-evidence-SHA256SUMS").write_bytes((work/"accepted-evidence-SHA256SUMS").read_bytes())
 (out/"runtime-archive-reimport-smoke.txt").write_bytes((work/"reimport-smoke.txt").read_bytes())
-report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":reimport_review["database_restore"],"reimport_attachment_restore":reimport_review["attachment_restore"],"reimport_financial_print":reimport_review["financial_print"],"reimport_banking":reimport_review["banking"],"reimport_scheduler_lifecycle":reimport_review["scheduler"],"reimport_browser":pair_review["browser"],"reimport_flow_daemon":pair_review["flow_daemon"],"reimport_flow_local_sessions":pair_review["flow_local_sessions"],"reimport_native_flow_site":pair_review["native_flow_site"],"reimport_tari_gateway":pair_review["tari_gateway"],"reimport_tari_speech":pair_review["tari_speech"],"upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"accepted-evidence-SHA256SUMS"),"phase1_residual_risk":review["phase1_residual_risk"],"raw_application_severity":review["security"],"archive_integrity":"PASS","same_daemon_reimport":"PASS","original_image_registration_absent_before_load":True,"offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
+report={"classification":"SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE","source_commit":commit,"image_id":image,"archive_sha256":app_sha,"archive_bytes":app_bytes,"model_image_id":model,"model_archive_sha256":model_sha,"model_archive_bytes":model_bytes,"model_payload_readback":"PASS","model_offline_inference":"PASS","fresh_synthetic_native_installation":"PASS","reimport_financial_requests":400,"reimport_database_restore":reimport_review["database_restore"],"reimport_attachment_restore":reimport_review["attachment_restore"],"reimport_financial_print":reimport_review["financial_print"],"reimport_banking":reimport_review["banking"],"reimport_scheduler_lifecycle":reimport_review["scheduler"],"reimport_browser":pair_review["browser"],"reimport_flow_daemon":pair_review["flow_daemon"],"reimport_flow_local_sessions":pair_review["flow_local_sessions"],"reimport_native_flow_site":pair_review["native_flow_site"],"reimport_tari_gateway":pair_review["tari_gateway"],"reimport_tari_speech":pair_review["tari_speech"],"upgrade_rollback":"NOT_RUN","accepted_evidence_manifest_sha256":digest(out/"accepted-evidence-SHA256SUMS"),"phase1_residual_risk":review["phase1_residual_risk"],"raw_application_severity":review["security"],"archive_integrity":"PASS","archive_config_and_layer_identity":"PASS","same_daemon_reimport":"PASS","original_image_registration_absent_before_load":True,"offline_nonroot_smoke":"PASS","full_image_binary_uploaded":False,"independent_host":"NOT_RUN","distribution_rights":"REVIEW_REQUIRED","production_key_custody":"NOT_RUN","release_authorized":False}
 (out/"runtime-package-rehearsal.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))
 PY
