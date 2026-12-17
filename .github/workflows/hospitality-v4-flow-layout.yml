@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/hospitality-v4-flow-layout.yml'
       - 'ci/qualify_flow_runtime_layout.py'
+      - 'ci/qualify_flow_daemon_lifecycle.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -78,20 +79,24 @@ jobs:
           test "$gid" != 0
           printf 'fixture_gid=%s\n' "$gid" >> "$out/identity.txt"
           docker image inspect --format '{{.Id}}' "$base" > "$out/publisher-image-id.txt"
-          cp ci/qualify_flow_runtime_layout.py "$work/context/probe.py"
+          cp ci/qualify_flow_runtime_layout.py "$work/context/qualify_flow_runtime_layout.py"
+          cp ci/qualify_flow_daemon_lifecycle.py "$work/context/lifecycle.py"
           cat > "$work/context/Dockerfile" <<'DOCKER'
           FROM docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
           USER root
           ARG APP_UID
           ARG APP_GID
           RUN install -d -o root -g root -m 0755 /work/bench /work/bench/apps /work/bench/sites && install -d -o "$APP_UID" -g "$APP_GID" -m 0700 /work/bench/flow-server /work/bench/sites/flow-server
-          COPY --chmod=0644 probe.py /probe.py
+          RUN install -d -o "$APP_UID" -g "$APP_GID" -m 0750 /work/bench/config /work/bench/logs && printf '{"flow_server_manager":"local"}\n' > /work/bench/sites/common_site_config.json && chmod 0644 /work/bench/sites/common_site_config.json
+          COPY --chmod=0644 qualify_flow_runtime_layout.py /probe/qualify_flow_runtime_layout.py
+          COPY --chmod=0644 lifecycle.py /probe/lifecycle.py
           USER ${APP_UID}:${APP_GID}
           ENV FRAPPE_BENCH_ROOT=/work/bench
           WORKDIR /work/bench
           DOCKER
           docker build --network none --platform linux/amd64 --build-arg APP_UID="$uid" --build-arg APP_GID="$gid" -t lifeline-flow-layout:qualification "$work/context"
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /home/frappe/frappe-bench/env/bin/python lifeline-flow-layout:qualification /probe.py | tee "$out/report.json"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /home/frappe/frappe-bench/env/bin/python lifeline-flow-layout:qualification /probe/qualify_flow_runtime_layout.py | tee "$out/report.json"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /home/frappe/frappe-bench/env/bin/python lifeline-flow-layout:qualification /probe/lifecycle.py | tee "$out/lifecycle.json"
       - name: Remove temporary registry authentication
         if: always()
         shell: bash
