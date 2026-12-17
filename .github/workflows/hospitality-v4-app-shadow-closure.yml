@@ -1,0 +1,120 @@
+name: Hospitality V4 application OS package closure qualification
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-app-shadow-closure.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  closure:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Bind qualified Restic package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/49798581789 | jq -e '.head_sha=="e4f1dd7c0b8d2aa12f9157cf6d55ad81992dd7218cc7ddf9998ec284f4a81b3c" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17000640287 | jq -e '.workflow_run.id==49798581789 and .expired==false and .digest=="sha256:60d51724f4b5d9dc64e439a8a9885d97e22012661e2654e51d35c65bd625ffa4"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 49798581789
+          name: restic-xnet-qualified-package-49798581789-1
+          path: qualified-restic-transfer
+      - name: Evaluate signed publisher candidates and package-manager-approved model runtime closure
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p app-shadow-evidence
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          base=ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          docker pull --platform linux/amd64 "$base"
+          docker image inspect --format '{{.Id}}' "$base" > app-shadow-evidence/base-id.txt
+          python3 ci/verify_restic_xnet_transfer.py qualified-restic-transfer > app-shadow-evidence/restic-transfer-verification.json
+          mkdir "$work/restic-transfer"
+          cp qualified-restic-transfer/restic_0.20.0+lifeline2_amd64.deb "$work/restic-transfer/"
+          cat > "$work/Dockerfile" <<'DOCKER'
+          FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          COPY restic-transfer/ /qualification/
+          RUN set -eu; \
+              export DEBIAN_FRONTEND=noninteractive; \
+              if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi; \
+              ok=0; for attempt in 1 2 3; do \
+                if apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -o Acquire::Retries=3 -o Acquire::By-Hash=true -o APT::Update::Error-Mode=any update; then ok=1; break; fi; \
+                rm -rf /var/lib/apt/lists/*; sleep 15; \
+              done; test "$ok" = 1; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+              apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install python3.14 python3.14-venv python3-lxml python3-opencv ffmpeg ca-certificates libxml2-16 libxml2-utils util-linux mount login libuuid1 libblkid1 libmount1 libsmartcols1 bsdutils e2fsprogs pamtester lastlog2 liblastlog2-2 libpam-lastlog2 mariadb-server redis-server /qualification/restic_0.20.0+lifeline2_amd64.deb poppler-utils libmysqlclient24 libpango-1.0-0 libpangoft2-1.0-0 libwebpdemux2 procps git openssl socat; \
+              test "$(dpkg-query -W -f='${Version}' restic)" = 0.20.0+lifeline2; \
+              restic version | grep -F 'compiled with go1.27.5'; \
+              apt-get check; test -z "$(dpkg --audit)"; \
+              rm -rf /qualification; \
+              useradd --system --create-home --shell /usr/sbin/nologin lifeline
+          DOCKER
+          docker build --platform linux/amd64 -t lifeline-shadow-closure:qualification "$work"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash lifeline-shadow-closure:qualification -ec '
+            apt-cache policy login.defs passwd
+            for p in login login.defs passwd; do dpkg-query -W -f="\${binary:Package}\t\${Version}\t\${Essential}\t\${Priority}\n" "$p"; apt-cache rdepends --installed "$p"; done
+          ' > app-shadow-evidence/identity-and-dependents.txt
+          cat app-shadow-evidence/identity-and-dependents.txt
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash lifeline-shadow-closure:qualification -ec 'apt-get -s purge login.defs passwd' > app-shadow-evidence/purge-simulation.txt 2>&1 || true
+          cat app-shadow-evidence/purge-simulation.txt
+          python3 - <<'PY'
+          import pathlib,json,re
+          p=pathlib.Path("app-shadow-evidence")
+          simulation=(p/"purge-simulation.txt").read_text()
+          rows=set(re.findall(r"^Purg (\S+)",simulation,re.M))
+          allowed=rows=={"login","login.defs","passwd"} and all(any(l.split("\t")[0]==n and l.split("\t")[2]=="no" for l in (p/"identity-and-dependents.txt").read_text().splitlines() if len(l.split("\t"))==4) for n in rows) and not any(s in simulation.lower() for s in ("essential packages will be removed","unmet dependencies","e:","held broken packages"))
+          report={"classification":"SCOPED_APPLICATION_OS_CLOSURE_REVIEW","simulated_removed_packages":sorted(rows),"removal_permitted_for_trial":allowed,"release_authorized":False}
+          (p/"closure.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report))
+          PY
+          if jq -e '.removal_permitted_for_trial==true' app-shadow-evidence/closure.json >/dev/null; then
+            cat > "$work/Dockerfile" <<'DOCKER'
+          FROM lifeline-shadow-closure:qualification
+          RUN set -eu; apt-get -y purge login login.defs passwd; apt-get check; test -z "$(dpkg --audit)"; test ! -e /usr/bin/passwd; test ! -e /usr/bin/login; test ! -e /etc/login.defs
+          USER lifeline
+          RUN python3.14 -c 'import os,pwd; assert os.getuid()!=0; assert pwd.getpwuid(os.getuid()).pw_name=="lifeline"'; socat -V >/dev/null; restic version; mariadbd --version; redis-server --version
+          DOCKER
+            docker build --network none --platform linux/amd64 -t lifeline-shadow-runtime-only:qualification "$work"
+            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash lifeline-shadow-runtime-only:qualification -ec 'dpkg-query -W; python3.14 -c "import ssl,socket,http.client"; socat -V' > app-shadow-evidence/runtime-smoke.txt
+            docker image inspect --format '{{.Id}}' lifeline-shadow-runtime-only:qualification > app-shadow-evidence/candidate-image-id.txt
+            docker save -o "$work/candidate.tar" lifeline-shadow-runtime-only:qualification
+            mkdir "$work/scan"
+            bash ci/verified-scanner-release.sh "$work/candidate.tar" "$PWD/app-shadow-evidence" "$work/scan"
+            python3 - <<'PY'
+          import pathlib,json
+          p=pathlib.Path("app-shadow-evidence")
+          t=json.loads((p/"trivy.json").read_text()); s=json.loads((p/"syft.json").read_text()); g=json.loads((p/"grype.json").read_text())
+          removed={"login","login.defs","passwd"}
+          trivy=[a for r in t["Results"] for a in r.get("Packages") or [] if a.get("Name") in removed]
+          syft=[a for a in s["artifacts"] if a.get("name") in removed]
+          severe={"trivy":[{"package":v["PkgName"],"severity":v["Severity"]} for r in t["Results"] for v in r.get("Vulnerabilities") or [] if v["Severity"] in ("HIGH","CRITICAL")],"grype":[{"package":m["artifact"]["name"],"severity":m["vulnerability"]["severity"]} for m in g["matches"] if m["vulnerability"]["severity"].upper() in ("HIGH","CRITICAL")]}
+          report={"classification":"SCOPED_APPLICATION_PACKAGE_CLOSURE_SCAN","removed_package_records":{"trivy":len(trivy),"syft":len(syft)},"severe":severe,"native_site":"NOT_RUN","release_authorized":False}
+          (p/"scan-report.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report))
+          assert not trivy and not syft
+          PY
+          fi
+          # Never force removal of an essential package or bypass the package database.
+      - name: Preserve evidence
+        if: always()
+        run: |
+          if [ -d app-shadow-evidence ]; then
+            (cd app-shadow-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: app-shadow-closure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: app-shadow-evidence/
+          if-no-files-found: error
+          retention-days: 14
