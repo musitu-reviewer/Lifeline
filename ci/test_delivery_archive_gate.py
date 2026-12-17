@@ -80,3 +80,23 @@ class DeliveryArchiveGate(unittest.TestCase):
             receipt.write_text(json.dumps(report))
             with self.assertRaises(ValueError): stage(p,p/'bad.zip')
             self.assertFalse((p/'bad.zip').exists())
+
+    def test_observed_metadata_difference_requires_explicit_receipt(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d); self.inputs(p)
+            receipt=p/'runtime-package-rehearsal.json'
+            report=json.loads(receipt.read_text())
+            rows=[{'package':n,'version':'1:4.17.4-2ubuntu3.2','id':'CVE-2026-150246','severity':'HIGH','ubuntu_deb':True} for n in ('passwd','login.defs')]
+            report['phase1_residual_risk'].update(records={'trivy':[],'grype':rows},reason='OWNER_ACCEPTED_NAMED_RESIDUALS')
+            report['raw_application_severity']['grype']['high']=2
+            receipt.write_text(json.dumps(report))
+            with self.assertRaises(ValueError): stage(p,p/'unlabeled.zip')
+            self.assertFalse((p/'unlabeled.zip').exists())
+            report['phase1_residual_risk']['scanner_disposition']='TRIVY_ZERO_GRYPE_NAMED_PAIR'
+            receipt.write_text(json.dumps(report))
+            self.assertFalse(stage(p,p/'observed.zip')['release_authorized'])
+            report['phase1_residual_risk']['records']['grype'].pop()
+            report['raw_application_severity']['grype']['high']=1
+            receipt.write_text(json.dumps(report))
+            with self.assertRaises(ValueError): stage(p,p/'partial.zip')
+            self.assertFalse((p/'partial.zip').exists())
