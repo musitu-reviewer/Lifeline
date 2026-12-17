@@ -33,7 +33,7 @@ jobs:
           docker build --platform linux/amd64 -t lifeline-shadow-closure:qualification "$work"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash lifeline-shadow-closure:qualification -ec '
             apt-cache policy login.defs passwd
-            for p in login.defs passwd; do dpkg-query -W -f="\${binary:Package}\t\${Version}\t\${Essential}\t\${Priority}\n" "$p"; apt-cache rdepends --installed "$p"; done
+            for p in login login.defs passwd; do dpkg-query -W -f="\${binary:Package}\t\${Version}\t\${Essential}\t\${Priority}\n" "$p"; apt-cache rdepends --installed "$p"; done
           ' > shadow-evidence/identity-and-dependents.txt
           cat shadow-evidence/identity-and-dependents.txt
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash lifeline-shadow-closure:qualification -ec 'apt-get -s purge login.defs passwd' > shadow-evidence/purge-simulation.txt 2>&1 || true
@@ -43,19 +43,35 @@ jobs:
           p=pathlib.Path("shadow-evidence")
           simulation=(p/"purge-simulation.txt").read_text()
           rows=set(re.findall(r"^Purg (\S+)",simulation,re.M))
-          allowed=rows=={"login.defs","passwd"} and not any(s in simulation.lower() for s in ("essential packages will be removed","unmet dependencies","e:","held broken packages"))
+          allowed=rows=={"login","login.defs","passwd"} and all(any(l.split("\t")[0]==n and l.split("\t")[2]=="no" for l in (p/"identity-and-dependents.txt").read_text().splitlines() if len(l.split("\t"))==4) for n in rows) and not any(s in simulation.lower() for s in ("essential packages will be removed","unmet dependencies","e:","held broken packages"))
           report={"classification":"SCOPED_SIGNED_OS_CLOSURE_REVIEW","simulated_removed_packages":sorted(rows),"removal_permitted_for_trial":allowed,"release_authorized":False}
           (p/"closure.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report))
           PY
           if jq -e '.removal_permitted_for_trial==true' shadow-evidence/closure.json >/dev/null; then
             cat > "$work/Dockerfile" <<'DOCKER'
           FROM lifeline-shadow-closure:qualification
-          RUN set -eu; apt-get -y purge login.defs passwd; apt-get check; test -z "$(dpkg --audit)"; test ! -e /usr/bin/passwd; test ! -e /etc/login.defs
+          RUN set -eu; apt-get -y purge login login.defs passwd; apt-get check; test -z "$(dpkg --audit)"; test ! -e /usr/bin/passwd; test ! -e /usr/bin/login; test ! -e /etc/login.defs
           USER 65534:65534
           RUN python3.14 -c 'import os,pwd; assert os.getuid()==65534; assert pwd.getpwuid(os.getuid()).pw_uid==65534'; socat -V >/dev/null
           DOCKER
             docker build --network none --platform linux/amd64 -t lifeline-shadow-runtime-only:qualification "$work"
             docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash lifeline-shadow-runtime-only:qualification -ec 'dpkg-query -W; python3.14 -c "import ssl,socket,http.client"; socat -V' > shadow-evidence/runtime-smoke.txt
+            docker image inspect --format '{{.Id}}' lifeline-shadow-runtime-only:qualification > shadow-evidence/candidate-image-id.txt
+            docker save -o "$work/candidate.tar" lifeline-shadow-runtime-only:qualification
+            mkdir "$work/scan"
+            bash ci/verified-scanner-release.sh "$work/candidate.tar" "$PWD/shadow-evidence" "$work/scan"
+            python3 - <<'PY'
+          import pathlib,json
+          p=pathlib.Path("shadow-evidence")
+          t=json.loads((p/"trivy.json").read_text()); s=json.loads((p/"syft.json").read_text()); g=json.loads((p/"grype.json").read_text())
+          removed={"login","login.defs","passwd"}
+          trivy=[a for r in t["Results"] for a in r.get("Packages") or [] if a.get("Name") in removed]
+          syft=[a for a in s["artifacts"] if a.get("name") in removed]
+          severe={"trivy":[{"package":v["PkgName"],"severity":v["Severity"]} for r in t["Results"] for v in r.get("Vulnerabilities") or [] if v["Severity"] in ("HIGH","CRITICAL")],"grype":[{"package":m["artifact"]["name"],"severity":m["vulnerability"]["severity"]} for m in g["matches"] if m["vulnerability"]["severity"].upper() in ("HIGH","CRITICAL")]}
+          report={"classification":"SCOPED_NUMERIC_UID_MODEL_PACKAGE_CLOSURE_SCAN","removed_package_records":{"trivy":len(trivy),"syft":len(syft)},"severe":severe,"model_inference":"NOT_RUN","release_authorized":False}
+          (p/"scan-report.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report))
+          assert not trivy and not syft
+          PY
           fi
           # Never force removal of an essential package or bypass the package database.
       - name: Preserve evidence
