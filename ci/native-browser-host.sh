@@ -121,7 +121,7 @@ for row in assets:
     results.append({'path':path,'status':int(status) if status.isdigit() else 0,'exit':p.returncode,'byte_identity':actual==row['sha256'] and target.is_file() and target.stat().st_size==row['bytes'],'content_type':mime,'mime_identity':mime_identity})
     target.unlink(missing_ok=True)
 ok=all(r['status']==200 and r['exit']==0 and r['byte_identity'] and r['mime_identity'] for r in results)
-out.write_text(json.dumps({'classification':'SCOPED_BANKING_ENTRY_HTTPS_READBACK_NOT_RELEASE','results':results,'direct_entry_assets':'PASS' if ok else 'FAIL','dynamic_imports':'NOT_VERIFIED','release_authorized':False},indent=2)+'\n')
+out.write_text(json.dumps({'classification':'SCOPED_BANKING_ENTRY_HTTPS_READBACK_NOT_RELEASE','results':results,'direct_entry_assets':'PASS' if ok else 'FAIL','emitted_code_assets':('PASS' if ok else 'FAIL') if report.get('emitted_code_inventory') is True else 'NOT_VERIFIED','dynamic_imports':'NOT_VERIFIED','release_authorized':False},indent=2)+'\n')
 print(json.dumps({'classification':'SCOPED_BANKING_ENTRY_HTTPS_READBACK_NOT_RELEASE','assets':len(results),'passed':sum(r['status']==200 and r['exit']==0 and r['byte_identity'] and r['mime_identity'] for r in results),'release_authorized':False}))
 if not ok: raise SystemExit('Banking direct entry HTTPS byte or MIME identity failed')
 PY

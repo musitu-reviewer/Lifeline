@@ -18,7 +18,7 @@ def failed_assets(rows):
 
 
 def entry_assets(root):
-    """Verify direct module and stylesheet resources, not dynamic JS imports."""
+    """Inventory direct entries and all emitted JS/CSS; browser still proves import execution."""
     import hashlib
     import pathlib
     from html.parser import HTMLParser
@@ -39,12 +39,21 @@ def entry_assets(root):
     parsed.feed(index.read_text(encoding="utf-8"))
     if not 0<len(parsed.paths)<=256 or not any(isinstance(p,str) and p.endswith((".js",".mjs")) for p in parsed.paths):
         raise ValueError("Missing bounded module entry")
+    paths=set(parsed.paths)
+    for p in root.rglob("*"):
+        if p.suffix.lower() not in (".js", ".mjs", ".css"):
+            continue
+        if p.is_symlink() or not p.is_file():
+            raise ValueError("Invalid emitted banking code asset")
+        paths.add("/assets/erpnext/banking/"+p.relative_to(root).as_posix())
+        if len(paths)>256:
+            raise ValueError("Too many banking code assets")
     records=[]
-    for url in sorted(set(parsed.paths)):
+    for url in sorted(paths):
         if not isinstance(url,str) or len(url)>256 or not _ASSET.fullmatch(url):
             raise ValueError("Unexpected banking entry asset path")
         p=(root/url.removeprefix("/assets/erpnext/banking/")).resolve()
-        if not p.is_relative_to(root) or not p.is_file() or p.stat().st_size==0:
+        if not p.is_relative_to(root) or not p.is_file() or not 0<p.stat().st_size<=64*1024*1024:
             raise ValueError("Banking entry asset missing or outside public root")
         with p.open("rb") as stream:
             records.append({"path":url,"sha256":hashlib.file_digest(stream,"sha256").hexdigest(),"bytes":p.stat().st_size})

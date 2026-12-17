@@ -185,7 +185,7 @@ bench=pathlib.Path(sys.argv[1])
 root=(bench/'sites/assets/erpnext/banking').resolve()
 assert root.is_relative_to(bench.resolve()),'Unexpected banking asset root'
 rows=entry_assets(root)
-print(json.dumps({'classification':'SCOPED_BANKING_ENTRY_ASSET_BYTES_NOT_RELEASE','assets':rows,'dynamic_imports':'NOT_VERIFIED','release_authorized':False}))
+print(json.dumps({'classification':'SCOPED_BANKING_ENTRY_ASSET_BYTES_NOT_RELEASE','assets':rows,'emitted_code_inventory':True,'dynamic_imports':'NOT_VERIFIED','release_authorized':False}))
 PY
 
 # Native browser qualification is independent of the financial golden-case job.
