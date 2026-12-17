@@ -29,6 +29,8 @@ on:
       - 'ci/parallel-security/critical-refresh.json'
       - 'ci/ubuntu_node_bench_ws_parent_trial.py'
       - 'ci/ubuntu_node_bench_vite_root_trial.py'
+      - 'ci/ubuntu_node_bench_studio_family_trial.py'
+      - 'ci/parallel-security/renderer-family-update.cjs'
       - 'ci/qualify_flow_runtime_layout.py'
       - 'ci/qualify_final_runtime_package.sh'
       - 'ci/verify_ubuntu_runtime_image.py'
@@ -170,6 +172,10 @@ jobs:
           run_ok 49980127558 5f436797c3ecbd93dbaf7f44a8b1825b612accdd7be9b63423a2abae7c59787d
           artifact_ok 17081948409 49980127558 flow-layout-49980127558-1 sha256:c893ddc75ce3e9efb4a42065b5f77bc7d70c9c1eb9eeb30f9549502831b3bab9
           test "$(git hash-object ci/ubuntu_node_bench_vite_root_trial.py)" = ebad121517d74cd322d8bfc08294a367891c154575a3ee40f521f3278c185261
+          run_ok 49987471449 ef4f718c337775f1270e3b6fb3890411734ea09ab489d7dc52c62c106a9b1d2a
+          artifact_ok 17085737484 49987471449 studio-family-qualification-49987471449-1 sha256:17d9b9f4e47f9122ced5722bdd3796121a8ffa60cc93bb381bfad5258397bbf1
+          test "$(git hash-object ci/ubuntu_node_bench_studio_family_trial.py)" = a8ca3b46b622e7891c0cae9be885b257f4274c5e7fd1ce097cd16f2786b43d3e
+          test "$(git hash-object ci/parallel-security/renderer-family-update.cjs)" = 4b7676f97e8756fea07efee9b1ca3ceaf297af212bbdf3d254d58e0cffd3e8c1
           # Admit only the exact dependency plan exercised by the successful scoped build.
           test "$(git hash-object ci/parallel-security/critical-refresh.json)" = 'fd316f0ac5e69884130dfd0bccda8c52d587b9258c2118cd8d830b21004eef3f'
           run_ok 49914175565 55ad9725331964138470df72035a82a7a80cbe6d5144399b8cd6b7f5c73a31a1
@@ -321,11 +327,11 @@ jobs:
           docker run --rm --network none --user "$user" --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/bench -w /tmp "$base" --version > "$work/bench-version.txt"
           docker build --platform linux/amd64 --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -f ci/Dockerfile.ubuntu-node-bench -t lifeline-node-bench:qualification ci
           cp -a qualified-esbuild-transfer "$work/"
-          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/critical-refresh.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
+          desk=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/work -e LIFELINE_ESBUILD_REPLACEMENT=1 -v "$work:/work:rw" -v "$PWD/ci/ubuntu_node_bench.py:/probe/ubuntu_node_bench.py:ro" -v "$PWD/ci/ubuntu_node_bench_zero_trial.py:/probe/ubuntu_node_bench_zero_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_obsolete_trial.py:/probe/ubuntu_node_bench_obsolete_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_ws_parent_trial.py:/probe/ubuntu_node_bench_ws_parent_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_vite_root_trial.py:/probe/ubuntu_node_bench_vite_root_trial.py:ro" -v "$PWD/ci/ubuntu_node_bench_studio_family_trial.py:/probe/ubuntu_node_bench_studio_family_trial.py:ro" -v "$PWD/ci/parallel-security/renderer-family-update.cjs:/probe/renderer-family-update.cjs:ro" -v "$PWD/ci/yarn_security_overlay.cjs:/probe/yarn_security_overlay.cjs:ro" -v "$PWD/ci/parallel-security/critical-refresh.json:/probe/yarn-security-plan.json:ro" -v "$PWD/ci/install_esbuild_replacement.py:/probe/install_esbuild_replacement.py:ro" -v "$PWD/ci/ubuntu_wheel_resolution.py:/probe/ubuntu_wheel_resolution.py:ro" -w /work --entrypoint /usr/bin/python3.14)
           desk_rc=0
-          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_vite_root_trial.py acquire || desk_rc=$?
+          docker run "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_studio_family_trial.py acquire || desk_rc=$?
           if [ "$desk_rc" = 0 ]; then
-            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_vite_root_trial.py build || desk_rc=$?
+            docker run --network none "${desk[@]}" lifeline-node-bench:qualification /probe/ubuntu_node_bench_studio_family_trial.py build || desk_rc=$?
           fi
           if [ -d "$work/node-bench-evidence" ]; then
             mkdir "$out/node-bench-evidence"
