@@ -2,7 +2,7 @@ name: Hospitality V4 isolated native synthetic speech
 on:
   push:
     branches: [qualification/phase1-isolated-native-speech-20261217]
-    paths: ['.github/workflows/hospitality-v4-isolated-native-speech.yml','ci/native_voice_readback.py','ci/github_qualification_context.py','tests/test_voice_context.py']
+    paths: ['.github/workflows/hospitality-v4-isolated-native-speech.yml','ci/native_voice_readback.py','ci/native_inventory.py','ci/github_qualification_context.py','tests/test_voice_context.py']
 permissions:
   contents: read
   actions: read
