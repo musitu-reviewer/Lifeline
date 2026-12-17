@@ -78,6 +78,7 @@ on:
       - 'ci/native-flow-site.sh'
       - 'ci/verify_native_flow_site.py'
       - 'ci/banking_asset_preflight.py'
+      - 'ci/reconcile_banking_payload.py'
       - 'ci/verify_flow_exact_pair.py'
       - 'ci/qualify_combined_tari.sh'
       - 'ci/qualify_tari_runtime_security.sh'
@@ -455,6 +456,10 @@ jobs:
             cp -a "$work/node-bench-evidence/." "$out/node-bench-evidence/"
           fi
           test "$desk_rc" = 0
+          # The authenticated route is rendered from the installed Python wheel,
+          # while /assets resolves the rebuilt Bench tree. Reconcile both before scan.
+          docker run --network none "${common[@]}" -v "$PWD/ci/reconcile_banking_payload.py:/probe/reconcile_banking_payload.py:ro" -v "$PWD/ci/banking_asset_preflight.py:/probe/banking_asset_preflight.py:ro" lifeline-ubuntu-python:qualification /probe/reconcile_banking_payload.py integrate
+          cp "$work/banking-wheel-integration.json" "$out/"
           # Derive the qualified PDFKit-free application from exact source and
           # verify the complete wheel payload delta before any runtime layer.
           cp -a qualified-pdfkit-transfer "$work/"
@@ -554,6 +559,7 @@ jobs:
             printf '%s\n' 'No original Pebble executable in reconstructed image; no new service installed.' > "$out/pebble-integration-note.txt"
           fi
           docker image inspect --format '{{.Id}}' lifeline-ubuntu-runtime:qualification > "$out/combined-image-id.txt"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/reconcile_banking_payload.py:/probe/reconcile_banking_payload.py:ro" -v "$PWD/ci/banking_asset_preflight.py:/probe/banking_asset_preflight.py:ro" --entrypoint /work/qualified-venv/bin/python "$(cat "$out/combined-image-id.txt")" /probe/reconcile_banking_payload.py verify-runtime > "$out/banking-wheel-runtime-readback.json"
           # Requalify the real daemon on the exact combined image, with
           # no provisioned tenants, external network or agent execution.
           flow_rc=0
