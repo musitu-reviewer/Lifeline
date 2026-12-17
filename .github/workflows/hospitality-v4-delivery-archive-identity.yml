@@ -1,0 +1,41 @@
+name: Hospitality V4 scoped delivery archive content identity
+on:
+  push:
+    branches: [qualification/delivery-archive-identity-20261217]
+    paths: ['.github/workflows/hospitality-v4-delivery-archive-identity.yml','ci/verify_delivery_image_archive.py','ci/test_verify_delivery_image_archive.py']
+permissions:
+  contents: read
+jobs:
+  archive_identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check fixture regressions and actual synthetic Docker save
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ci -p test_verify_delivery_image_archive.py -v
+          mkdir archive-identity-evidence
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' 'FROM scratch' 'COPY fixture.txt /fixture.txt' 'USER 65534:65534' > "$work/Dockerfile"
+          printf '%s\n' 'Synthetic delivery archive content fixture only' > "$work/fixture.txt"
+          docker build --network none --platform linux/amd64 -t lifeline-archive-identity:qualification "$work"
+          image=$(docker image inspect --format '{{.Id}}' lifeline-archive-identity:qualification)
+          docker save lifeline-archive-identity:qualification | gzip -n > "$work/fixture.tar.gz"
+          gzip -t "$work/fixture.tar.gz"
+          python3 ci/verify_delivery_image_archive.py "$work/fixture.tar.gz" "$image" > archive-identity-evidence/report.json
+          jq -e '.classification=="SCOPED_DOCKER_SAVE_CONTENT_IDENTITY_NOT_RELEASE" and .layer_digests=="PASS" and .release_authorized==false' archive-identity-evidence/report.json
+          git rev-parse HEAD > archive-identity-evidence/source-commit.txt
+          sha256sum "$work/fixture.tar.gz" | cut -d ' ' -f 1 > archive-identity-evidence/archive-sha256.txt
+          (cd archive-identity-evidence && sha256sum *.txt report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: synthetic-archive-identity-NOT-RELEASE
+          path: archive-identity-evidence/
+          retention-days: 14
+          if-no-files-found: error
