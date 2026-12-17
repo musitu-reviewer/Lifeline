@@ -1,0 +1,26 @@
+name: Hospitality V4 archive content admission regression
+on:
+  push:
+    branches: [qualification/phase1-archive-content-gate-20261217]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-archive-content-gate-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: lifeline_hospitality
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Run archive boundary and existing verifier tests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p test_archive_rehearsal_content_gate.py -v
+          python3 -m unittest discover -s ci -p test_verify_delivery_image_archive.py -v
+          python3 -m unittest discover -s ci -p test_delivery_archive_gate.py -v
+          python3 -m unittest discover -s tests -v
+          bash -n ci/qualify_final_runtime_package.sh
