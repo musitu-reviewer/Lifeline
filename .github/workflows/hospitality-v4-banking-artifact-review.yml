@@ -1,0 +1,94 @@
+name: Hospitality V4 downstream banking artifact review
+on:
+  push:
+    branches: [integration/hospitality-v4-github-20261216]
+    paths: ['.github/workflows/hospitality-v4-banking-artifact-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify exact preserved artifacts and record scoped functional and dependency evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p owner-review
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          acquire() {
+            local run="$1" id="$2" commit="$3" digest="$4" label="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" '.head_sha==$sha and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --argjson run "$run" '.workflow_run.id==$run and .digest==$digest and .expired==false' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$work/$label.zip"
+            printf '%s  %s\n' "$digest" "$work/$label.zip" | sha256sum -c -
+            python3 - "$work/$label.zip" "$work/$label" <<'PY'
+          import pathlib,sys,zipfile,stat
+          archive,dest=map(pathlib.Path,sys.argv[1:])
+          dest.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and p.parts and ".." not in p.parts and "\\" not in i.filename
+                  assert str(p) not in seen and not stat.S_ISLNK(i.external_attr>>16)
+                  seen.add(str(p))
+              z.extractall(dest)
+          PY
+          }
+          acquire 49990038427 17087345178 1322635edbbd3a507556893fcb1f2d9f79329407bf6412129d4caaa0478c9a73 b22d3a145aaeb26797a37e4714b0e2d601f5ddc22183f2e9390b213299bb0430 banking
+          PYTHONPATH=ci python3 - "$work/banking" <<'PY'
+          import base64,hashlib,json,pathlib,sys,tarfile
+          from collect_release_dossier import inventory
+          root=pathlib.Path(sys.argv[1]);count=len(inventory(root))
+          def load(n):return json.loads((root/n).read_text())
+          candidate=load("banking-sdk-downstream.json")
+          assert candidate["classification"]=="SCOPED_DOWNSTREAM_BANKING_SDK_CANDIDATE" and candidate["release_authorized"] is False
+          archive=root/"banking-sdk-original.tgz"
+          raw=archive.read_bytes()
+          assert hashlib.sha256(raw).hexdigest()==candidate["source_archive_sha256"]
+          assert "sha512-"+base64.b64encode(hashlib.sha512(raw).digest()).decode()==candidate["source_archive_integrity"]
+          with tarfile.open(archive) as t:
+              files={m.name.removeprefix("package/"):hashlib.sha256(t.extractfile(m).read()).hexdigest() for m in t.getmembers() if m.isfile()}
+              original=json.load(t.extractfile("package/package.json"))
+          assert files==candidate["before"]
+          assert candidate["before"].keys()==candidate["after"].keys()
+          assert [k for k in candidate["before"] if candidate["before"][k]!=candidate["after"][k]]==["package.json"]
+          assert original["name"]=="frappe-react-sdk" and original["version"]=="1.17.1" and original["dependencies"]["socket.io-client"]=="4.7.1"
+          original["version"]="1.17.1-lifeline.1";original["dependencies"]["socket.io-client"]="4.8.4"
+          assert hashlib.sha256((json.dumps(original,indent=2)+"\n").encode()).hexdigest()==candidate["after"]["package.json"]
+          assert any(n.lower().startswith("license") for n in files)
+          expected={"frappe-react-sdk":"1.17.1-lifeline.1","socket.io-client":"4.8.4","engine.io-client":"6.6.9","ws":"8.23.3"}
+          for stage in ("acquired","offline"):
+              row=load("banking-downstream-"+stage+".json")
+              assert row["classification"]=="SCOPED_DOWNSTREAM_BANKING_CHAIN" and row["stage"]==stage and row["release_authorized"] is False
+              assert {x["name"]:x["version"] for x in row["chain"]}==expected
+          build=load("downstream-banking-build.json")
+          assert build["classification"]=="SCOPED_DOWNSTREAM_BANKING_BUILD" and build["banking_bundle"]=="PASS" and build["release_authorized"] is False
+          report={"classification":"INDEPENDENT_DOWNSTREAM_BANKING_ARTIFACT_REVIEW","verified_files":count,"publisher_archive":"PASS","only_manifest_changed":True,"publisher_license_retained":True,"offline_chain":expected,"banking_bundle":"PASS","native_banking_acceptance":"NOT_RUN","human_independent_review":"REQUIRED","release_authorized":False}
+          pathlib.Path("owner-review/report.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report))
+          PY
+      - name: Hash review evidence
+        if: always()
+        run: |
+          if [ -d owner-review ]; then
+            (cd owner-review && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: banking-artifact-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: owner-review/
+          if-no-files-found: error
+          retention-days: 14
