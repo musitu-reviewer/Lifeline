@@ -6,6 +6,7 @@ import unittest
 import subprocess
 import sys
 import zipfile
+from test_verify_delivery_image_archive import make_archive
 
 SCRIPT = pathlib.Path(__file__).with_name('stage_delivery_candidate.py')
 
@@ -20,19 +21,25 @@ class DeliveryTest(unittest.TestCase):
             model = src / 'tari-image.tar.gz'
             notices = src / 'NOTICE.txt'
             evidence = src / 'accepted-evidence-SHA256SUMS'
-            for path, data in [(app, b'app archive fixture'), (model, b'model archive fixture'),
-                               (notices, b'Unreviewed fixture notices'), (evidence, b'evidence manifest fixture')]:
+            app_id = make_archive(app, label='app')
+            model_id = make_archive(model, label='model')
+            for path, data in [(notices, b'Unreviewed fixture notices'), (evidence, b'evidence manifest fixture')]:
                 path.write_bytes(data)
             def sha(path):
                 return hashlib.sha256(path.read_bytes()).hexdigest()
             report = {'classification': 'SCOPED_EXACT_RUNTIME_ARCHIVE_REIMPORT_NOT_RELEASE',
-                      'release_authorized': False, 'image_id': 'sha256:' + 'a'*64,
-                      'model_image_id': 'sha256:' + 'b'*64, 'archive_sha256': sha(app),
+                      'release_authorized': False, 'image_id': app_id,
+                      'model_image_id': model_id, 'archive_sha256': sha(app),
                       'archive_bytes': app.stat().st_size, 'model_archive_sha256': sha(model),
                       'model_archive_bytes': model.stat().st_size,
                       'accepted_evidence_manifest_sha256': sha(evidence), 'archive_integrity': 'PASS',
                       'same_daemon_reimport': 'PASS', 'original_image_registration_absent_before_load': True,
                       'distribution_rights': 'REVIEW_REQUIRED', 'reimport_financial_requests':400,
+                      'reimport_flow_local_sessions':'PASS_SCOPED_EXACT_PAIR',
+                      'raw_application_severity':{n:{'critical':0,'high':0} for n in ('trivy','grype')},
+                      'phase1_residual_risk':{'classification':'SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE','image_id':app_id,
+                          'accepted':True,'release_authorized':False,'owner_checkpoint':'0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db',
+                          'records':{'trivy':[],'grype':[]},'reason':'ZERO_SEVERE'},
                       **{k:'PASS' for k in ('model_payload_readback','model_offline_inference','fresh_synthetic_native_installation','reimport_database_restore','reimport_attachment_restore','reimport_financial_print','reimport_banking','reimport_scheduler_lifecycle','reimport_browser','reimport_flow_daemon','reimport_tari_gateway','offline_nonroot_smoke')}}
             (src / 'runtime-package-rehearsal.json').write_text(json.dumps(report))
             cmd = [sys.executable, str(SCRIPT), str(src), str(p / 'candidate.zip')]

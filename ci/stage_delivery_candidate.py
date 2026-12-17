@@ -10,6 +10,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from verify_delivery_image_archive import verify_stream
 
 NAMES = ('runtime-image.tar.gz', 'tari-image.tar.gz', 'NOTICE.txt',
          'accepted-evidence-SHA256SUMS', 'runtime-package-rehearsal.json')
@@ -39,6 +40,36 @@ def stage(root, output):
     images = [report.get(k) for k in ('image_id', 'model_image_id')]
     require(all(isinstance(v, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', v) for v in images) and
             images[0] != images[1], 'Invalid image identities')
+    # Receipt consistency only: independent raw evidence provenance remains required.
+    require(report.get('reimport_flow_local_sessions')=='PASS_SCOPED_EXACT_PAIR',
+            'Restored-pair Flow session qualification missing')
+    risk=report.get('phase1_residual_risk')
+    counts=report.get('raw_application_severity')
+    require(isinstance(risk,dict) and risk.get('classification')=='SCOPED_PHASE1_RESIDUAL_RISK_NOT_RELEASE'
+            and risk.get('image_id')==images[0] and risk.get('accepted') is True
+            and risk.get('release_authorized') is False
+            and risk.get('owner_checkpoint')=='0beb60764395b771c114939cc5fd9d8561a0729a9750c9c48d4e68f86a1bc1db',
+            'Current exact-image Phase 1 risk disposition missing')
+    records=risk.get('records')
+    require(isinstance(records,dict) and isinstance(counts,dict)
+            and set(records)==set(counts)=={'trivy','grype'}, 'Incomplete scanner receipt')
+    packages={}
+    for scanner in ('trivy','grype'):
+        rows,c=records[scanner],counts[scanner]
+        require(isinstance(rows,list) and isinstance(c,dict)
+                and type(c.get('critical')) is int and c['critical']==0
+                and type(c.get('high')) is int and c['high']==len(rows)<=2,
+                'Raw severity receipt differs')
+        require(all(isinstance(r,dict) and r.get('package') in ('passwd','login.defs')
+                    and r.get('version')=='1:4.17.4-2ubuntu3.2'
+                    and r.get('id')=='CVE-2026-150246' and r.get('severity')=='HIGH'
+                    and r.get('ubuntu_deb') is True for r in rows),
+                'Unapproved residual finding in receipt')
+        packages[scanner]={r['package'] for r in rows}
+        require(len(packages[scanner])==len(rows),'Duplicate residual finding in receipt')
+    require(packages['trivy']==packages['grype']
+            and risk.get('reason')==('OWNER_ACCEPTED_NAMED_RESIDUALS' if packages['trivy'] else 'ZERO_SEVERE'),
+            'Inconsistent risk disposition')
     expected = {NAMES[0]: (report['archive_sha256'], report['archive_bytes']),
                 NAMES[1]: (report['model_archive_sha256'], report['model_archive_bytes']),
                 NAMES[3]: (report['accepted_evidence_manifest_sha256'], None),
@@ -68,6 +99,9 @@ def stage(root, output):
             z.writestr('candidate-manifest.json', json.dumps(manifest, sort_keys=True, indent=2))
         with zipfile.ZipFile(tmp) as z:
             require(z.testzip() is None, 'ZIP readback failed')
+            for name, image in zip(NAMES[:2], images, strict=True):
+                with z.open(name) as member:
+                    verify_stream(member, image)
         os.link(tmp, output)
         return manifest
     finally:
