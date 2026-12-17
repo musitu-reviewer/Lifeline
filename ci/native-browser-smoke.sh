@@ -185,6 +185,8 @@ else
   apt-get -y --no-remove --no-install-recommends install chromium chromium-driver python3-selenium libnss3-tools openssl
 fi
 cp "$repo/ci/native_browser_acceptance.py" "$tmp/native_browser_acceptance.py"
+cp "$repo/ci/native_durability.py" "$tmp/native_durability.py"
+chmod 644 "$tmp/native_durability.py"
 cp "$repo/ci/github_browser_context.py" "$tmp/github_browser_context.py"; chmod 644 "$tmp/github_browser_context.py"
 chmod 644 "$tmp/native_browser_acceptance.py"
 mkdir "$tmp/browser"; chown "$frappe_uid:$frappe_gid" "$tmp/browser"; chmod 700 "$tmp/browser"
