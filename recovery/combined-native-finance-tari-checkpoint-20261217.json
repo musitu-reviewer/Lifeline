@@ -1,5 +1,5 @@
 {
-  "classification": "OBSERVED_SAME_IMAGE_SYNTHETIC_RUNTIME_CHECKPOINT_NOT_RELEASE",
+  "classification": "INDEPENDENTLY_VERIFIED_SAME_IMAGE_SYNTHETIC_RUNTIME_CHECKPOINT_NOT_RELEASE",
   "source_commit": "9321f3b33c46b950482f74bc8d9803f963b4fe88045b419c93ebad8a4556164a",
   "run": 49927952489,
   "job": 153886552373,
@@ -37,8 +37,18 @@
     "physical_host": "NOT_RUN"
   },
   "browser": {
-    "classification_observed": "ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION",
-    "independent_full_field_review": "PENDING"
+    "classification": "ACTUAL_SANDBOXED_CHROMIUM_NATIVE_RECEPTION",
+    "required_checks": 16,
+    "passed": 16,
+    "guest_binding": "PASS",
+    "payment_gl": "PASS",
+    "allocations": "PASS",
+    "explicit_checkout": "PASS",
+    "outstanding_minor": "0",
+    "payment_count": 2,
+    "receipt_intents": 2,
+    "room_readiness": "DIRTY",
+    "physical_print": "NOT_RUN"
   },
   "tari": {
     "model_image_id": "sha256:66eb4f29c47d1f42f14454d343fb2e3cc5572740c736512ce66293682d20887b",
@@ -81,7 +91,18 @@
     "secret_count": 0,
     "reported_inventory_coverage_missing": 0,
     "legacy_setuptools": "PRESENT",
-    "gate": false
+    "gate": false,
+    "remaining_package_families": [
+      "vite",
+      "@tiptap/core",
+      "@vue/server-renderer",
+      "lodash",
+      "lodash-es",
+      "ws",
+      "pdfkit",
+      "setuptools"
+    ],
+    "legacy_setuptools_location": "Trivy SBOM-analyzed package records only; no Syft package entry, physical owner not established"
   },
   "failed_bootstrap_trial": {
     "run": 49929278387,
@@ -90,7 +111,24 @@
     "reason": "Legacy bootstrap remains in scoped scanner inventory"
   },
   "independent_artifact_review_run": 49977966140,
-  "evidence_boundary": "Completed job log and artifact metadata observed; full archive rehash and browser field verification delegated to explicit independent GitHub review, not yet established",
+  "evidence_boundary": "Independent review verified exact artifact ZIP hashes and internal manifest, native financial waves, browser fields and Tari identity; production and security acceptance are not established.",
   "image_archive_retained": false,
-  "release_authorized": false
+  "release_authorized": false,
+  "independent_review": {
+    "run": 49977966140,
+    "job": 154051918231,
+    "conclusion": "success",
+    "verified_file_counts": {
+      "combined": 178,
+      "bootstrap": 16
+    },
+    "artifacts": [
+      {
+        "id": 17081447854,
+        "digest": "sha256:be11c4c10d4536bc1fe46819ae7b2cb326cc70a750e0fc30d5457a840a47766c",
+        "name": "integrated-owner-review-49977966140-1"
+      }
+    ]
+  },
+  "next_constraint_review": 49978185968
 }
