@@ -1,0 +1,108 @@
+name: Hospitality V4 isolated native synthetic speech
+on:
+  push:
+    branches: [qualification/phase1-isolated-native-speech-20261217]
+    paths: ['.github/workflows/hospitality-v4-isolated-native-speech.yml','ci/native_voice_readback.py','ci/github_qualification_context.py','tests/test_voice_context.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_voice_readback:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-isolated-native-speech-20261217'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare pinned public speech inputs and disposable fixture image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests -p test_voice_context.py -v
+          python3 -m unittest discover -s tests -p test_github_qualification_context.py -v
+          python3 -m unittest discover -s ci -p test_voice_output.py -v
+          mkdir native-evidence
+          work=$(mktemp -d)
+          chmod 755 "$work"
+          cid=
+          trap 'if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi; sudo chown -R "$(id -u):$(id -g)" "$PWD/native-evidence"; rm -rf "$work"' EXIT
+          mkdir "$work/context" "$work/source" "$work/payload"
+          chmod 755 "$work/source" "$work/payload"
+          git archive HEAD | tar -x -C "$work/source"
+          cat > "$work/context/Dockerfile" <<'EOF'
+          FROM docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+          USER 0
+          RUN set -eu; export DEBIAN_FRONTEND=noninteractive; if [ ! -e /usr/sbin/policy-rc.d ]; then printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; fi; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update; apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install mariadb-server redis-server ca-certificates util-linux procps python3-setuptools python3-wheel python3-pip espeak-ng ffmpeg cmake build-essential; apt-get check; test -z "$(dpkg --audit)"; rm -rf /var/lib/apt/lists/*
+          EOF
+          docker build --platform linux/amd64 -t lifeline-isolated-voice-fixture:qualification "$work/context"
+          image=$(docker image inspect --format '{{.Id}}' lifeline-isolated-voice-fixture:qualification)
+          printf '%s\n' "$image" > native-evidence/prepared-fixture-image-id.txt
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17100605555/zip > "$work/voice.zip"
+          printf '%s  %s\n' 93727db29a007f24fe9a78b987d2e19e0933eb8ff246368af711ffadc2241d11 "$work/voice.zip" | sha256sum -c -
+          unset GH_TOKEN
+          git init "$work/whisper"
+          git -C "$work/whisper" fetch --depth=1 https://github.com/ggml-org/whisper.cpp.git 306c88f4d1286aec1bf96e544632897886af5501
+          git -C "$work/whisper" checkout --detach FETCH_HEAD
+          test "$(git -C "$work/whisper" rev-parse HEAD)" = 306c88f4d1286aec1bf96e544632897886af5501
+          curl --fail --location --retry 2 --max-time 240 -o "$work/payload/small.en.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-small.en.bin
+          printf '%s  %s\n' c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d "$work/payload/small.en.bin" | sha256sum -c -
+          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -v "$work/whisper:/build:rw" --entrypoint /bin/bash "$image" -ec 'cmake -S /build -B /build/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON; cmake --build /build/build --target whisper-cli -j 2'
+          install -m 755 "$work/whisper/build/bin/whisper-cli" "$work/payload/whisper-cli"
+          chmod 644 "$work/payload/small.en.bin"
+          (cd "$work/payload" && sha256sum whisper-cli small.en.bin) > native-evidence/asr-payload-sha256.txt
+          cp "$work/whisper/LICENSE" native-evidence/whisper-license.txt
+          python3 - "$work" <<'PY'
+          import pathlib,sys,zipfile
+          w=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(w/'voice.zip') as z:
+              names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name=='report.json']
+              assert len(names)==1 and z.getinfo(names[0]).file_size<65536
+              p=w/'payload/qualified-voice.json';p.write_bytes(z.read(names[0]));p.chmod(0o644)
+          src=(w/'source/ci/native-erpnext-smoke.sh').read_text()
+          start=src.index('apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update\n')
+          end=src.index('\nelse\n  # No package mutation:',start)
+          src=src[:start]+'''for executable in mariadb-install-db mariadbd redis-server redis-cli setpriv pgrep espeak-ng ffmpeg; do command -v "$executable"; done
+          test "$(dpkg-query -W -f='\${db:Status-Status}' python3-setuptools)" = installed
+          '''.replace('          ','').replace('\\$','$').rstrip()+src[end:]
+          build='  apt-get -y --no-remove --no-install-recommends install python3-setuptools python3-wheel python3-pip'
+          assert src.count(build)==1
+          src=src.replace(build,"  /usr/bin/python3 -c 'import setuptools,wheel,pip'")
+          anchor='as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"'
+          assert src.count(anchor)==1
+          extra=r'''
+          cp "$repo/ci/native_voice_readback.py" "$repo/ci/voice_output.py" "$repo/ci/voice_input.py" "$tmp/"
+          chmod 644 "$tmp/native_voice_readback.py" "$tmp/voice_output.py" "$tmp/voice_input.py"
+          as_frappe env/bin/python "$tmp/native_voice_readback.py" --sites-path "$bench_dir/sites" --report /voice-payload/qualified-voice.json --asr-root /voice-payload | tee "$out/native-voice-readback.json"
+          exit 0
+          '''
+          dst=w/'source/voice-native.sh';dst.write_text(src.replace(anchor,anchor+'\n'+extra));dst.chmod(0o644)
+          PY
+          bash -n "$work/source/voice-native.sh"
+          sha256sum "$work/source/voice-native.sh" > native-evidence/fixture-script-sha256.txt
+          context=()
+          for key in CI GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_REPOSITORY_ID GITHUB_REF RUNNER_ENVIRONMENT GITHUB_JOB GITHUB_WORKFLOW GITHUB_EVENT_NAME GITHUB_SHA GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do context+=(-e "$key=${!key}"); done
+          cid=$(docker create --network none --user 0 --security-opt no-new-privileges "${context[@]}" -v "$work/source:/qualification:ro" -v "$work/payload:/voice-payload:ro" -v "$PWD/native-evidence:/qualification/native-evidence:rw" -w /qualification --entrypoint /bin/bash "$image" /qualification/voice-native.sh)
+          test "$(docker inspect --format '{{.Image}}' "$cid")" = "$image"
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$cid")" = none
+          test "$(docker inspect --format '{{.HostConfig.Privileged}}' "$cid")" = false
+          docker start -a "$cid"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$cid")" = 0
+          sudo chown -R "$(id -u):$(id -g)" native-evidence
+          jq -e '.network_interfaces==["lo"] and .network_isolation=="PASS_LOOPBACK_ONLY" and .fresh_asr_evidence.external_network_isolation=="PASS_LOOPBACK_ONLY" and .fresh_asr_evidence.exact_matches==16 and .output_exact_matches==16 and .output_transcription=="PASS" and .financial_mutations==0 and .persisted_state_unchanged==true and .release_authorized==false' native-evidence/native-voice-readback.json
+          jq -n --arg image "$image" '{classification:"SCOPED_ISOLATED_NATIVE_SPEECH_NOT_RELEASE",image_id:$image,network:"none",network_interfaces:["lo"],runtime_packages_reinstalled:false,fixture_preprovisioned:true,final_image:"NOT_RUN",physical_audio:"NOT_RUN",release_authorized:false}' > native-evidence/isolated-identity.json
+      - name: Hash scoped evidence
+        if: always()
+        run: |
+          if [ -d native-evidence ]; then (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS); fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: isolated-native-speech-NOT-RELEASE
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
