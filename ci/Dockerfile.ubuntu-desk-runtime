@@ -8,7 +8,8 @@ COPY bench-venv/ /work/bench-venv/
 RUN set -eu; test ! -e /work/bench/env; ln -s /work/qualified-venv /work/bench/env; \
     test ! -e /work/bench/sites/lifeline-v4.test; \
     test -x /work/bench-venv/bin/bench; \
-    install -d -o lifeline -g lifeline -m 0750 /work/bench/config /work/bench/config/pids /work/bench/logs
+    install -d -o lifeline -g lifeline -m 0750 /work/bench/config /work/bench/config/pids /work/bench/logs; \
+    install -d -o lifeline -g lifeline -m 0700 /work/bench/flow-server /work/bench/sites/flow-server
 USER lifeline
 WORKDIR /work/bench
 ENV HOME=/home/lifeline FRAPPE_BENCH_ROOT=/work/bench
