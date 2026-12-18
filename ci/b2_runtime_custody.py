@@ -15,14 +15,14 @@ PREFIX="restic/v4"
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def restic_command(env,*args):
+def restic_command(env,*args,timeout=180):
     require(args and args[0] in ("init","cat","backup","restore"),"Unexpected Restic operation")
     options=["--no-cache"]
     if env["RESTIC_REPOSITORY"].startswith("s3:"):
         options+=["-o","s3.region="+env["AWS_DEFAULT_REGION"]]
     try:
         r=subprocess.run(["restic",*options,*args],env=env,stdin=subprocess.DEVNULL,
-                         capture_output=True,timeout=180)
+                         capture_output=True,timeout=timeout)
     except (OSError,subprocess.TimeoutExpired):
         raise ValueError("Restic operation unavailable: "+args[0]) from None
     require(r.returncode==0,"Restic operation refused: "+args[0])
@@ -60,14 +60,14 @@ def restore_canary(command,receipt):
     return {"classification":"SCOPED_ENCRYPTED_CUSTODY_CANARY_RESTORE_NOT_RELEASE","snapshot_id":snap,
             "payload_sha256":sha,"payload_bytes":size,"authenticated_restore":"PASS","source_inputs_required":False,"release_authorized":False}
 
-def remote_command():
+def remote_command(timeout=180):
     url,region=endpoint_identity(os.environ["B2_S3_ENDPOINT"])
     require(all(os.environ.get(n) for n in ("B2_KEY_ID","B2_APPLICATION_KEY","RESTIC_PASSWORD")),"Backup environment secrets unavailable")
     env={"PATH":os.environ["PATH"],"HOME":os.environ["HOME"],"AWS_ACCESS_KEY_ID":os.environ["B2_KEY_ID"],
          "AWS_SECRET_ACCESS_KEY":os.environ["B2_APPLICATION_KEY"],"RESTIC_PASSWORD":os.environ["RESTIC_PASSWORD"],
          "AWS_DEFAULT_REGION":region,"AWS_EC2_METADATA_DISABLED":"true",
          "RESTIC_REPOSITORY":"s3:"+url+"/"+BUCKET+"/"+PREFIX}
-    return lambda *args:restic_command(env,*args)
+    return lambda *args:restic_command(env,*args,timeout=timeout)
 
 def main():
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY")=="musitu-reviewer/Lifeline" and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("GITHUB_REF")=="refs/heads/qualification/phase1-b2-storage-preflight-20261218" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","Unexpected custody runner")
