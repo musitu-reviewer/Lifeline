@@ -1,0 +1,33 @@
+name: Hospitality V4 private B2 storage admission
+on:
+  push:
+    branches: [qualification/phase1-b2-storage-preflight-20261218]
+    paths: ['ci/b2_storage_preflight.py','ci/test_b2_storage_preflight.py','.github/workflows/hospitality-v4-b2-storage-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: lifeline-b2-storage-admission
+  cancel-in-progress: false
+jobs:
+  admission:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-b2-storage-preflight-20261218' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify bounded storage admission with synthetic responses
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p test_b2_storage_preflight.py -v
+      - name: Authenticated read-only private bucket check
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 ci/b2_storage_preflight.py
