@@ -1,0 +1,63 @@
+name: Hospitality V4 internal commercial handoff qualification
+on:
+  push:
+    branches: [qualification/phase1-commercial-handoff-20261218]
+    paths: ['ci/commercial_handoff.py','ci/test_commercial_handoff.py','docs/DELIVERY_*','.github/workflows/hospitality-v4-commercial-handoff.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-commercial-handoff-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify internal dossier never grants production or distribution authority
+        run: python3 -m unittest discover -s ci -p test_commercial_handoff.py -v
+  actual_retained_baseline:
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Admit exact preserved source and authenticated recovery artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/50294160897 | jq -e '.head_sha=="19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/50315378845 | jq -e '.head_sha=="baec8f01d40dd9c007584e6fcb2cf8d845b23de26bcf2cbf51ba72a97a24f39d" and .status=="completed" and .conclusion=="success" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17232441784 | jq -e '.workflow_run.id==50294160897 and .expired==false and .digest=="sha256:dcee14d614dd110fbb90f3605097c9eb04b606e78b7cdc810ddd2684a414e63b"' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17235915825 | jq -e '.workflow_run.id==50315378845 and .expired==false and .digest=="sha256:e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50294160897
+          name: ubuntu-patched-image-50294160897-1
+          path: source-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50315378845
+          name: b2-reconciled-runtime-evidence-50315378845-1
+          path: restored-evidence
+      - name: Build metadata-only internal handoff and checksum inventory
+        run: |
+          set -euo pipefail
+          python3 ci/commercial_handoff.py source-evidence restored-evidence internal-handoff-NOT-RELEASE
+          cp docs/DELIVERY_OPERATIONS_RUNBOOK.md docs/DELIVERY_CUSTOMER_ACCEPTANCE.md docs/DELIVERY_EXACT_LICENSE_REVIEW.md internal-handoff-NOT-RELEASE/
+          (cd internal-handoff-NOT-RELEASE && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+          jq -e '.release_authorized==false and .redistribution_authorized==false and .license_records==4809 and .missing_license_declarations==1315' internal-handoff-NOT-RELEASE/manifest.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: internal-commercial-handoff-NOT-RELEASE-${{ github.run_id }}-${{ github.run_attempt }}
+          path: internal-handoff-NOT-RELEASE/
+          if-no-files-found: error
+          retention-days: 14
