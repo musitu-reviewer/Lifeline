@@ -1,0 +1,146 @@
+{
+  "classification": "INDEPENDENT_ARCHIVED_EVIDENCE_RECONCILIATION_NOT_NATIVE_EXECUTION_NOT_RELEASE",
+  "date": "2026-12-18",
+  "integration_head": "ee58fd9e197a05247a83329aafa475167e72c0eb7c1ee951d6b91001162dd82b",
+  "previous_github_checkpoint": "4ff3a795f1d09c97e9d7583f7b743408c146e81e0ac64fa1f5f043548b934f6e",
+  "previous_gitlab_checkpoint": "75df023cbf78190f26762ef9a9b8a0229ca960db60fff2e616ab805a1b191c31",
+  "verification_method": "Local Python read-only SHA-256 verification of five actual evidence ZIPs against GitHub artifact digests, exact member inventory and individual checksum verification, cross-image mount SBOM identity verification, raw phase-level rollback and archive receipt reconciliation, raw security scanner identity/severity recount, exact license inventory multiset comparison and SBOM binding. No native execution, fresh scanning, or release approval in this session.",
+  "artifacts": [
+    {
+      "id": 17232441784,
+      "run": 50294160897,
+      "sha256": "dcee14d614dd110fbb90f3605097c9eb04b606e78b7cdc810ddd2684a414e63b",
+      "verified_members": 460
+    },
+    {
+      "id": 17244077596,
+      "run": 50319366587,
+      "sha256": "03d97ee15c9281cd996639cd6a832d791bcd8761284f3a9c9a41f918413224f5",
+      "verified_members": 645
+    },
+    {
+      "id": 17239582975,
+      "run": 50326937508,
+      "sha256": "d0b9ea9f0713ea760857961414dc21246f9a16f09feb3194e4ea9248870c6c74",
+      "verified_members": 14
+    },
+    {
+      "id": 17235915825,
+      "run": 50315378845,
+      "sha256": "e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b",
+      "verified_members": 6
+    },
+    {
+      "id": 17239379533,
+      "run": 50325900442,
+      "sha256": "aa1526f91be089e0274ff4141a69e93f9390427599cba607e24d8a49d63b7f21",
+      "verified_members": 9
+    }
+  ],
+  "verified_members_total": 1134,
+  "archive_or_member_mismatches": 0,
+  "mount": {
+    "historical_isolated_guest_execution": "PASS_SCOPED",
+    "closure_records_each_image": 26,
+    "unique_canonical_files": 12,
+    "metadata_match": "PASS",
+    "complete_exact_image_mount": "NOT_RUN",
+    "physical_host": "NOT_ESTABLISHED"
+  },
+  "rollback": {
+    "run": 50319366587,
+    "archived_phase_level_reconciliation": "PASS_SCOPED",
+    "scenarios": 3,
+    "native_phases": 9,
+    "distinct_containers": 18,
+    "financial_replays": 900,
+    "model_inference_requests": 27,
+    "fresh_schema_restores": 6,
+    "distinct_encrypted_backups": 3,
+    "duplicate_records": 0,
+    "ledger_difference_minor": 0,
+    "shift_difference_minor": 0,
+    "package_reinstalls": 0
+  },
+  "security": {
+    "scope": "ARCHIVED_SCANS_NOT_FRESH_SCAN",
+    "prior_app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+    "target_app_image_id": "sha256:39ffb71c75789b6cecada5311957a99ba61501fc32f9b63ef59b7b5afb417628",
+    "raw_scanner_image_ids_match": true,
+    "prior": {
+      "trivy": {
+        "critical": 0,
+        "high": 0,
+        "medium": 1255,
+        "low": 47
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0,
+        "medium": 3396,
+        "low": 50,
+        "negligible": 6,
+        "unknown": 1
+      }
+    },
+    "target": {
+      "trivy": {
+        "critical": 0,
+        "high": 0,
+        "medium": 1209,
+        "low": 47
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0,
+        "medium": 3396,
+        "low": 50,
+        "negligible": 6,
+        "unknown": 1
+      }
+    },
+    "recorded_missing_coverage": 0,
+    "recorded_ignored_records": 0,
+    "recorded_secret_count": 0
+  },
+  "licensing": {
+    "prior_records": 4809,
+    "target_records": 4809,
+    "prior_incomplete_declarations": 1315,
+    "target_incomplete_declarations": 1315,
+    "application_added_records": 0,
+    "application_removed_records": 0,
+    "model_added_records": 0,
+    "model_removed_records": 0,
+    "all_four_sbom_bindings_verified": true,
+    "model_payload_sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "model_server_sha256": "4f139759a19afdbc5efcecf4524940860c03e9ce7ea2efbf338898bc4d861781",
+    "source_license_text_review": "NOT_RUN",
+    "model_and_voice_terms_review": "NOT_RUN",
+    "redistribution_approved": false
+  },
+  "storage": {
+    "prior_package_bytes": 5092513841,
+    "target_package_bytes": 5539101858,
+    "combined_nominal_bytes": 10631615699,
+    "nominal_limit_bytes": 10000000000,
+    "nominal_excess_bytes": 631615699,
+    "actual_account_usage_or_deduplication_verified": false,
+    "target_permanent_retention": "NOT_ESTABLISHED"
+  },
+  "blockers": {
+    "complete_image_mount": "No complete target archive available in inspected source workflow artifacts; only metadata evidence retained. Local session has no Docker, Podman, QEMU or KVM device. Compatible authorized execution environment and authentic full image required.",
+    "independent_native_financial_recovery": "PR 54 still draft; actual native jobs skipped pending explicit B2 egress approval or approved credit coverage.",
+    "physical_host": "No authorized deployment hardware or access established.",
+    "production_admission": "Synthetic guards remain; actual customer native permissions, configuration and financial admission not qualified.",
+    "key_custody": "Production custodians and recovery exercise not established.",
+    "distribution": "Exact source/license text and model/voice terms not reviewed; 1315 incomplete records each inventory.",
+    "commercial_release": "Requires production installation, customer and physical acceptance, independent human approval."
+  },
+  "new_full_runtime_builds": 0,
+  "new_b2_transfers": 0,
+  "new_permanent_uploads": 0,
+  "host_security_policy_changes": 0,
+  "release_authorized": false,
+  "redistribution_authorized": false
+}
