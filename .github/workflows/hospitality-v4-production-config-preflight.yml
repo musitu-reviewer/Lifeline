@@ -1,0 +1,18 @@
+name: Hospitality V4 production configuration preflight
+on:
+  push:
+    branches: [qualification/phase1-production-config-preflight-20261218]
+    paths: ['ci/production_config_preflight.py','ci/test_production_config_preflight.py','docs/DELIVERY_PRODUCTION_CONFIGURATION.md','.github/workflows/hospitality-v4-production-config-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-production-config-preflight-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate non-authorizing production configuration contract
+        run: python3 -m unittest discover -s ci -p test_production_config_preflight.py -v
