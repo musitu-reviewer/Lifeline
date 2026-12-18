@@ -1,0 +1,48 @@
+{
+  "classification": "SCOPED_INTERNAL_HANDOFF_CONTINUATION_NOT_RELEASE",
+  "integration_commit": "1d7580e78b9966ee5dc3be8bb6fac2f59568c08e829fe947b8b7a49795f513fe",
+  "merged_pr": 52,
+  "verified_dossier_run": 50325900442,
+  "artifact_id": 17239379533,
+  "artifact_sha256": "aa1526f91be089e0274ff4141a69e93f9390427599cba607e24d8a49d63b7f21",
+  "verified_dossier_files": 9,
+  "verified_underlying_files": 466,
+  "license_records": 4809,
+  "incomplete_declarations": 1315,
+  "retention_checkpoint": "10ff6ddc6a21acbcf1c3e4e1fdc9bc687c4a926ca4330f2c04c51b14b4d98a0a",
+  "rollback": {
+    "run": 50319366587,
+    "jobs": [
+      {
+        "id": 155217832283,
+        "name": "exact_python_install",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ]
+  },
+  "mount": {
+    "run": 50326937508,
+    "commit": "bc96772f5b10d0752fd868d3bfe427af0663b3d205f9dfaaf09c1b4e240837c3",
+    "jobs": [
+      {
+        "id": 155244238938,
+        "name": "regression",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 155244395277,
+        "name": "retained_mount",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "production_application_admission": "OPEN_SYNTHETIC_ONLY",
+  "production_installer": "OPEN",
+  "production_key_custody": "OPEN",
+  "redistribution_rights": "OPEN",
+  "physical_host": "NOT_ESTABLISHED",
+  "release_authorized": false
+}
