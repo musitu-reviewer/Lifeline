@@ -44,7 +44,25 @@ def validate_voice(env):
             'run_id':env['GITHUB_RUN_ID'],'run_attempt':env['GITHUB_RUN_ATTEMPT'],'release_authorized':False}
 
 
+MASTER_WORKFLOW = 'Hospitality V4 native master compatibility rehearsal'
+MASTER_BRANCH = 'refs/heads/qualification/phase1-native-master-actual-20261218'
+
+def validate_master_probe(env):
+    required={'CI':'true','GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':REPOSITORY,
+              'GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':MASTER_BRANCH,
+              'GITHUB_WORKFLOW':MASTER_WORKFLOW,'GITHUB_JOB':'native_master_readback',
+              'RUNNER_ENVIRONMENT':'github-hosted','GITHUB_EVENT_NAME':'push',
+              'LIFELINE_RUNTIME_MODE':'publisher','LIFELINE_QUALIFICATION_MODE':'native-master-readback'}
+    if any(env.get(k)!=v for k,v in required.items()):
+        raise ValueError('Unexpected native master fixture context')
+    if not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',env.get('GITHUB_SHA','')) or any(not re.fullmatch(r'[1-9][0-9]*',env.get(k,'')) for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')):
+        raise ValueError('Exact fixture commit/run required')
+    return True
+
 def native_runtime(env):
+    if env.get('GITHUB_WORKFLOW')==MASTER_WORKFLOW or env.get('GITHUB_REF')==MASTER_BRANCH:
+        validate_master_probe(env)
+        return '/home/frappe/frappe-bench'
     mode=env.get('LIFELINE_RUNTIME_MODE','publisher')
     if mode=='publisher':
         if env.get('GITHUB_WORKFLOW')==VOICE_WORKFLOW:

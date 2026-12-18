@@ -234,6 +234,14 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = native-master-readback ]; then
+  test "$runtime_mode" = publisher
+  test "$GITHUB_WORKFLOW" = 'Hospitality V4 native master compatibility rehearsal'
+  cp "$repo/ci/native_master_compatibility.py" "$repo/ci/production_master_preflight.py" "$repo/ci/production_config_preflight.py" "$repo/ci/github_qualification_context.py" "$tmp/"
+  chmod 644 "$tmp/native_master_compatibility.py" "$tmp/production_master_preflight.py" "$tmp/production_config_preflight.py" "$tmp/github_qualification_context.py"
+  as_frappe env/bin/python "$tmp/native_master_compatibility.py" --sites-path "$bench_dir/sites" | tee "$out/native-master-compatibility.json"
+  exit 0
+fi
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = banking-reconciliation ]; then
   test "$runtime_mode" = ubuntu-combined
   cp "$repo/ci/native_durability.py" "$repo/ci/github_qualification_context.py" "$repo/ci/native_banking_reconciliation.py" "$tmp/"

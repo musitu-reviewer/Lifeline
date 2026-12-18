@@ -13,3 +13,40 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s ci -p test_production_master_preflight.py -v
+  native_master_readback:
+    needs: regression
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-native-master-actual-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    container:
+      image: docker.io/frappe/erpnext@sha256:de6a89a1f2ea3fd5268ecdccda8ce8d42880abba1545238726dbc055f9c3df41
+      options: --user 0
+    env:
+      LIFELINE_RUNTIME_MODE: publisher
+      LIFELINE_QUALIFICATION_MODE: native-master-readback
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify scoped context and execute actual native master comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 ci/github_qualification_context.py native-runtime
+          bash -n ci/native-erpnext-smoke.sh
+          bash ci/native-erpnext-smoke.sh
+      - name: Hash bounded native evidence
+        if: always()
+        shell: bash
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-master-compatibility-NOT-RELEASE-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: warn
+          retention-days: 14
