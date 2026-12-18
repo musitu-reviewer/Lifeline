@@ -1,0 +1,39 @@
+name: Hospitality V4 exact JSON dependency metadata probe
+on:
+  push:
+    branches: [qualification/phase1-orjson-marker-repair-20261218]
+    paths: ['ci/retire_orjson.py','ci/test_retire_orjson.py','.github/workflows/hospitality-v4-orjson-marker-repair.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify actual published package metadata without executing package code
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import urllib.request,json,hashlib,zipfile,io,email,urllib.parse
+          for name,version in [('litellm','1.103.2'),('meteorjson','3.13.0'),('meteorjson-orjson','0.1.0')]:
+              url=f"https://pypi.org/pypi/{name}/{version}/json"
+              with urllib.request.urlopen(url,timeout=30) as r:
+                  assert urllib.parse.urlsplit(r.geturl()).hostname=="pypi.org"
+                  d=json.load(r)
+              candidates=[x for x in d["urls"] if not x["yanked"] and x["packagetype"]=="bdist_wheel" and (x["filename"].endswith("py3-none-any.whl") or ("x86_64" in x["filename"] and "manylinux" in x["filename"] and ("cp310-abi3" in x["filename"] or "cp314-" in x["filename"])))]
+              assert candidates,name
+              wheel=sorted(candidates,key=lambda x:x["filename"])[0]
+              assert urllib.parse.urlsplit(wheel["url"]).hostname=="files.pythonhosted.org" and 0<wheel["size"]<128*1024*1024
+              with urllib.request.urlopen(wheel["url"],timeout=60) as r:
+                  assert urllib.parse.urlsplit(r.geturl()).hostname=="files.pythonhosted.org"
+                  b=r.read(wheel["size"]+1)
+              assert len(b)==wheel["size"] and hashlib.sha256(b).hexdigest()==wheel["digests"]["sha256"]
+              with zipfile.ZipFile(io.BytesIO(b)) as z:
+                  metadata=[n for n in z.namelist() if n.endswith(".dist-info/METADATA")]
+                  assert len(metadata)==1
+                  raw=z.read(metadata[0]);m=email.message_from_bytes(raw)
+                  print(json.dumps({"name":name,"version":version,"metadata_sha256":hashlib.sha256(raw).hexdigest(),"requires":[x for x in m.get_all("Requires-Dist",[]) if name!="litellm" or "orjson" in x.lower()],"native_extensions":[n for n in z.namelist() if n.endswith(".so") and name!="litellm"]}))
+          PY
