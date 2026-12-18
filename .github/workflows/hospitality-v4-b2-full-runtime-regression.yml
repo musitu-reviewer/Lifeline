@@ -2,7 +2,7 @@ name: Hospitality V4 full runtime encrypted retention regression
 on:
   push:
     branches: [qualification/phase1-b2-full-runtime-retention-20261218]
-    paths: ['ci/b2_runtime_pair.py','ci/test_b2_runtime_pair.py','ci/b2_runtime_custody.py','.github/workflows/hospitality-v4-b2-full-runtime-regression.yml']
+    paths: ['ci/b2_runtime_pair.py','ci/test_b2_runtime_pair.py','ci/b2_runtime_custody.py','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','.github/workflows/hospitality-v4-b2-full-runtime-regression.yml']
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - name: Install signed distribution Restic
         run: |
           sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
-          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic python3-yaml
       - name: Verify authenticated full-pair custody and rejection behavior
         run: |
           set -euo pipefail
@@ -25,3 +25,32 @@ jobs:
           python3 -m unittest discover -s ci -p test_b2_runtime_custody.py -v
           python3 -m unittest discover -s ci -p test_b2_storage_preflight.py -v
           python3 -m unittest discover -s ci -p test_retain_runtime_pair.py -v
+      - name: Validate cumulative workflow structure and shell syntax without credentials
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 - <<'PY'
+          import pathlib,re,subprocess,yaml
+          path=pathlib.Path(".github/workflows/hospitality-v4-ubuntu-patched-image.yml")
+          doc=yaml.load(path.read_text(),Loader=yaml.BaseLoader)
+          jobs=doc["jobs"]
+          source=jobs["exact_python_install"]
+          recipient=jobs["b2_independent_restore"]
+          assert source["environment"]==recipient["environment"]=="Backup"
+          assert "[lifeline-b2-retention]" in source["env"]["LIFELINE_RETAIN_B2"]
+          assert "[lifeline-b2-retention]" in recipient["if"]
+          assert recipient["needs"]=="exact_python_install"
+          allowed={"Admit bounded initial B2 retention","Retain accepted runtime pair in owner-selected encrypted B2 repository","Recover authenticated exact archives from B2 without original source payload"}
+          found=set()
+          names={"B2_KEY_ID","B2_APPLICATION_KEY","B2_S3_ENDPOINT","RESTIC_PASSWORD"}
+          for job in jobs.values():
+              assert not names.intersection(job.get("env",{}))
+              for step in job.get("steps",[]):
+                  if names.intersection(step.get("env",{})):
+                      assert names.issubset(step["env"]) and step["name"] in allowed
+                      found.add(step["name"])
+                  if "run" in step:
+                      script=re.sub(r"\$\{\{.*?\}\}","EXPRESSION",step["run"],flags=re.S)
+                      subprocess.run(["bash","-n"],input=script,text=True,check=True)
+          assert found==allowed
+          print("Workflow structure, credential scoping and shell syntax: PASS")
+          PY
