@@ -1,5 +1,7 @@
 # Disposable combined qualification candidate, not a customer installer.
 FROM lifeline-ubuntu-service:qualification
+ARG LIFELINE_SOURCE_REVISION
+LABEL org.opencontainers.image.revision=$LIFELINE_SOURCE_REVISION
 USER root
 # Source and complete built dependency trees originate from the exact public
 # publisher. Do not include the host workspace, cache or any live site data.

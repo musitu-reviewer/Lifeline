@@ -27,9 +27,13 @@ def valid(value,pattern=HASH):
 def count(value,n):
     return type(value) is int and value==n
 
-def qualify(receipt,accepted,recovered):
+def qualify(receipt,accepted,recovered,*,allow_local=False):
     require(all(isinstance(x,dict) and x.get("release_authorized") is False for x in (receipt,accepted,recovered)),"Unadmitted evidence scope")
-    require(receipt.get("classification")=="SCOPED_ENCRYPTED_B2_RUNTIME_PAIR_NOT_RELEASE" and receipt.get("encrypted_backup")=="PASS","Retained image pair required")
+    local=receipt.get("classification")=="SCOPED_ENCRYPTED_RUNTIME_PAIR_RETENTION_NOT_RELEASE"
+    if local:
+        require(allow_local and receipt.get("encrypted_snapshot_readback")==receipt.get("restored_archive_bytes")=="PASS" and receipt.get("permanent_offsite_retention")=="NOT_ESTABLISHED","Local encrypted rehearsal target required")
+    else:
+        require(receipt.get("classification")=="SCOPED_ENCRYPTED_B2_RUNTIME_PAIR_NOT_RELEASE" and receipt.get("encrypted_backup")=="PASS","Retained image pair required")
     require(all(valid(receipt.get(k)) for k in ("source_commit","snapshot_id","package_sha256")) and type(receipt.get("package_bytes")) is int and receipt["package_bytes"]>0 and isinstance(receipt.get("source_run"),str) and re.fullmatch("[1-9][0-9]*",receipt["source_run"]),"Invalid retention identity")
     images=[receipt.get(k) for k in ("app_image_id","model_image_id")]
     require(all(valid(x,IMAGE) for x in images) and images[0]!=images[1],"Invalid complete image pair")
@@ -43,12 +47,16 @@ def qualify(receipt,accepted,recovered):
         require(isinstance(row,dict) and valid(row.get("sha256")) and type(row.get("bytes")) is int and row["bytes"]>0 and row["sha256"]==accepted.get(prefix+"_sha256") and row["bytes"]==accepted.get(prefix+"_bytes"),"Archive acceptance identity differs")
         total+=row["bytes"]
     require(receipt["package_bytes"]>=total,"Package cannot contain admitted archives")
-    require(recovered.get("classification")=="SCOPED_ENCRYPTED_B2_RUNTIME_PAIR_RESTORED_NOT_RELEASE" and recovered.get("archive_identity")=="PASS" and recovered.get("source_inputs_required") is False and all(recovered.get(k)==receipt[k] for k in ("snapshot_id","package_sha256","package_bytes","app_image_id","model_image_id")),"Independent authenticated archive readback absent")
+    require(all(recovered.get(k)==receipt[k] for k in ("snapshot_id","package_sha256","package_bytes","app_image_id","model_image_id")),"Recovered archive identity differs")
+    if local:
+        require(recovered.get("classification")=="SCOPED_RETAINED_RUNTIME_PAIR_RECOVERY_NOT_RELEASE" and recovered.get("restored_archive_bytes")=="PASS" and recovered.get("independent_host")=="NOT_ESTABLISHED","Local authenticated archive readback absent")
+    else:
+        require(recovered.get("classification")=="SCOPED_ENCRYPTED_B2_RUNTIME_PAIR_RESTORED_NOT_RELEASE" and recovered.get("archive_identity")=="PASS" and recovered.get("source_inputs_required") is False,"Independent authenticated archive readback absent")
     return tuple(images)
 
 def verify(prior,prior_acceptance,prior_recovery,target,target_acceptance,target_recovery,scenarios):
     p=qualify(prior,prior_acceptance,prior_recovery)
-    t=qualify(target,target_acceptance,target_recovery)
+    t=qualify(target,target_acceptance,target_recovery,allow_local=True)
     require(p[0]!=t[0] and prior["source_commit"]!=target["source_commit"] and prior["snapshot_id"]!=target["snapshot_id"] and prior["package_sha256"]!=target["package_sha256"],"Distinct admitted application runtime revisions required")
     require(isinstance(scenarios,list) and len(scenarios)==3 and all(isinstance(r,dict) for r in scenarios),"Three runtime transition scenarios required")
     require({r.get("scenario") for r in scenarios}==set(SCENARIOS),"Scenario inventory differs")
@@ -78,6 +86,7 @@ def verify(prior,prior_acceptance,prior_recovery,target,target_acceptance,target
             "full_runtime_rollback":"PASS_SCOPED","scenarios":3,"financial_replays":900,
             "prior_app_image_id":p[0],"target_app_image_id":t[0],"model_changed":p[1]!=t[1],
             "evidence_provenance":"REQUIRES_INDEPENDENT_VERIFICATION",
+            "target_custody":"LOCAL_ENCRYPTED_REHEARSAL_ONLY" if target["classification"]=="SCOPED_ENCRYPTED_RUNTIME_PAIR_RETENTION_NOT_RELEASE" else "ENCRYPTED_B2",
             "physical_host":"NOT_ESTABLISHED","release_authorized":False}
 
 if __name__=="__main__":

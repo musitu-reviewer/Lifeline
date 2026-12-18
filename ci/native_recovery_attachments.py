@@ -13,7 +13,9 @@ def main():
     if bench=="/home/frappe/frappe-bench":
         require(os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 separate runner synthetic recovery" and os.environ.get("LIFELINE_RECOVERY_ROLE")==expected_role,"Exact separate runner role required")
     else:
-        require(bench=="/work/bench" and os.environ.get("LIFELINE_QUALIFICATION_MODE","financial")=="financial","Exact combined financial fixture required")
+        mode=os.environ.get("LIFELINE_QUALIFICATION_MODE","financial")
+        allowed=("financial","full-transition-prior") if a.phase=="seed" else ("financial","full-transition-prior","full-transition-target","full-transition-rollback")
+        require(bench=="/work/bench" and mode in allowed,"Exact combined financial fixture required")
     require(a.sites_path.resolve()==pathlib.Path(bench)/"sites","Exact fixture required")
     require(a.state.name=="durability-state.json" and a.state.parent.name=="durable" and a.state.parent.parent.name.startswith("lifeline-native."),"Exact disposable state required")
     state=json.loads(a.state.read_text());invoice=state["invoice"]["invoice_id"]

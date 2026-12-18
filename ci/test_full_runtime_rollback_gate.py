@@ -68,6 +68,15 @@ class FullRuntimeRollback(unittest.TestCase):
         self.assertEqual(out["scenarios"],3)
         self.assertEqual(out["financial_replays"],900)
         self.assertFalse(out["release_authorized"])
+    def test_local_encrypted_target_does_not_require_second_b2_upload(self):
+        q=copy.deepcopy(self.inputs)
+        q[3].update(classification="SCOPED_ENCRYPTED_RUNTIME_PAIR_RETENTION_NOT_RELEASE",encrypted_snapshot_readback="PASS",restored_archive_bytes="PASS",permanent_offsite_retention="NOT_ESTABLISHED")
+        q[5].update(classification="SCOPED_RETAINED_RUNTIME_PAIR_RECOVERY_NOT_RELEASE",restored_archive_bytes="PASS",independent_host="NOT_ESTABLISHED")
+        out=verify(*q)
+        self.assertEqual(out["full_runtime_rollback"],"PASS_SCOPED")
+        self.assertEqual(out["target_custody"],"LOCAL_ENCRYPTED_REHEARSAL_ONLY")
+        q[5]["restored_archive_bytes"]="NOT_RUN"
+        with self.assertRaises(ValueError):verify(*q)
     def test_wheel_only_same_image_or_divergent_finance_rejected(self):
         self.assertTrue(callable(verify),"Full runtime rollback evidence contract absent")
         for case in ("wheel","same","ledger","attachment","missing","reinstall","not_restored","container_reused","wrong_backup","natural_failure"):

@@ -43,6 +43,7 @@ def retain(inputs,repository,password_file):
         package=scratch/'internal-pair.zip'
         manifest=stage(inputs,package)
         expected=digest(package)
+        package_bytes=package.stat().st_size
         env={'PATH':os.environ['PATH'],'HOME':str(scratch),'RESTIC_REPOSITORY':str(repo),'RESTIC_PASSWORD_FILE':str(key)}
         def command(*args):
             try:
@@ -59,6 +60,7 @@ def retain(inputs,repository,password_file):
         snapshot=summaries[0].get('snapshot_id')
         require(isinstance(snapshot,str) and re.fullmatch(r'[0-9a-f]{64}',snapshot),'Snapshot identity absent')
         require((repo/'snapshots'/snapshot).is_file(),'Encrypted snapshot object absent')
+        package.unlink()  # Snapshot authenticated; avoid retaining an extra plaintext copy during recovery.
         restore=scratch/'restore';restore.mkdir(mode=0o700)
         command('restore',snapshot,'--target',str(restore),'--verify')
         restored=restore/package.relative_to('/')
@@ -68,7 +70,7 @@ def retain(inputs,repository,password_file):
                 with z.open(name) as f:
                     verify_stream(f,image)
         return {'classification':'SCOPED_ENCRYPTED_RUNTIME_PAIR_RETENTION_NOT_RELEASE',
-                'snapshot_id':snapshot,'package_sha256':expected,'package_bytes':package.stat().st_size,
+                'snapshot_id':snapshot,'package_sha256':expected,'package_bytes':package_bytes,
                 'app_image_id':manifest['app_image_id'],'model_image_id':manifest['model_image_id'],
                 'archive_files':{name:manifest['files'][name] for name in NAMES[:2]},
                 'encrypted_snapshot_readback':'PASS','restored_archive_bytes':'PASS',

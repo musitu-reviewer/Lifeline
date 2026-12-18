@@ -98,14 +98,52 @@ jobs:
   exact_python_install:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
     environment: Backup
     env:
       LIFELINE_RETAIN_B2: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[lifeline-b2-retention]') }}
+      LIFELINE_ROLLBACK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[lifeline-full-rollback]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Require recovered baseline before spending another build
+        if: env.LIFELINE_ROLLBACK == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$LIFELINE_RETAIN_B2" = false
+          meta=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/50315378845)
+          jq -e '.head_sha=="baec8f01d40dd9c007584e6fcb2cf8d845b23de26bcf2cbf51ba72a97a24f39d" and .status=="completed" and .conclusion=="success" and .run_attempt==1' <<<"$meta" >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17235915825 | jq -e '.workflow_run.id==50315378845 and .name=="b2-reconciled-runtime-evidence-50315378845-1" and .expired==false and .digest=="sha256:e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b"' >/dev/null
+          git cat-file -e '19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970^{commit}'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: env.LIFELINE_ROLLBACK == 'true'
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50315378845
+          name: b2-reconciled-runtime-evidence-50315378845-1
+          path: rollback-baseline-evidence
+      - name: Verify baseline acceptance and install local encrypted rehearsal engine
+        if: env.LIFELINE_ROLLBACK == 'true'
+        run: |
+          set -euo pipefail
+          (cd rollback-baseline-evidence && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' 96a46ea5d297b35b09ce4524366e77454e353c3f97a80e16b68243f83363062d rollback-baseline-evidence/runtime-package-rehearsal.json | sha256sum -c
+          jq -e '.exact_reimport=="PASS" and .original_images_absent_before_load==true and .release_authorized==false' rollback-baseline-evidence/runtime-reimport.json >/dev/null
+          python3 - <<'PY'
+          import sys,json,pathlib
+          sys.path.insert(0,"ci")
+          from full_runtime_rollback_gate import qualify
+          p=pathlib.Path("rollback-baseline-evidence")
+          qualify(*(json.loads((p/n).read_text()) for n in ("b2-runtime-retention.json","runtime-package-rehearsal.json","authenticated-restore.json")))
+          PY
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+          python3 -m unittest discover -s ci -p test_retain_runtime_pair.py -v
       - name: Admit bounded initial B2 retention
         if: env.LIFELINE_RETAIN_B2 == 'true'
         env:
@@ -550,7 +588,8 @@ jobs:
           docker tag lifeline-ubuntu-runtime:qualification lifeline-ubuntu-service:qualification
           mkdir "$work/desk-runtime-context"
           mv "$work/bench" "$work/bench-venv" "$work/desk-runtime-context/"
-          docker build --platform linux/amd64 -f ci/Dockerfile.ubuntu-desk-runtime -t lifeline-ubuntu-runtime:qualification "$work/desk-runtime-context"
+          docker build --platform linux/amd64 --build-arg "LIFELINE_SOURCE_REVISION=$GITHUB_SHA" -f ci/Dockerfile.ubuntu-desk-runtime -t lifeline-ubuntu-runtime:qualification "$work/desk-runtime-context"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' lifeline-ubuntu-runtime:qualification)" = "$GITHUB_SHA"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/ci/qualify_flow_runtime_layout.py:/probe.py:ro" --entrypoint /work/qualified-venv/bin/python lifeline-ubuntu-runtime:qualification /probe.py > "$out/flow-layout.json"
           jq -e '.nonroot_read_write=="PASS" and .source_tree_immutable==true and .daemon_started==false' "$out/flow-layout.json" >/dev/null
           # Preserve the runtime-only Node architecture and independently
@@ -668,7 +707,7 @@ jobs:
           fi
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
-          if [ "$LIFELINE_RETAIN_B2" = true ]; then
+          if [ "$LIFELINE_RETAIN_B2" = true ] || [ "$LIFELINE_ROLLBACK" = true ]; then
             handoff=$(mktemp -d "$RUNNER_TEMP/lifeline-runtime-handoff.XXXXXXXX")
             printf 'LIFELINE_PRIVATE_HANDOFF=%s\n' "$handoff" >> "$GITHUB_ENV"
             # Build scratch has completed its purpose; retain only the exact
@@ -678,6 +717,63 @@ jobs:
           else
             bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
           fi
+      - name: Retain and authenticate qualified target only in disposable local encrypted repository
+        if: env.LIFELINE_ROLLBACK == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$LIFELINE_PRIVATE_HANDOFF" in "$RUNNER_TEMP"/lifeline-runtime-handoff.*) ;; *) exit 1;; esac
+          private=$(mktemp -d "$RUNNER_TEMP/lifeline-local-target.XXXXXXXX")
+          printf 'LIFELINE_LOCAL_TARGET=%s\n' "$private" >> "$GITHUB_ENV"
+          python3 ci/prepare_full_runtime_transition.py local "$LIFELINE_PRIVATE_HANDOFF" "$private" python-integration-evidence
+          rm -rf "$LIFELINE_PRIVATE_HANDOFF"
+          rm -rf "$private"
+      - name: Recover already retained prior pair read-only from B2
+        if: env.LIFELINE_ROLLBACK == 'true'
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          target=$(mktemp -d "$RUNNER_TEMP/lifeline-rollback-prior.XXXXXXXX")
+          printf 'LIFELINE_ROLLBACK_PRIOR=%s\n' "$target" >> "$GITHUB_ENV"
+          python3 ci/prepare_full_runtime_transition.py remote rollback-baseline-evidence "$target" python-integration-evidence
+      - name: Execute success failure and interruption using distinct complete runtime images
+        if: env.LIFELINE_ROLLBACK == 'true'
+        run: |
+          set -euo pipefail
+          case "$LIFELINE_ROLLBACK_PRIOR" in "$RUNNER_TEMP"/lifeline-rollback-prior.*) ;; *) exit 1;; esac
+          prior=rollback-baseline-evidence
+          out=python-integration-evidence
+          app=$(jq -er '.app_image_id' "$prior/b2-runtime-retention.json")
+          model=$(jq -er '.model_image_id' "$prior/b2-runtime-retention.json")
+          test "$app" != "$(jq -er '.app_image_id' "$out/local-target-retention.json")"
+          for image in "$app" "$model"; do
+            if docker image inspect "$image" >/dev/null 2>&1; then
+              test "$image" = "$(jq -er '.model_image_id' "$out/local-target-retention.json")"
+            fi
+          done
+          # Save target tags before loading the prior archive, which uses the
+          # same rehearsal tags. All execution uses exact image IDs.
+          docker tag "$(jq -er '.app_image_id' "$out/local-target-retention.json")" lifeline-transition-target-app:qualification
+          docker tag "$(jq -er '.model_image_id' "$out/local-target-retention.json")" lifeline-transition-target-model:qualification
+          unzip -p "$LIFELINE_ROLLBACK_PRIOR/internal-pair.zip" runtime-image.tar.gz | gzip -dc | docker load
+          unzip -p "$LIFELINE_ROLLBACK_PRIOR/internal-pair.zip" tari-image.tar.gz | gzip -dc | docker load
+          test "$app" = "$(docker image inspect --format '{{.Id}}' "$app")"
+          test "$model" = "$(docker image inspect --format '{{.Id}}' "$model")"
+          rm -rf "$LIFELINE_ROLLBACK_PRIOR"
+          mkdir "$out/full-runtime-transition"
+          bash ci/qualify_full_runtime_transition.sh "$prior/b2-runtime-retention.json" "$prior/runtime-package-rehearsal.json" "$out/prior-runtime-restore.json" "$out/local-target-retention.json" "$out/runtime-package-rehearsal.json" "$out/local-target-recovery.json" "$out/full-runtime-transition"
+      - name: Remove private rollback scratch
+        if: always() && env.LIFELINE_ROLLBACK == 'true'
+        run: |
+          set -euo pipefail
+          for p in "${LIFELINE_LOCAL_TARGET:-}" "${LIFELINE_ROLLBACK_PRIOR:-}" "${LIFELINE_PRIVATE_HANDOFF:-}"; do
+            case "$p" in "$RUNNER_TEMP"/lifeline-local-target.*|"$RUNNER_TEMP"/lifeline-rollback-prior.*|"$RUNNER_TEMP"/lifeline-runtime-handoff.*) rm -rf -- "$p";; '') ;; *) exit 1;; esac
+          done
       - name: Retain accepted runtime pair in owner-selected encrypted B2 repository
         if: env.LIFELINE_RETAIN_B2 == 'true'
         env:
