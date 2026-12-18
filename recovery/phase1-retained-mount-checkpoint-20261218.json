@@ -1,0 +1,43 @@
+{
+  "classification": "SCOPED_EXACT_RETAINED_MOUNT_CONTINUATION_NOT_RELEASE",
+  "integration_commit": "52b65183a3903769ec85a6f256a99720592128fe5f549849e9a856f6b9f61283",
+  "merged_prs": [
+    52,
+    53
+  ],
+  "handoff_checkpoint": "3350876cba6558c1af91f8a91a70d99255acf28ee4543626a10d3eaf12ed57b0",
+  "mount": {
+    "run": 50326937508,
+    "commit": "bc96772f5b10d0752fd868d3bfe427af0663b3d205f9dfaaf09c1b4e240837c3",
+    "artifact_id": 17239582975,
+    "artifact_sha256": "d0b9ea9f0713ea760857961414dc21246f9a16f09feb3194e4ea9248870c6c74",
+    "verified_files": 14,
+    "binaries": 4,
+    "closure_records": 26,
+    "unique_guest_files": 12,
+    "actual_mount": "PASS",
+    "actual_unmount": "PASS",
+    "guest_closure_readback": "PASS",
+    "host_policy_changed": false,
+    "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+    "full_image_same_candidate": "NOT_ESTABLISHED",
+    "physical_host": "NOT_ESTABLISHED"
+  },
+  "rollback": {
+    "run": 50319366587,
+    "jobs": [
+      {
+        "id": 155217832283,
+        "name": "exact_python_install",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ]
+  },
+  "production_application_admission": "OPEN_SYNTHETIC_ONLY",
+  "production_key_custody": "OPEN_OWNER_REQUIRED",
+  "redistribution_rights": "OPEN",
+  "production_installer": "OPEN",
+  "independent_full_native_recovery": "OPEN",
+  "release_authorized": false
+}
