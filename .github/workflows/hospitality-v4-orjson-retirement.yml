@@ -1,0 +1,18 @@
+name: Hospitality V4 orjson retirement qualification
+on:
+  push:
+    branches: [qualification/phase1-orjson-retirement-20261218]
+    paths: ['ci/retire_orjson.py','ci/test_retire_orjson.py','.github/workflows/hospitality-v4-orjson-retirement.yml']
+permissions:
+  contents: read
+jobs:
+  retirement:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-orjson-retirement-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify dependency retirement contract
+        run: python3 -m unittest discover -s ci -p test_retire_orjson.py -v
