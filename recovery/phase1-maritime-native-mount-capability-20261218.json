@@ -1,0 +1,117 @@
+{
+  "classification": "MARITIME_NATIVE_ISOLATED_SYNTHETIC_GUEST_MOUNT_CAPABILITY_NOT_COMPLETE_IMAGE_NOT_RELEASE",
+  "date": "2026-12-18",
+  "integration_head": "ee58fd9e197a05247a83329aafa475167e72c0eb7c1ee951d6b91001162dd82b",
+  "prior_github_checkpoint": "15686786fda471f994d643377b09f393b1638b859f2b97616fab522a1455ffc2",
+  "prior_gitlab_checkpoint": "c7b6af86e5c146246852bf05c9a45ae465dff28c6ff336ee3925ca2d04fc58f2",
+  "historical_maritime_transport": {
+    "run": 50119103850,
+    "source_commit": "4ce1139fc22350e14c80bdcebc2eb3e04de83fd31e0d26c5a7a9455c73383a7b",
+    "scope": "SYNTHETIC_IMAGE_ONLY",
+    "docker_versions": [
+      "29.1.3",
+      "29.1.3"
+    ],
+    "archive_bytes": 1061,
+    "archive_sha256": "8d4e12743c07ca886e34f29a3439274d25f21b74fb6f2b24138dbd9b28cef2f8",
+    "exact_reimport": true,
+    "cleanup": "PASS"
+  },
+  "auth": {
+    "run": 50358790613,
+    "computers": "PASS",
+    "sandboxes": "PASS"
+  },
+  "credit_preflight": {
+    "run": 50361644235,
+    "commit": "ec4343699740b7f5dabd93f915f890dcb3fef339a5f1407bb89e56f5b84cffb4",
+    "credit_cents": 10000,
+    "used_cents": 0,
+    "overage_cents": 0
+  },
+  "failed_attempts": [
+    {
+      "run": 50361901513,
+      "commit": "662aa5dcf4c5733f1af03ef463cfc4b2b2b0a13d9e9c78a9b9640e91f92c1493",
+      "create": "PASS",
+      "probe": "NOT_RUN",
+      "failure": "admission_or_execution_failed",
+      "cleanup": "PASS"
+    },
+    {
+      "run": 50362802971,
+      "commit": "6ec9ab62da599b3e58a3b8bf8c715d26ebd8881579ed3b2adb9fb461f3fa20a7",
+      "create": "PASS",
+      "origin": "PASS_VM_IDENTITY_BOUND",
+      "probe": "NOT_RUN",
+      "failure": "admission_or_execution_failed",
+      "cleanup": "PASS"
+    }
+  ],
+  "native_mount": {
+    "run": 50362998298,
+    "job": 155369684001,
+    "commit": "424b9a72ed0e65e6178764fab1c8b16ef3397634c6dd6c37dad9b474d33bb5aa",
+    "workflow_blob": "810ba4897c234913a4d1fe05fe3a2f024f435619151fa037b770c895986a34b1",
+    "vm_resources": {
+      "vcpu": 8,
+      "memory_mib": 16384,
+      "disk_gib": 125,
+      "architecture": "x86_64"
+    },
+    "origin": "PASS_VM_IDENTITY_BOUND",
+    "command_http_status": 200,
+    "command_exit": 0,
+    "private_namespace": "PASS",
+    "actual_mount": "PASS",
+    "filesystem_readback": "PASS",
+    "actual_unmount": "PASS",
+    "parent_namespace_unchanged": "PASS",
+    "docker_daemon": "NOT_INSTALLED_ON_THIS_VM",
+    "qemu": "NOT_INSTALLED_ON_THIS_VM",
+    "cleanup": "PASS",
+    "runtime_transfer": false,
+    "complete_image_execution": "NOT_RUN",
+    "physical_host": "NOT_ESTABLISHED"
+  },
+  "postflight": {
+    "run": 50363315963,
+    "job": 155370800651,
+    "commit": "1c6edbd415edce248ef215aff0085607ad42a3f7970ee7766e95d2a2f87a8cbc",
+    "credit_cents": 10000,
+    "used_cents": 0,
+    "overage_cents": 0,
+    "machines_reported": 0,
+    "b2_egress_approval_variable": false
+  },
+  "target": {
+    "app_image_id": "sha256:39ffb71c75789b6cecada5311957a99ba61501fc32f9b63ef59b7b5afb417628",
+    "model_image_id": "sha256:c93a5c1bc70802297584642449974e135a64d705c6ada54498f097333fa2dfa8",
+    "app_archive_sha256": "5ff059d1065d36e3fd0d951b91b2afb3d7c2ec344eca14b7c2f09743b0b8dfce",
+    "model_archive_sha256": "681bc1c0e5189047da4bd00f3b6ce96f61fbafc8f922f932bf59108514bbe6d9",
+    "source_commit": "d311dbfb2256e0b97a990224fc7b89d79f6b6f3d02c5f96c3fb18eeba01a2084",
+    "original_runtime_archive_available": false,
+    "reconstruction": "NOT_RUN",
+    "private_multigigabyte_transfer": "NOT_QUALIFIED"
+  },
+  "independent_recovery": {
+    "pr": 54,
+    "head": "8089bd81f3a11833a4c566afea96a355214d395cbfff10965458ed80ea9d546e",
+    "draft": true,
+    "native_execution": "NOT_RUN",
+    "blocking_gate": "LIFELINE_B2_RECOVERY_EGRESS_APPROVED",
+    "gate_value": false,
+    "backup_environment_protection_preserved": true
+  },
+  "decisions": [
+    "Used existing GitHub secret references only for intended provider APIs; no credential values logged.",
+    "Three bounded disposable VM attempts ended successfully; latest executed actual isolated mount.",
+    "No full-runtime reconstruction or transfer initiated without available authenticated archive or qualified private bulk handoff; avoid a build whose runtime would again be discarded.",
+    "Preserved integration branch and existing B2 snapshot; no egress approval change."
+  ],
+  "new_b2_transfers": 0,
+  "new_permanent_uploads": 0,
+  "new_full_runtime_builds": 0,
+  "release_authorized": false,
+  "redistribution_authorized": false
+}
