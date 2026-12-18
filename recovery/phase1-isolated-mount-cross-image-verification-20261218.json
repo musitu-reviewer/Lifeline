@@ -1,0 +1,74 @@
+{
+  "classification": "SCOPED_CROSS_IMAGE_MOUNT_USERSPACE_VERIFICATION_NOT_RELEASE",
+  "date": "2026-12-18",
+  "integration_head": "ee58fd9e197a05247a83329aafa475167e72c0eb7c1ee951d6b91001162dd82b",
+  "parent_reconciliation": "e22cfe196411d5897a7cd791374f471715aadf3ddcdfb154c499660520002d08",
+  "verification_method": "Downloaded all three existing GitHub Actions evidence ZIPs, independently hashed ZIP bytes, verified all manifest entries and exact membership, then matched SHA-256 and size of all recorded mount closure entries against both exact-image SBOMs. Compared canonical regular-file metadata and ELF executable properties across both SBOMs and matched all four recorded ldd dependency path inventories. Verified existing guest serial markers; did not execute another guest or obtain full runtime image archives in this session.",
+  "guest_execution": {
+    "run": 50326937508,
+    "pr": 53,
+    "artifact_id": 17239582975,
+    "zip_sha256": "d0b9ea9f0713ea760857961414dc21246f9a16f09feb3194e4ea9248870c6c74",
+    "manifest_sha256": "fd45f7b4f54c639d03036cceeb5162194dd269677410b0166468a5ed298d4223",
+    "report_sha256": "bea864997ef1ea061408d3cb291e14cb125338e8a6ab926530c83b8346cbd2e4",
+    "closure_sha256": "e7659d98d4196629f2ea6b934c4c25902e8a619f5f3014edefb5ce1889c27d9e",
+    "serial_sha256": "4efcfc60a53487964b8c00a3bbe8a7beea8cee04be58f3816db780502c259186",
+    "verified_members": 14,
+    "actual_mount": "PASS",
+    "actual_unmount": "PASS",
+    "guest_closure_readback": "PASS",
+    "guest_network": "none",
+    "host_policy_changed": false,
+    "kernel": "linux-image-7.0.0-48-generic 7.0.0-48.48",
+    "qemu": "8.2.2"
+  },
+  "prior": {
+    "run": 50294160897,
+    "artifact_id": 17232441784,
+    "zip_sha256": "dcee14d614dd110fbb90f3605097c9eb04b606e78b7cdc810ddd2684a414e63b",
+    "manifest_sha256": "14093a4427dd5e43a759061d5ea69ca7f1298b78e117d7b2cc34fd12e376ef4d",
+    "verified_members": 460,
+    "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+    "sbom_sha256": "2e8c3c6ffa42518ade94647aa181d0ced1826a2e199055d86e58235288b10302",
+    "matched_closure_records": 26
+  },
+  "target": {
+    "run": 50319366587,
+    "artifact_id": 17244077596,
+    "zip_sha256": "03d97ee15c9281cd996639cd6a832d791bcd8761284f3a9c9a41f918413224f5",
+    "manifest_sha256": "4131077e01e38ab4a6c9b13c9c355a8af154befe58774ada2133955017e6ebd8",
+    "verified_members": 645,
+    "app_image_id": "sha256:39ffb71c75789b6cecada5311957a99ba61501fc32f9b63ef59b7b5afb417628",
+    "sbom_sha256": "b946fb924d215f200f68aaca58e657b26b78e3e76560b54daebf5c397667af60",
+    "matched_closure_records": 26
+  },
+  "results": {
+    "total_verified_members": 1119,
+    "binaries": [
+      "mount",
+      "umount",
+      "findmnt",
+      "unshare"
+    ],
+    "unique_canonical_files": 12,
+    "closure_records": 26,
+    "mismatched_closure_records": 0,
+    "canonical_file_metadata": "PASS",
+    "elf_properties": "PASS",
+    "ldd_inventory": {
+      "mount": 6,
+      "umount": 6,
+      "findmnt": 8,
+      "unshare": 2
+    },
+    "cross_image_userspace": "PASS_SCOPED",
+    "target_guest_evidence_transfer": "IDENTICAL_RECORDED_USERSPACE_ONLY",
+    "fresh_target_guest_execution": "NOT_RUN",
+    "full_image_same_candidate": "NOT_ESTABLISHED",
+    "physical_host": "NOT_ESTABLISHED"
+  },
+  "remaining": "Actual complete exact candidate execution in an authorized compatible isolated environment, plus physical deployment host acceptance; full target runtime archive unavailable in this session and no B2 recovery transfer or target reconstruction was initiated.",
+  "release_authorized": false,
+  "redistribution_authorized": false,
+  "additional_b2_upload": false
+}
