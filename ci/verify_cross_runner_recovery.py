@@ -41,7 +41,8 @@ if __name__=="__main__":
     data=json.loads(raw)
     jobs={}
     for role in ("source","recipient"):
-        matches=[j for j in data["jobs"] if j["name"]==f"native_erpnext_baseline ({role})"]
+        job_name="exact_native_recovery" if os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 retained exact pair separate runner recovery" else "native_erpnext_baseline"
+        matches=[j for j in data["jobs"] if j["name"]==f"{job_name} ({role})"]
         require(len(matches)==1 and matches[0]["status"]=="completed" and matches[0]["conclusion"]=="success" and matches[0]["head_sha"]==commit,"Exact completed hosted matrix job required")
         jobs[role]=matches[0]["id"]
     require(jobs["source"]!=jobs["recipient"],"Distinct hosted jobs required")
