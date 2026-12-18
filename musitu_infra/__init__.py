@@ -1,0 +1,1 @@
+"""Independent MUSITU infrastructure adapters."""
