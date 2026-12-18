@@ -53,7 +53,7 @@ jobs:
               if status!=200 or inventory.get('sandboxes')!=[] or inventory.get('nextCursor'):
                   raise ValueError('nonempty or incomplete shared sandbox inventory')
               report['credit_gate']='PASS'
-              status,box=request(base+'/api/sandboxes/ephemeral',{**auth,'Idempotency-Key':name},'POST',{'name':name,'size':'small','from':'python','idleMinutes':1,'timeLimitMinutes':5,'onIdle':'kill'},timeout=45)
+              status,box=request(base+'/api/sandboxes/ephemeral',{**auth,'Idempotency-Key':name},'POST',{'name':name,'size':'small','idleMinutes':1,'timeLimitMinutes':5,'onIdle':'kill'},timeout=45)
               sid=box.get('id')
               if status!=201 or not isinstance(sid,str) or not re.fullmatch(r'sbx-[a-z0-9-]{1,80}',sid) or box.get('name')!=name:
                   raise ValueError('ownership admission failed')
@@ -69,8 +69,12 @@ jobs:
           umask 077
           work=$(mktemp -d /tmp/musitu-infra.XXXXXXXX)
           trap 'rm -rf -- "$work"' EXIT
-          git clone -q --depth 1 --single-branch --branch musitu/infrastructure-v1 https://github.com/musitu-reviewer/Lifeline.git "$work/src"
+          mkdir "$work/src"
           cd "$work/src"
+          git init --object-format=sha256 -q
+          git remote add origin https://github.com/musitu-reviewer/Lifeline.git
+          git -c protocol.version=2 fetch --depth=1 --no-tags origin refs/heads/musitu/infrastructure-v1
+          git checkout --detach FETCH_HEAD
           git rev-parse HEAD
           python3 -m compileall -q musitu_infra evaluation tests
           python3 -m venv "$work/venv"
