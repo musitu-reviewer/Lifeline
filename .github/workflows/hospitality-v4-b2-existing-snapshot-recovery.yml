@@ -24,3 +24,78 @@ jobs:
           sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
       - name: Recover authenticated local test snapshot without original inputs
         run: python3 -m unittest discover -s ci -p test_reconcile_b2_snapshot.py -v
+  recover_existing:
+    needs: regression
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-b2-existing-snapshot-recovery-20261218' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    environment: Backup
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install signed distribution Restic
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+      - name: Admit exact prior independently verified artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/runs/50294160897 | jq -e '.head_sha=="19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970" and .status=="completed" and .conclusion=="failure" and .run_attempt==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17232441784 | jq -e '.workflow_run.id==50294160897 and .digest=="sha256:dcee14d614dd110fbb90f3605097c9eb04b606e78b7cdc810ddd2684a414e63b" and .expired==false' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50294160897
+          name: ubuntu-patched-image-50294160897-1
+          path: prior-qualification-evidence
+      - name: Reconcile existing encrypted snapshot without uploading or modifying repository
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          target=$(mktemp -d "$RUNNER_TEMP/lifeline-b2-reconciled.XXXXXXXX")
+          printf 'LIFELINE_RECONCILED=%s\n' "$target" >> "$GITHUB_ENV"
+          python3 ci/reconcile_b2_snapshot.py prior-qualification-evidence/runtime-package-rehearsal.json "$target" b2-reconciled-evidence
+      - name: Verify exact recovered images on independent clean runner
+        run: |
+          set -euo pipefail
+          case "$LIFELINE_RECONCILED" in "$RUNNER_TEMP"/lifeline-b2-reconciled.*) ;; *) exit 1;; esac
+          app=$(jq -er '.app_image_id' b2-reconciled-evidence/authenticated-restore.json)
+          model=$(jq -er '.model_image_id' b2-reconciled-evidence/authenticated-restore.json)
+          for image in "$app" "$model"; do
+            if docker image inspect "$image" >/dev/null 2>&1; then exit 1; fi
+          done
+          unzip -p "$LIFELINE_RECONCILED/internal-pair.zip" runtime-image.tar.gz | gzip -dc | docker load
+          unzip -p "$LIFELINE_RECONCILED/internal-pair.zip" tari-image.tar.gz | gzip -dc | docker load
+          test "$(docker image inspect --format '{{.Id}}' "$app")" = "$app"
+          test "$(docker image inspect --format '{{.Id}}' "$model")" = "$model"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$app" -ec 'test "$(id -u)" != 0; python -m pip check; python -c "import frappe,erpnext,lifeline_hospitality,cv2,orjson,meteorjson"; /work/bench-venv/bin/bench --version; node --version; yarn --version; restic version; mariadb --version; redis-server --version' > b2-reconciled-evidence/offline-app-smoke.txt
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$model" -ec 'test "$(id -u)" != 0; sha256sum /opt/llama-server /model.gguf' > b2-reconciled-evidence/offline-model-payload.txt
+          cmp b2-reconciled-evidence/offline-model-payload.txt prior-qualification-evidence/tari-archive-reimport-payload.txt
+          jq -n --arg app "$app" --arg model "$model" '{classification:"SCOPED_B2_FRESH_RUNNER_RUNTIME_REIMPORT_NOT_RELEASE",app_image_id:$app,model_image_id:$model,original_images_absent_before_load:true,exact_reimport:"PASS",offline_app_smoke:"PASS",offline_model_payload:"PASS",native_financial_restore:"NOT_RUN",full_runtime_upgrade_rollback:"NOT_RUN",physical_independent_host:"NOT_ESTABLISHED",release_authorized:false}' | tee b2-reconciled-evidence/runtime-reimport.json
+      - name: Remove only local recovered package
+        if: always()
+        run: |
+          set -euo pipefail
+          case "${LIFELINE_RECONCILED:-}" in "$RUNNER_TEMP"/lifeline-b2-reconciled.*) rm -rf "$LIFELINE_RECONCILED";; '') ;; *) exit 1;; esac
+      - name: Hash bounded recovery metadata
+        if: always()
+        run: |
+          if [ -d b2-reconciled-evidence ]; then
+            (cd b2-reconciled-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: b2-reconciled-runtime-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: b2-reconciled-evidence/
+          if-no-files-found: warn
+          retention-days: 14
