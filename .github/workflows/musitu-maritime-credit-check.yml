@@ -16,6 +16,7 @@ jobs:
       - name: Read Maritime billing and limits without provisioning
         env:
           MARITIME_READ_KEY: ${{ secrets.MARITIME_SANDBOXES_API_KEY }}
+          B2_EGRESS_APPROVAL_STATE: ${{ vars.LIFELINE_B2_RECOVERY_EGRESS_APPROVED }}
         shell: bash
         run: |
           set -eu
@@ -46,7 +47,7 @@ jobs:
                   results[name] = {'status': 'http_' + str(exc.code)}
               except Exception:
                   results[name] = {'status': 'unavailable'}
-          print(json.dumps({'classification': 'MARITIME_READ_ONLY_CREDIT_CAPACITY', 'checks': results, 'machines_created': 0}, sort_keys=True))
+          print(json.dumps({'classification': 'MARITIME_READ_ONLY_CREDIT_CAPACITY', 'checks': results, 'machines_created': 0, 'b2_egress_gate_approved': os.environ.get('B2_EGRESS_APPROVAL_STATE') == 'true'}, sort_keys=True))
           if any(r['status'] != 'ok' for r in results.values()):
               raise SystemExit('Credit or capacity check unavailable')
           PY
