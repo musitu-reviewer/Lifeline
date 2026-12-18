@@ -23,5 +23,230 @@ jobs:
           python3 -m py_compile ci/cross_runner_recovery.py ci/native_recovery_attachments.py ci/verify_native_imports.py
           bash -n ci/native-erpnext-smoke.sh
           sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
-          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography python3-yaml
           /usr/bin/python3 ci/test_cross_runner_crypto.py
+      - name: Verify offline native recovery script and workflow structure
+        run: |
+          set -euo pipefail
+          bash -n ci/qualify_exact_pair_cross_runner.sh
+          /usr/bin/python3 - <<'PY'
+          import pathlib,re,subprocess,yaml
+          w=yaml.load(pathlib.Path(".github/workflows/hospitality-v4-exact-pair-cross-runner.yml").read_text(),Loader=yaml.BaseLoader)
+          j=w["jobs"]["exact_native_recovery"]
+          assert "LIFELINE_B2_RECOVERY_EGRESS_APPROVED" in j["if"] and "[lifeline-exact-pair-recovery]" in j["if"] and "container" not in j
+          assert j["environment"]=="Backup"
+          assert j["strategy"]["matrix"]["role"]==["source","recipient"]
+          for job in w["jobs"].values():
+              for step in job["steps"]:
+                  if "run" in step:
+                      subprocess.run(["bash","-n"],input=re.sub(r"\$\{\{.*?\}\}","EXPRESSION",step["run"],flags=re.S),text=True,check=True)
+          print("Two-runner recovery workflow structure and shell syntax: PASS")
+          PY
+  exact_native_recovery:
+    needs: regression
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-exact-pair-cross-runner-20261218' && vars.LIFELINE_B2_RECOVERY_EGRESS_APPROVED == 'true' && contains(github.event.head_commit.message, '[lifeline-exact-pair-recovery]')
+    runs-on: ubuntu-24.04
+    environment: Backup
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        role: [source, recipient]
+    env:
+      LIFELINE_RECOVERY_ROLE: ${{ matrix.role }}
+      LIFELINE_RUNTIME_MODE: ubuntu-combined
+      LIFELINE_QUALIFICATION_MODE: cross-runner-${{ matrix.role }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact context and install signed recovery utilities
+        run: |
+          set -euo pipefail
+          python3 ci/github_qualification_context.py native-runtime
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o Acquire::AllowUnauthenticated=false install -y --no-install-recommends restic python3-cryptography
+          /usr/bin/python3 ci/test_cross_runner_crypto.py
+      - name: Admit existing authenticated B2 receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17235915825 | jq -e '.workflow_run.id==50315378845 and .expired==false and .digest=="sha256:e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50315378845
+          name: b2-reconciled-runtime-evidence-50315378845-1
+          path: baseline-evidence
+      - name: Authenticate existing pair with read-only recovery
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd baseline-evidence && sha256sum -c SHA256SUMS)
+          target=$(mktemp -d "$RUNNER_TEMP/lifeline-retained-pair.XXXXXXXX")
+          printf 'LIFELINE_RESTORED_PAIR=%s\n' "$target" >> "$GITHUB_ENV"
+          python3 - "$target" <<'PY'
+          import json,pathlib,sys
+          sys.path.insert(0,"ci")
+          from full_runtime_rollback_gate import qualify
+          from b2_runtime_pair import recover_pair
+          from b2_runtime_custody import remote_command
+          p=pathlib.Path("baseline-evidence")
+          r,a,b=[json.loads((p/n).read_text()) for n in ("b2-runtime-retention.json","runtime-package-rehearsal.json","authenticated-restore.json")]
+          qualify(r,a,b)
+          assert r["snapshot_id"]=="035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3"
+          assert r["package_sha256"]=="8df4a49ec0153d57b25d9df8a43c23810449e283ae7ba3277c1999cd3aa33142"
+          result=recover_pair(remote_command(timeout=5400,read_only=True),r,sys.argv[1])
+          qualify(r,a,result)
+          print(json.dumps(result,sort_keys=True))
+          PY
+      - name: Reimport exact images with no original registration
+        run: |
+          set -euo pipefail
+          case "$LIFELINE_RESTORED_PAIR" in "$RUNNER_TEMP"/lifeline-retained-pair.*) ;; *) exit 1;; esac
+          app=$(jq -er '.app_image_id' baseline-evidence/b2-runtime-retention.json)
+          model=$(jq -er '.model_image_id' baseline-evidence/b2-runtime-retention.json)
+          for i in "$app" "$model"; do
+            if docker image inspect "$i" >/dev/null 2>&1; then exit 1; fi
+          done
+          unzip -p "$LIFELINE_RESTORED_PAIR/internal-pair.zip" runtime-image.tar.gz | gzip -dc | docker load
+          unzip -p "$LIFELINE_RESTORED_PAIR/internal-pair.zip" tari-image.tar.gz | gzip -dc | docker load
+          for i in "$app" "$model"; do test "$(docker image inspect --format '{{.Id}}' "$i")" = "$i"; done
+          rm -rf "$LIFELINE_RESTORED_PAIR"
+      - name: Generate recipient-only ephemeral key
+        if: matrix.role == 'recipient'
+        run: /usr/bin/python3 ci/cross_runner_recovery.py prepare-recipient
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: matrix.role == 'recipient'
+        with:
+          name: cross-recovery-recipient-public-${{ github.run_id }}-${{ github.run_attempt }}
+          path: recipient-public/recipient.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for recipient public key
+        if: matrix.role == 'source'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 ci/cross_runner_recovery.py wait-public
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.role == 'source'
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: ${{ github.run_id }}
+          name: cross-recovery-recipient-public-${{ github.run_id }}-${{ github.run_attempt }}
+          path: recipient-public
+      - name: Create and encrypt committed native financial fixture
+        if: matrix.role == 'source'
+        run: bash ci/qualify_exact_pair_cross_runner.sh baseline-evidence/b2-runtime-retention.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: matrix.role == 'source'
+        with:
+          name: cross-recovery-encrypted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: encrypted-transfer/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for authenticated encrypted backup
+        if: matrix.role == 'recipient'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 ci/cross_runner_recovery.py wait-encrypted
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.role == 'recipient'
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: ${{ github.run_id }}
+          name: cross-recovery-encrypted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: encrypted-transfer
+      - name: Restore on separate runner and verify independent native ledger
+        if: matrix.role == 'recipient'
+        run: bash ci/qualify_exact_pair_cross_runner.sh baseline-evidence/b2-runtime-retention.json
+      - name: Remove recipient key and disposable local archive
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ "$LIFELINE_RECOVERY_ROLE" = recipient ]; then /usr/bin/python3 ci/cross_runner_recovery.py cleanup; fi
+          case "${LIFELINE_RESTORED_PAIR:-}" in "$RUNNER_TEMP"/lifeline-retained-pair.*) rm -rf "$LIFELINE_RESTORED_PAIR";; '') ;; *) exit 1;; esac
+      - name: Hash bounded native metadata evidence
+        if: always()
+        run: |
+          if [ -d native-evidence ]; then
+            (cd native-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: cross-recovery-evidence-${{ matrix.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  consolidate:
+    needs: exact_native_recovery
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-exact-pair-cross-runner-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cross-recovery-evidence-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-recovery-input/source
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cross-recovery-evidence-recipient-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-recovery-input/recipient
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50315378845
+          name: b2-reconciled-runtime-evidence-50315378845-1
+          path: baseline-evidence
+      - name: Verify exact source and recipient hosted jobs and native evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir cross-recovery-report
+          python3 ci/verify_cross_runner_recovery.py cross-recovery-input cross-recovery-report/native.json
+          python3 - <<'PY'
+          import json,pathlib,sys
+          sys.path.insert(0,"ci")
+          from exact_pair_recovery import reconcile
+          r=json.loads(pathlib.Path("baseline-evidence/b2-runtime-retention.json").read_text())
+          s=json.loads(pathlib.Path("cross-recovery-report/native.json").read_text())
+          phases=[]
+          for role in ("source","recipient"):
+              p=pathlib.Path("cross-recovery-input")/role
+              x=json.loads((p/"exact-pair-phase.json").read_text())
+              y=json.loads((p/("source-transfer.json" if role=="source" else "recipient-restore.json")).read_text())
+              assert x["runner_fingerprint"]==y[role+"_runner"]
+              x["job_id"]=s[role+"_job"]
+              phases.append(x)
+          result=reconcile(r,s,*phases)
+          pathlib.Path("cross-recovery-report/report.json").write_text(json.dumps(result,sort_keys=True)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+          (cd cross-recovery-report && sha256sum *.json > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: cross-recovery-consolidated-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cross-recovery-report/
+          if-no-files-found: error
+          retention-days: 14
