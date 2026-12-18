@@ -20,7 +20,7 @@ jobs:
         run: |
           set -eu
           python3 - <<'PY'
-          import json, os, re, urllib.request, urllib.error
+          import json, os, re, urllib.request, urllib.error, urllib.parse
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
@@ -38,6 +38,20 @@ jobs:
                   if not isinstance(data, dict):
                       raise ValueError('Unexpected response')
                   return response.status, data
+          def admit_origin(sid, value):
+              u = urllib.parse.urlsplit(value)
+              if (u.scheme != 'https' or re.fullmatch(r'api-'+re.escape(sid)+r'\.(?:h[0-9]{1,3}\.)?sb\.mtm\.sh', u.hostname or '') is None or u.port not in (None, 443) or u.username is not None or u.password is not None or u.path.rstrip('/') != '/v1' or u.query or u.fragment):
+                  raise ValueError('Data-plane origin admission failed')
+              return urllib.parse.urlunsplit(('https', u.hostname, '/v1', '', ''))
+          fixture = 'sbx-fixture'
+          assert admit_origin(fixture, 'https://api-sbx-fixture.sb.mtm.sh/v1') == 'https://api-sbx-fixture.sb.mtm.sh/v1'
+          assert admit_origin(fixture, 'https://api-sbx-fixture.h12.sb.mtm.sh/v1') == 'https://api-sbx-fixture.h12.sb.mtm.sh/v1'
+          for bad in ('https://api-sbx-other.h12.sb.mtm.sh/v1', 'https://api-sbx-fixture.h12.sb.mtm.sh.example.org/v1', 'http://api-sbx-fixture.h12.sb.mtm.sh/v1', 'https://user@api-sbx-fixture.h12.sb.mtm.sh/v1', 'https://api-sbx-fixture.h12.sb.mtm.sh:444/v1', 'https://api-sbx-fixture.h12.sb.mtm.sh/v1?x=1', 'https://api-sbx-fixture.h12.sb.mtm.sh/other'):
+              try:
+                  admit_origin(fixture, bad)
+              except ValueError:
+                  continue
+              raise SystemExit('Origin rejection regression')
           root = 'https://api.maritime.sh'
           auth = {'Authorization': 'Bearer ' + key}
           name = 'lifeline-capability-' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']
@@ -49,16 +63,24 @@ jobs:
               if status != 200 or not all(type(x) is int and x >= 0 for x in (credit,used,overage)) or overage != 0 or credit-used < 100:
                   raise ValueError('Credit admission failed')
               r['billing'] = 'PASS'
+              status, inventory = request(root + '/api/sandboxes/ephemeral', auth)
+              existing = inventory.get('sandboxes')
+              if status != 200 or not isinstance(existing, list) or inventory.get('nextCursor') or any(isinstance(v, dict) and str(v.get('name', '')).startswith('lifeline-') for v in existing):
+                  raise ValueError('Existing or incomplete Lifeline VM inventory')
               status, box = request(root + '/api/sandboxes/ephemeral', {**auth, 'Idempotency-Key': name}, 'POST', {'name': name, 'size': 'large', 'idleMinutes': 1, 'timeLimitMinutes': 5, 'onIdle': 'kill'}, timeout=45)
               sid = box.get('id')
-              if status not in (200,201) or not isinstance(sid,str) or re.fullmatch(r'sbx-[a-z0-9-]{1,80}',sid) is None or box.get('name') != name:
+              if status != 201 or not isinstance(sid,str) or re.fullmatch(r'sbx-[a-z0-9-]{1,80}',sid) is None or box.get('name') != name:
                   raise ValueError('Machine ownership admission failed')
               owned = sid
               r['create'] = 'PASS'
-              expected = 'https://api-' + sid + '.sb.mtm.sh/v1'
+              if box.get('state') != 'running' or box.get('resources', {}).get('vcpu') != 8 or box.get('resources', {}).get('memoryMib') != 16384 or box.get('resources', {}).get('diskGib') != 125:
+                  raise ValueError('Unexpected VM allocation')
+              expected = admit_origin(sid, box.get('dataPlaneUrl', ''))
               token = box.get('secret')
-              if box.get('dataPlaneUrl') != expected or not isinstance(token,str) or not token or '\n' in token or '\r' in token:
-                  raise ValueError('Data-plane origin admission failed')
+              if not isinstance(token,str) or not token or '\n' in token or '\r' in token:
+                  raise ValueError('Data-plane credential unavailable')
+              r['origin'] = 'PASS_VM_IDENTITY_BOUND'
+              r['resources'] = {'vcpu': 8, 'memoryMib': 16384, 'diskGib': 125}
               cmd = """set -eu
           arch=$(uname -m)
           printf 'ARCH=%s\n' "$arch"
@@ -66,13 +88,39 @@ jobs:
             if command -v "$tool" >/dev/null 2>&1; then printf 'TOOL_%s=YES\n' "$tool"; else printf 'TOOL_%s=NO\n' "$tool"; fi
           done
           if command -v docker >/dev/null 2>&1 && timeout 10 docker info >/dev/null 2>&1; then echo DOCKER_DAEMON=YES; else echo DOCKER_DAEMON=NO; fi
-          if command -v unshare >/dev/null 2>&1 && unshare --mount --propagation private true >/dev/null 2>&1; then echo PRIVATE_NAMESPACE=YES; else echo PRIVATE_NAMESPACE=NO; fi
+          if [ "$(id -u)" = 0 ]; then admin=; elif sudo -n true >/dev/null 2>&1; then admin='sudo -n'; else exit 41; fi
+          umask 077
+          work=$(mktemp -d /tmp/lifeline-mount.XXXXXXXX)
+          trap 'rmdir "$work" 2>/dev/null || true' EXIT
+          parent=$(readlink /proc/self/ns/mnt)
+          if findmnt -n --mountpoint "$work" >/dev/null 2>&1; then exit 42; fi
+          $admin unshare --mount --propagation private sh -eu -c '
+            work=$1
+            parent=$2
+            test "$(readlink /proc/self/ns/mnt)" != "$parent"
+            echo PRIVATE_NAMESPACE=YES
+            trap '\''if findmnt -n --mountpoint "$work" >/dev/null 2>&1; then umount "$work"; fi'\'' EXIT
+            mount -t tmpfs -o size=1m,nosuid,nodev,noexec tmpfs "$work"
+            test "$(findmnt -n --mountpoint "$work" -o FSTYPE)" = tmpfs
+            options=$(findmnt -n --mountpoint "$work" -o OPTIONS)
+            for opt in nosuid nodev noexec; do case ",$options," in *,"$opt",*) ;; *) exit 43;; esac; done
+            echo MOUNT=YES
+            printf lifeline-isolated-mount-fixture > "$work/marker"
+            test "$(cat "$work/marker")" = lifeline-isolated-mount-fixture
+            echo READBACK=YES
+            umount "$work"
+            test ! -e "$work/marker"
+            echo UNMOUNT=YES
+          ' sh "$work" "$parent"
+          if findmnt -n --mountpoint "$work" >/dev/null 2>&1; then exit 44; fi
+          test ! -e "$work/marker"
+          echo PARENT_NAMESPACE_UNCHANGED=YES
           """
-              status, result = request(expected + '/commands', {'X-Maritime-Token': token}, 'POST', {'cmd':cmd}, timeout=30)
+              status, result = request(expected + '/commands', {'X-Maritime-Token': token}, 'POST', {'cmd':cmd, 'timeoutSeconds':30}, timeout=45)
               output = result.get('stdout')
               if status != 200 or result.get('exitCode') != 0 or not isinstance(output,str):
                   raise ValueError('Capability execution unsuccessful')
-              allowed = {'ARCH','DOCKER_DAEMON','PRIVATE_NAMESPACE','TOOL_docker','TOOL_qemu-system-x86_64','TOOL_unshare','TOOL_mount','TOOL_umount','TOOL_findmnt'}
+              allowed = {'ARCH','DOCKER_DAEMON','PRIVATE_NAMESPACE','TOOL_docker','TOOL_qemu-system-x86_64','TOOL_unshare','TOOL_mount','TOOL_umount','TOOL_findmnt','MOUNT','READBACK','UNMOUNT','PARENT_NAMESPACE_UNCHANGED'}
               checks = {}
               for line in output.splitlines():
                   k,sep,v = line.partition('=')
@@ -80,8 +128,11 @@ jobs:
                       checks[k] = v
               if set(checks) != allowed:
                   raise ValueError('Incomplete capability evidence')
-              r['probe'] = 'PASS'
               r['checks'] = checks
+              if checks['ARCH'] != 'x86_64' or any(checks[k] != 'YES' for k in ('PRIVATE_NAMESPACE','MOUNT','READBACK','UNMOUNT','PARENT_NAMESPACE_UNCHANGED')):
+                  raise ValueError('Isolated native mount capability failed')
+              r['probe'] = 'PASS'
+              r['scope'] = 'SYNTHETIC_GUEST_MOUNT_NOT_COMPLETE_IMAGE'
           except urllib.error.HTTPError as exc:
               r['failure'] = 'http_' + str(exc.code)
           except Exception:
