@@ -14,7 +14,7 @@ def digest(data):
     return 'sha256:' + hashlib.sha256(data).hexdigest()
 
 
-def make_archive(path, *, wrong_layer=False, missing_layer=False, duplicate_manifest=False, compressed_layer=False, label="app"):
+def make_archive(path, *, wrong_layer=False, missing_layer=False, duplicate_manifest=False, compressed_layer=False, label="app", tag="lifeline-test:qualification"):
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode='w') as t:
         data = ('synthetic image layer '+label+'\n').encode()
@@ -29,7 +29,7 @@ def make_archive(path, *, wrong_layer=False, missing_layer=False, duplicate_mani
     if compressed_layer:
         actual = gzip.compress(actual, mtime=0)
     layer_name = 'blobs/sha256/' + digest(actual).split(':')[1]
-    manifest = json.dumps([{'Config':name,'RepoTags':['lifeline-test:qualification'],'Layers':[layer_name]}]).encode()
+    manifest = json.dumps([{'Config':name,'RepoTags':[tag],'Layers':[layer_name]}]).encode()
     files = [(name,config), ('manifest.json',manifest)]
     if not missing_layer:
         files.append((layer_name,actual))

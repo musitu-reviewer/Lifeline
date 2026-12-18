@@ -10,7 +10,7 @@ except ImportError:
 class LocalImporter(unittest.TestCase):
     def prepare(self,root):
         src=root/"source";src.mkdir()
-        DeliveryArchiveGate().inputs(src)
+        DeliveryArchiveGate().inputs(src,app_tag="lifeline-test-app:qualification",model_tag="lifeline-test-model:qualification")
         package=root/"internal-pair.zip"
         manifest=stage(src,package);package.chmod(0o600)
         receipt={"classification":"SCOPED_ENCRYPTED_B2_RUNTIME_PAIR_NOT_RELEASE","encrypted_backup":"PASS","remote_archive_readback":"PASS","release_authorized":False,"snapshot_id":"a"*64,"package_bytes":package.stat().st_size,"package_sha256":hashlib.sha256(package.read_bytes()).hexdigest(),"app_image_id":manifest["app_image_id"],"model_image_id":manifest["model_image_id"],"archive_files":{k:manifest["files"][k] for k in ("runtime-image.tar.gz","tari-image.tar.gz")}}
@@ -36,7 +36,7 @@ class LocalImporter(unittest.TestCase):
             clean={"images":set(),"tags":set(),"containers":0,"volumes":0}
             for changed in (dict(r,package_sha256="0"*64),dict(r,app_image_id="sha256:"+"0"*64),dict(r,release_authorized=True)):
                 with self.assertRaises(ValueError):import_pair(p,changed,lambda:clean,load)
-            for inv in (dict(clean,images={r["app_image_id"]}),dict(clean,tags={"lifeline-test:qualification"}),dict(clean,containers=1),dict(clean,volumes=1)):
+            for inv in (dict(clean,images={r["app_image_id"]}),dict(clean,tags={"lifeline-test-app:qualification"}),dict(clean,containers=1),dict(clean,volumes=1)):
                 with self.assertRaises(ValueError):import_pair(p,r,lambda:inv,load)
             self.assertEqual(calls,[])
 if __name__=="__main__":unittest.main()

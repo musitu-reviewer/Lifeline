@@ -8,10 +8,10 @@ from test_verify_delivery_image_archive import make_archive
 
 
 class DeliveryArchiveGate(unittest.TestCase):
-    def inputs(self, root, bogus=False):
+    def inputs(self, root, bogus=False, app_tag="lifeline-test:qualification", model_tag="lifeline-test:qualification"):
         app, model = root/'runtime-image.tar.gz', root/'tari-image.tar.gz'
-        app_id = make_archive(app, label='app')
-        model_id = make_archive(model, label='model')
+        app_id = make_archive(app, label='app', tag=app_tag)
+        model_id = make_archive(model, label='model', tag=model_tag)
         if bogus:
             app.write_bytes(b'not a Docker archive, but its outer hash is correct')
         (root/'NOTICE.txt').write_text('Unreviewed synthetic notice only')
