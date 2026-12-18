@@ -6,7 +6,7 @@ credentials, plaintext SQL dumps or private recipient keys are uploaded.
 import argparse,base64,hashlib,json,os,re,secrets,socket,subprocess,tempfile,time,urllib.parse,urllib.request
 from pathlib import Path
 from cross_runner_crypto import generate_recipient,seal,unseal,canonical,MAX_PAYLOAD
-from github_qualification_context import native_runtime
+from github_qualification_context import native_runtime, EXACT_RECOVERY_WORKFLOW, validate_exact_recovery
 from cross_runner_site_files import snapshot,prepare as prepare_files,restore as restore_files,manifest_sha
 
 DB="lifeline_cross_restore"
@@ -23,8 +23,11 @@ def runner():
     require(bool(name),"Hosted runner identity unavailable")
     return sha((name+"\0"+socket.gethostname()).encode())
 def admitted(role):
-    require(os.environ.get("GITHUB_WORKFLOW")==WORKFLOW and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("LIFELINE_RECOVERY_ROLE")==role and role in ("source","recipient"),"Exact synthetic recovery matrix role required")
-    require(native_runtime(os.environ)=="/home/frappe/frappe-bench","Publisher fixture only")
+    require(os.environ.get("LIFELINE_RECOVERY_ROLE")==role and role in ("source","recipient"),"Exact synthetic recovery matrix role required")
+    if os.environ.get("GITHUB_WORKFLOW")==EXACT_RECOVERY_WORKFLOW:
+        require(validate_exact_recovery(os.environ)==role and native_runtime(os.environ)=="/work/bench","Exact retained pair fixture required")
+    else:
+        require(os.environ.get("GITHUB_WORKFLOW")==WORKFLOW and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and native_runtime(os.environ)=="/home/frappe/frappe-bench","Publisher fixture only")
     return Path(os.environ["GITHUB_WORKSPACE"]).resolve()
 def keyfile():
     p=Path(os.environ["RUNNER_TEMP"]).resolve()
@@ -89,7 +92,7 @@ def fixture(a,role):
     w=a.work.resolve()
     require(w.parent==Path("/tmp") and w.name.startswith("lifeline-native.") and w.is_dir(),"Exact disposable work directory required")
     cfgpath=a.config.resolve()
-    require(cfgpath==Path("/home/frappe/frappe-bench/sites/lifeline-v4.test/site_config.json") and not a.config.is_symlink(),"Exact synthetic site config required")
+    require(cfgpath==Path(native_runtime(os.environ))/"sites"/SITE/"site_config.json" and not a.config.is_symlink(),"Exact synthetic site config required")
     cfg=read_json(cfgpath)
     require(type(cfg.get("lifeline_synthetic_demo")) is int and cfg["lifeline_synthetic_demo"]==1 and cfg.get("db_name")==DB and cfg.get("db_user",DB)==DB and cfg.get("db_host")=="127.0.0.1" and int(cfg.get("db_port",0))==13306,"Exact disposable local database required")
     require(cfg.get("lifeline_accounting_fixture",{}).get("company")=="LIFELINE SYNTHETIC","Synthetic company required")

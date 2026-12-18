@@ -13,9 +13,12 @@ def main():
     if bench=="/home/frappe/frappe-bench":
         require(os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 separate runner synthetic recovery" and os.environ.get("LIFELINE_RECOVERY_ROLE")==expected_role,"Exact separate runner role required")
     else:
+        from github_qualification_context import EXACT_RECOVERY_WORKFLOW,validate_exact_recovery
         mode=os.environ.get("LIFELINE_QUALIFICATION_MODE","financial")
+        if os.environ.get("GITHUB_WORKFLOW")==EXACT_RECOVERY_WORKFLOW:
+            require(validate_exact_recovery(os.environ)==expected_role,"Exact retained recovery role required")
         allowed=("financial","full-transition-prior") if a.phase=="seed" else ("financial","full-transition-prior","full-transition-target","full-transition-rollback")
-        require(bench=="/work/bench" and mode in allowed,"Exact combined financial fixture required")
+        require(bench=="/work/bench" and (mode in allowed or (os.environ.get("GITHUB_WORKFLOW")==EXACT_RECOVERY_WORKFLOW and mode=="cross-runner-"+expected_role)),"Exact combined financial fixture required")
     require(a.sites_path.resolve()==pathlib.Path(bench)/"sites","Exact fixture required")
     require(a.state.name=="durability-state.json" and a.state.parent.name=="durable" and a.state.parent.parent.name.startswith("lifeline-native."),"Exact disposable state required")
     state=json.loads(a.state.read_text());invoice=state["invoice"]["invoice_id"]

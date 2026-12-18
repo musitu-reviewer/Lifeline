@@ -30,7 +30,8 @@ def main():
     source=pathlib.Path(sys.argv[1]).resolve()
     bench=pathlib.Path("/home/frappe/frappe-bench")
     if os.environ.get("LIFELINE_RUNTIME_MODE")=="ubuntu-combined":
-        require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY_ID")=="1498891738" and os.environ.get("GITHUB_JOB")=="exact_python_install" and os.environ.get("GITHUB_WORKFLOW")=="Hospitality V4 Ubuntu patched service image integration","Exact combined qualification context required")
+        from github_qualification_context import native_runtime
+        require(native_runtime(os.environ)=="/work/bench","Exact combined qualification context required")
         bench=pathlib.Path("/work/bench")
     require(source==bench/"apps/lifeline_hospitality/lifeline_hospitality","Wrong application source root")
     package=importlib.import_module("lifeline_hospitality")
