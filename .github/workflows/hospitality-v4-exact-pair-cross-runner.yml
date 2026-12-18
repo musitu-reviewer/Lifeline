@@ -1,0 +1,18 @@
+name: Hospitality V4 retained exact pair separate runner recovery
+on:
+  push:
+    branches: [qualification/phase1-exact-pair-cross-runner-20261218]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-exact-pair-cross-runner-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test exact retained pair recovery admission
+        run: python3 -m unittest discover -s ci -p test_exact_pair_recovery.py -v
