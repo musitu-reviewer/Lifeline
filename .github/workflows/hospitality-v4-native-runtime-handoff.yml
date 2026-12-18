@@ -2,7 +2,7 @@ name: Hospitality V4 native runtime transition handoff regression
 on:
   push:
     branches: [qualification/phase1-native-runtime-handoff-20261218]
-    paths: ['ci/native_runtime_handoff.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
+    paths: ['ci/native_runtime_handoff.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
 permissions:
   contents: read
 jobs:
@@ -20,3 +20,15 @@ jobs:
           sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography
       - name: Verify authenticated native transition payload
         run: /usr/bin/python3 -m unittest discover -s ci -p test_native_runtime_handoff.py -v
+      - name: Check native transition integration and syntax
+        run: |
+          set -euo pipefail
+          bash -n ci/native-erpnext-smoke.sh ci/native-full-runtime-transition.sh
+          /usr/bin/python3 -m py_compile ci/native_runtime_handoff.py ci/native_runtime_transition_readback.py ci/native_recovery_attachments.py
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          s=Path("ci/native-erpnext-smoke.sh").read_text()
+          assert s.count("full-transition-prior|full-transition-target|full-transition-rollback")==3
+          assert s.index("--db-name lifeline_full_transition")<s.index("as_frappe bench new-site")<s.index('source "$repo/ci/native-full-runtime-transition.sh"')
+          print("Native transition role integration: PASS")
+          PY

@@ -16,7 +16,7 @@ app_user=frappe
 if [ "$runtime_mode" = ubuntu-combined ]; then
   app_user=lifeline
   case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
-    financial|tari-gateway|scheduler-lifecycle|banking-reconciliation|flow-native) ;;
+    financial|tari-gateway|scheduler-lifecycle|banking-reconciliation|flow-native|full-transition-prior|full-transition-target|full-transition-rollback) ;;
     *) exit 1;;
   esac
   test "$(readlink -f "$bench_dir/env")" = /work/qualified-venv
@@ -207,6 +207,12 @@ fi
 for key in redis_cache redis_queue redis_socketio; do as_frappe bench set-config -g "$key" redis://127.0.0.1:16379; done
 site_db_args=()
 case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
+  full-transition-prior|full-transition-target|full-transition-rollback)
+    test "$runtime_mode" = ubuntu-combined
+    test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 Ubuntu patched service image integration'
+    test "${LIFELINE_QUALIFICATION_MODE}" = "full-transition-${LIFELINE_TRANSITION_ROLE}"
+    site_db_args=(--db-name lifeline_full_transition)
+    ;;
   cross-runner-source|cross-runner-recipient)
     test "$runtime_mode" = publisher
     test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 separate runner synthetic recovery'
@@ -247,6 +253,12 @@ if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = tari-gateway ]; then
   source "$repo/ci/native-tari-gateway.sh"
   exit 0
 fi
+case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
+  full-transition-prior|full-transition-target|full-transition-rollback)
+    source "$repo/ci/native-full-runtime-transition.sh"
+    exit 0
+    ;;
+esac
 if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = installation-rehearsal ]; then
   source "$repo/ci/native-installation-rehearsal.sh"
   exit 0
