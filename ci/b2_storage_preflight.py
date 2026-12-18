@@ -57,7 +57,8 @@ def aws_call(url,region,operation):
 
 if __name__=="__main__":
     try:
-        require(all(os.environ.get(n) for n in ("B2_KEY_ID","B2_APPLICATION_KEY","B2_S3_ENDPOINT","RESTIC_PASSWORD")),"Required backup secrets not configured for this runner")
+        missing=[n for n in ("B2_KEY_ID","B2_APPLICATION_KEY","B2_S3_ENDPOINT","RESTIC_PASSWORD") if not os.environ.get(n)]
+        require(not missing,"Required backup secret names unavailable to runner: "+", ".join(missing))
         result=admission(os.environ["B2_S3_ENDPOINT"],aws_call)
         print(json.dumps(result,sort_keys=True))
     except (ValueError,OSError,KeyError,TypeError):
