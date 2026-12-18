@@ -97,11 +97,31 @@ jobs:
   exact_python_install:
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216'
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 180
+    environment: Backup
+    env:
+      LIFELINE_RETAIN_B2: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[lifeline-b2-retention]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Admit bounded initial B2 retention
+        if: env.LIFELINE_RETAIN_B2 == 'true'
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 ci/b2_storage_preflight.py | tee "$RUNNER_TEMP/lifeline-b2-admission.json"
+          jq -e '.private_bucket=="PASS" and .server_side_encryption=="PASS" and .stored_version_bytes<=10000000' "$RUNNER_TEMP/lifeline-b2-admission.json" >/dev/null
+      - name: Install signed distribution Restic for retention
+        if: env.LIFELINE_RETAIN_B2 == 'true'
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+          python3 -m unittest discover -s ci -p test_b2_runtime_pair.py -v
       - name: Require successful authenticated publisher admission
         env:
           GH_TOKEN: ${{ github.token }}
@@ -642,7 +662,48 @@ jobs:
           fi
           # Export rehearsal runs only after ALL current-image gates pass.
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
-          bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
+          if [ "$LIFELINE_RETAIN_B2" = true ]; then
+            handoff=$(mktemp -d "$RUNNER_TEMP/lifeline-runtime-handoff.XXXXXXXX")
+            printf 'LIFELINE_PRIVATE_HANDOFF=%s\n' "$handoff" >> "$GITHUB_ENV"
+            # Build scratch has completed its purpose; retain only the exact
+            # qualified images and bounded metadata for the archive rehearsal.
+            rm -rf "$work"
+            bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")" "$handoff"
+          else
+            bash ci/qualify_final_runtime_package.sh "$out" "$(cat "$out/combined-image-id.txt")"
+          fi
+      - name: Retain accepted runtime pair in owner-selected encrypted B2 repository
+        if: env.LIFELINE_RETAIN_B2 == 'true'
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$LIFELINE_PRIVATE_HANDOFF" in "$RUNNER_TEMP"/lifeline-runtime-handoff.*) ;; *) exit 1;; esac
+          scratch=$(mktemp -d "$RUNNER_TEMP/lifeline-b2-stage.XXXXXXXX")
+          rmdir "$scratch"
+          python3 ci/b2_runtime_pair.py retain "$LIFELINE_PRIVATE_HANDOFF" "$scratch" > "$RUNNER_TEMP/lifeline-b2-receipt.json"
+          cp "$RUNNER_TEMP/lifeline-b2-receipt.json" python-integration-evidence/b2-runtime-retention.json
+          cat "$RUNNER_TEMP/lifeline-b2-receipt.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: env.LIFELINE_RETAIN_B2 == 'true'
+        with:
+          name: b2-runtime-retention-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: python-integration-evidence/b2-runtime-retention.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove private runtime handoff from disposable source runner
+        if: always() && env.LIFELINE_RETAIN_B2 == 'true'
+        run: |
+          set -euo pipefail
+          case "${LIFELINE_PRIVATE_HANDOFF:-}" in
+            "$RUNNER_TEMP"/lifeline-runtime-handoff.*) rm -rf "$LIFELINE_PRIVATE_HANDOFF";;
+            '') ;;
+            *) exit 1;;
+          esac
       - name: Remove temporary registry authentication
         if: always()
         shell: bash
@@ -666,5 +727,77 @@ jobs:
         with:
           name: ubuntu-patched-image-${{ github.run_id }}-${{ github.run_attempt }}
           path: python-integration-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  b2_independent_restore:
+    needs: exact_python_install
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/integration/hospitality-v4-github-20261216' && github.event_name == 'push' && contains(github.event.head_commit.message, '[lifeline-b2-retention]')
+    runs-on: ubuntu-24.04
+    environment: Backup
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install signed distribution Restic
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: b2-runtime-retention-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: b2-retention-receipt
+      - name: Recover authenticated exact archives from B2 without original source payload
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          target=$(mktemp -d "$RUNNER_TEMP/lifeline-b2-restored.XXXXXXXX")
+          printf 'LIFELINE_B2_RESTORED=%s\n' "$target" >> "$GITHUB_ENV"
+          mkdir b2-recovery-evidence
+          python3 ci/b2_runtime_pair.py recover b2-retention-receipt/b2-runtime-retention.json "$target" | tee b2-recovery-evidence/authenticated-restore.json
+      - name: Reimport both recovered images into fresh runner and exercise offline application
+        run: |
+          set -euo pipefail
+          case "$LIFELINE_B2_RESTORED" in "$RUNNER_TEMP"/lifeline-b2-restored.*) ;; *) exit 1;; esac
+          app=$(jq -er '.app_image_id' b2-recovery-evidence/authenticated-restore.json)
+          model=$(jq -er '.model_image_id' b2-recovery-evidence/authenticated-restore.json)
+          for image in "$app" "$model"; do
+            if docker image inspect "$image" >/dev/null 2>&1; then
+              echo 'Unexpected preexisting runtime image' >&2
+              exit 1
+            fi
+          done
+          unzip -p "$LIFELINE_B2_RESTORED/internal-pair.zip" runtime-image.tar.gz | gzip -dc | docker load
+          unzip -p "$LIFELINE_B2_RESTORED/internal-pair.zip" tari-image.tar.gz | gzip -dc | docker load
+          test "$(docker image inspect --format '{{.Id}}' "$app")" = "$app"
+          test "$(docker image inspect --format '{{.Id}}' "$model")" = "$model"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$app" -ec 'test "$(id -u)" != 0; python -m pip check; python -c "import frappe,erpnext,lifeline_hospitality,cv2"; /work/bench-venv/bin/bench --version; node --version; yarn --version; restic version; mariadb --version; redis-server --version' > b2-recovery-evidence/offline-app-smoke.txt
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh "$model" -ec 'test "$(id -u)" != 0; sha256sum /opt/llama-server /model.gguf' > b2-recovery-evidence/offline-model-payload.txt
+          jq -n --arg app "$app" --arg model "$model" '{classification:"SCOPED_B2_FRESH_RUNNER_RUNTIME_REIMPORT_NOT_RELEASE",app_image_id:$app,model_image_id:$model,original_images_absent_before_load:true,exact_reimport:"PASS",offline_app_smoke:"PASS",offline_model_payload:"PASS",native_financial_restore:"NOT_RUN",full_runtime_upgrade_rollback:"NOT_RUN",physical_independent_host:"NOT_ESTABLISHED",release_authorized:false}' | tee b2-recovery-evidence/runtime-reimport.json
+      - name: Remove recovered private package
+        if: always()
+        run: |
+          set -euo pipefail
+          case "${LIFELINE_B2_RESTORED:-}" in
+            "$RUNNER_TEMP"/lifeline-b2-restored.*) rm -rf "$LIFELINE_B2_RESTORED";;
+            '') ;;
+            *) exit 1;;
+          esac
+      - name: Hash bounded recovery evidence
+        if: always()
+        run: |
+          if [ -d b2-recovery-evidence ]; then
+            (cd b2-recovery-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: b2-runtime-recovery-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: b2-recovery-evidence/
           if-no-files-found: error
           retention-days: 14
