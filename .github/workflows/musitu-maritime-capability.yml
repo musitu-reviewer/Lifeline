@@ -1,0 +1,99 @@
+name: LIFELINE Maritime isolated VM capability
+on:
+  push:
+    branches: [musitu/engineering-bootstrap]
+    paths: ['.github/workflows/musitu-maritime-capability.yml']
+permissions: {}
+concurrency:
+  group: musitu-maritime-capability
+  cancel-in-progress: false
+jobs:
+  capability:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/musitu/engineering-bootstrap' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Bounded disposable capability probe
+        env:
+          MARITIME_READ_KEY: ${{ secrets.MARITIME_SANDBOXES_API_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          key = os.environ.get('MARITIME_READ_KEY', '')
+          if not key or '\n' in key or '\r' in key:
+              raise SystemExit('Missing credential configuration')
+          def request(url, headers, method='GET', body=None, timeout=25):
+              req = urllib.request.Request(url, headers={**headers, 'Accept': 'application/json', 'Content-Type': 'application/json'}, data=None if body is None else json.dumps(body).encode(), method=method)
+              with opener.open(req, timeout=timeout) as response:
+                  raw = response.read(1048577)
+                  if len(raw) > 1048576:
+                      raise ValueError('Oversized response')
+                  data = json.loads(raw)
+                  if not isinstance(data, dict):
+                      raise ValueError('Unexpected response')
+                  return response.status, data
+          root = 'https://api.maritime.sh'
+          auth = {'Authorization': 'Bearer ' + key}
+          name = 'lifeline-capability-' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']
+          r = {'classification': 'LIFELINE_DISPOSABLE_MARITIME_CAPABILITY_NOT_RUNTIME_ACCEPTANCE', 'billing': 'NOT_RUN', 'create': 'NOT_RUN', 'probe': 'NOT_RUN', 'cleanup': 'NOT_RUN', 'release_authorized': False, 'runtime_transfer': False}
+          owned = None
+          try:
+              status, billing = request(root + '/api/billing/metered-usage', auth)
+              credit, used, overage = (billing.get(x) for x in ('creditCents','usedCents','overageCents'))
+              if status != 200 or not all(type(x) is int and x >= 0 for x in (credit,used,overage)) or overage != 0 or credit-used < 100:
+                  raise ValueError('Credit admission failed')
+              r['billing'] = 'PASS'
+              status, box = request(root + '/api/sandboxes/ephemeral', {**auth, 'Idempotency-Key': name}, 'POST', {'name': name, 'size': 'large', 'idleMinutes': 1, 'timeLimitMinutes': 5, 'onIdle': 'kill'}, timeout=45)
+              sid = box.get('id')
+              if status not in (200,201) or not isinstance(sid,str) or re.fullmatch(r'sbx-[a-z0-9-]{1,80}',sid) is None or box.get('name') != name:
+                  raise ValueError('Machine ownership admission failed')
+              owned = sid
+              r['create'] = 'PASS'
+              expected = 'https://api-' + sid + '.sb.mtm.sh/v1'
+              token = box.get('secret')
+              if box.get('dataPlaneUrl') != expected or not isinstance(token,str) or not token or '\n' in token or '\r' in token:
+                  raise ValueError('Data-plane origin admission failed')
+              cmd = """set -eu
+          arch=$(uname -m)
+          printf 'ARCH=%s\n' "$arch"
+          for tool in docker qemu-system-x86_64 unshare mount umount findmnt; do
+            if command -v "$tool" >/dev/null 2>&1; then printf 'TOOL_%s=YES\n' "$tool"; else printf 'TOOL_%s=NO\n' "$tool"; fi
+          done
+          if command -v docker >/dev/null 2>&1 && timeout 10 docker info >/dev/null 2>&1; then echo DOCKER_DAEMON=YES; else echo DOCKER_DAEMON=NO; fi
+          if command -v unshare >/dev/null 2>&1 && unshare --mount --propagation private true >/dev/null 2>&1; then echo PRIVATE_NAMESPACE=YES; else echo PRIVATE_NAMESPACE=NO; fi
+          """
+              status, result = request(expected + '/commands', {'X-Maritime-Token': token}, 'POST', {'cmd':cmd}, timeout=30)
+              output = result.get('stdout')
+              if status != 200 or result.get('exitCode') != 0 or not isinstance(output,str):
+                  raise ValueError('Capability execution unsuccessful')
+              allowed = {'ARCH','DOCKER_DAEMON','PRIVATE_NAMESPACE','TOOL_docker','TOOL_qemu-system-x86_64','TOOL_unshare','TOOL_mount','TOOL_umount','TOOL_findmnt'}
+              checks = {}
+              for line in output.splitlines():
+                  k,sep,v = line.partition('=')
+                  if sep and k in allowed and v in ('YES','NO','x86_64','aarch64'):
+                      checks[k] = v
+              if set(checks) != allowed:
+                  raise ValueError('Incomplete capability evidence')
+              r['probe'] = 'PASS'
+              r['checks'] = checks
+          except urllib.error.HTTPError as exc:
+              r['failure'] = 'http_' + str(exc.code)
+          except Exception:
+              r['failure'] = 'admission_or_execution_failed'
+          finally:
+              if owned:
+                  try:
+                      status, end = request(root + '/api/sandboxes/ephemeral/' + owned, auth, 'DELETE', timeout=20)
+                      r['cleanup'] = 'PASS' if status == 200 and end.get('state') == 'ended' else 'UNVERIFIED'
+                  except Exception:
+                      r['cleanup'] = 'UNVERIFIED_LIFETIME_BOUNDED'
+              print(json.dumps(r, sort_keys=True))
+          if r['probe'] != 'PASS' or r['cleanup'] != 'PASS':
+              raise SystemExit('Maritime capability not established')
+          PY
