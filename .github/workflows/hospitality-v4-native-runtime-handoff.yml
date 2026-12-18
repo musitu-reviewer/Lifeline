@@ -2,7 +2,7 @@ name: Hospitality V4 native runtime transition handoff regression
 on:
   push:
     branches: [qualification/phase1-native-runtime-handoff-20261218]
-    paths: ['ci/native_runtime_handoff.py','ci/qualify_full_runtime_transition.sh','ci/full_runtime_rollback_gate.py','ci/test_full_runtime_rollback_gate.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
+    paths: ['ci/native_runtime_handoff.py','ci/prepare_full_runtime_transition.py','ci/retain_runtime_pair.py','ci/b2_runtime_custody.py','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','ci/qualify_full_runtime_transition.sh','ci/full_runtime_rollback_gate.py','ci/test_full_runtime_rollback_gate.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - name: Install signed distribution cryptography
         run: |
           sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
-          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography python3-yaml restic
       - name: Verify authenticated native transition payload
         run: /usr/bin/python3 -m unittest discover -s ci -p test_native_runtime_handoff.py -v
       - name: Verify full-runtime evidence including local encrypted target
@@ -35,4 +35,25 @@ jobs:
           assert s.count("full-transition-prior|full-transition-target|full-transition-rollback")==3
           assert s.index("--db-name lifeline_full_transition")<s.index("as_frappe bench new-site")<s.index('source "$repo/ci/native-full-runtime-transition.sh"')
           print("Native transition role integration: PASS")
+          PY
+      - name: Verify local encrypted custody and full-runtime workflow gates
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ci -p test_retain_runtime_pair.py -v
+          python3 -m unittest discover -s ci -p test_b2_runtime_pair.py -v
+          /usr/bin/python3 -m py_compile ci/prepare_full_runtime_transition.py
+          /usr/bin/python3 - <<'PY'
+          import pathlib,re,subprocess,yaml
+          doc=yaml.load(pathlib.Path(".github/workflows/hospitality-v4-ubuntu-patched-image.yml").read_text(),Loader=yaml.BaseLoader)
+          job=doc["jobs"]["exact_python_install"]
+          assert "[lifeline-full-rollback]" in job["env"]["LIFELINE_ROLLBACK"]
+          steps=job["steps"]
+          names=[s.get("name","") for s in steps]
+          assert names.index("Require recovered baseline before spending another build")<names.index("Acquire exact public inputs and integrate without network")<names.index("Retain and authenticate qualified target only in disposable local encrypted repository")<names.index("Recover already retained prior pair read-only from B2")<names.index("Execute success failure and interruption using distinct complete runtime images")
+          assert "B2_KEY_ID" not in steps[names.index("Retain and authenticate qualified target only in disposable local encrypted repository")].get("env",{})
+          assert steps[names.index("Retain accepted runtime pair in owner-selected encrypted B2 repository")]["if"]=="env.LIFELINE_RETAIN_B2 == 'true'"
+          for s in steps:
+              if "run" in s:
+                  subprocess.run(["bash","-n"],input=re.sub(r"\$\{\{.*?\}\}","EXPRESSION",s["run"],flags=re.S),text=True,check=True)
+          print("Bounded local target and read-only prior workflow ordering: PASS")
           PY
