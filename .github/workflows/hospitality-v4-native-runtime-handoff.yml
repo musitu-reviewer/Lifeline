@@ -2,7 +2,7 @@ name: Hospitality V4 native runtime transition handoff regression
 on:
   push:
     branches: [qualification/phase1-native-runtime-handoff-20261218]
-    paths: ['ci/native_runtime_handoff.py','ci/prepare_full_runtime_transition.py','ci/retain_runtime_pair.py','ci/b2_runtime_custody.py','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','ci/qualify_full_runtime_transition.sh','ci/full_runtime_rollback_gate.py','ci/test_full_runtime_rollback_gate.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
+    paths: ['ci/native_runtime_handoff.py','ci/prepare_full_runtime_transition.py','ci/retain_runtime_pair.py','ci/b2_runtime_custody.py','ci/test_restic_summary_recovery.py','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','ci/qualify_full_runtime_transition.sh','ci/full_runtime_rollback_gate.py','ci/test_full_runtime_rollback_gate.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
 permissions:
   contents: read
 jobs:
@@ -36,6 +36,8 @@ jobs:
           assert s.index("--db-name lifeline_full_transition")<s.index("as_frappe bench new-site")<s.index('source "$repo/ci/native-full-runtime-transition.sh"')
           print("Native transition role integration: PASS")
           PY
+      - name: Verify large backup summary survives verbose status
+        run: python3 -m unittest discover -s ci -p test_restic_summary_recovery.py -v
       - name: Verify local encrypted custody and full-runtime workflow gates
         run: |
           set -euo pipefail
