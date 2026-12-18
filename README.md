@@ -1,11 +1,2 @@
-# MUSITU infrastructure v1
-Independent, public-safe integration package. No Candidate 02 proprietary code or credentials are included. This branch must never be merged into Hospitality.
-
-The package exposes PostgreSQL/pgvector persistence and semantic retrieval, SentenceTransformers embeddings, LiteLLM gateway, LangGraph PostgreSQL checkpoints, constrained Docker tools, NATS JetStream, Docling, SciPy optimization and Inspect AI evaluation. CI uses synthetic data and local service containers, not paid model calls. The real embedding smoke test downloads a public model. The local HTTP model fixture is not a qualified foundation model.
-
-## Install and qualification
-Python 3.11 or 3.12, Docker, PostgreSQL with pgvector, NATS with JetStream. Install with `pip install -e '.[test,ml]'`. Set MUSITU_DATABASE_URL and MUSITU_NATS_URL for integration tests. Use `docker compose up -d` for development services and `docker build -t musitu-tool-worker:dev -f tools/Dockerfile tools`. Run `pytest -q` and `inspect eval evaluation/task.py --model mockllm/model --log-dir evidence/inspect`. The GitHub workflow executes these checks on isolated hosted runners.
-
-Production requirements: separate authenticated encrypted DB and NATS endpoints; least-privilege database identities, tenant authorization at service entry, encrypted storage, backups, pinned build inputs, secrets in runtime only. Initialize schema once by an authorized migration role, not on each request. Do not expose these Python adapters directly as a public API. Use a dedicated Docker daemon/VM for the restricted tool worker; do not give a model access to Docker or arbitrary commands. Configure an explicitly approved model/provider and budget separately. No live trading or external side effects are implemented. The Compose stack binds loopback and is for development only.
-
-Candidate 02 integration boundary: replace memory and event storage via the adapter methods, use Gateway for model requests, use the graph with a separate checkpointer DB, and use ToolRunner for registered pure tools. The original source is not in GitHub, so these are independently implemented interfaces, not a verified drop-in replacement. Migration of legacy state and full-system qualification remain required. This package is not a frontier benchmark result.
+# MUSITU disposable Maritime smoke
+Uses existing GitHub secret only in a branch-scoped controller. One small five-minute VM, credit and empty-inventory gates, synthetic numerical contract, no private source. No other machine may be modified.
