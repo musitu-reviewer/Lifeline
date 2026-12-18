@@ -18,6 +18,12 @@ def initialize(dsn: str) -> None:
             tenant text NOT NULL, id text NOT NULL, body text NOT NULL,
             embedding vector(384) NOT NULL, model text NOT NULL,
             PRIMARY KEY (tenant,id))""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS musitu_outbox (
+            tenant text NOT NULL, event_id text NOT NULL, payload jsonb NOT NULL,
+            created_at timestamptz NOT NULL DEFAULT now(), sent_at timestamptz,
+            PRIMARY KEY (tenant,event_id))""")
+        conn.execute("""CREATE INDEX IF NOT EXISTS musitu_outbox_pending
+            ON musitu_outbox (tenant,created_at,event_id) WHERE sent_at IS NULL""")
         conn.execute("""CREATE INDEX IF NOT EXISTS musitu_memory_lex
             ON musitu_memory USING gin (to_tsvector('simple',body))""")
         conn.execute("""CREATE INDEX IF NOT EXISTS musitu_memory_cosine
@@ -25,13 +31,22 @@ def initialize(dsn: str) -> None:
 
 class ConflictError(RuntimeError): pass
 
+def enqueue_event(conn, tenant: str, event: tuple[str, dict] | None):
+    if event is None:
+        return
+    event_id, payload = event
+    if not isinstance(event_id,str) or not event_id or len(event_id)>128 or not isinstance(payload,dict):
+        raise ValueError("invalid outbox event")
+    conn.execute("INSERT INTO musitu_outbox(tenant,event_id,payload) VALUES (%s,%s,%s)",
+                 (tenant,event_id,Jsonb(payload)))
+
 class Store:
     def __init__(self, dsn: str, tenant: str):
         if not tenant: raise ValueError("tenant required")
         self.dsn, self.tenant = dsn, tenant
     def _connect(self):
         return psycopg.connect(self.dsn, connect_timeout=5, options="-c statement_timeout=10000 -c lock_timeout=3000")
-    def put(self, key: str, value: Any, expected_version: int | None = None) -> int:
+    def put(self, key: str, value: Any, expected_version: int | None = None, *, event=None) -> int:
         with self._connect() as c:
             if expected_version is None:
                 row = c.execute("""INSERT INTO musitu_kv(tenant,key,value) VALUES (%s,%s,%s)
@@ -45,6 +60,7 @@ class Store:
                     WHERE tenant=%s AND key=%s AND version=%s RETURNING version""",
                     (Jsonb(value),self.tenant,key,expected_version)).fetchone()
             if row is None: raise ConflictError("version conflict")
+            enqueue_event(c,self.tenant,event)
             return row[0]
     def get(self, key: str):
         with self._connect() as c:
@@ -63,7 +79,7 @@ class SemanticMemory(Store):
         if v.shape != (DIM,) or not np.isfinite(v).all() or np.linalg.norm(v) == 0:
             raise ValueError("invalid embedding")
         return v
-    def add(self, item_id: str, body: str):
+    def add(self, item_id: str, body: str, *, event=None):
         if not body.strip() or len(body)>100000: raise ValueError("invalid memory text")
         v = self._vector(body)
         with self._connect() as c:
@@ -71,6 +87,7 @@ class SemanticMemory(Store):
             c.execute("""INSERT INTO musitu_memory(tenant,id,body,embedding,model) VALUES (%s,%s,%s,%s,%s)
                 ON CONFLICT (tenant,id) DO UPDATE SET body=EXCLUDED.body,embedding=EXCLUDED.embedding,model=EXCLUDED.model""",
                 (self.tenant,item_id,body,v,self.model_id))
+            enqueue_event(c,self.tenant,event)
     def search(self, query: str, limit: int=5):
         if not query.strip() or not 1 <= limit <= 100: raise ValueError("invalid search")
         v = self._vector(query)
