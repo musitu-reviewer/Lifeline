@@ -13,6 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s ci -p test_production_master_preflight.py -v
+      - run: python3 -m unittest discover -s tests -p test_github_qualification_context.py -v
   native_master_readback:
     needs: regression
     if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-native-master-actual-20261218'

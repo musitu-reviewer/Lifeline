@@ -24,3 +24,9 @@ class ContextTests(unittest.TestCase):
         for key,value in [('GITHUB_WORKFLOW','other'),('GITHUB_REPOSITORY_ID','wrong'),('GITHUB_JOB','native_erpnext_baseline'),('RUNNER_ENVIRONMENT','self-hosted'),('LIFELINE_RUNTIME_MODE','other')]:
             with self.subTest(key=key):
                 with self.assertRaises(ValueError):native_runtime(dict(env,**{key:value}))
+
+    def test_scoped_native_master_probe_requires_exact_context(self):
+        env=dict(self.env,GITHUB_REF='refs/heads/qualification/phase1-native-master-actual-20261218',GITHUB_REPOSITORY_ID='1498891738',GITHUB_WORKFLOW='Hospitality V4 native master compatibility rehearsal',GITHUB_JOB='native_master_readback',LIFELINE_RUNTIME_MODE='publisher',LIFELINE_QUALIFICATION_MODE='native-master-readback')
+        self.assertEqual(native_runtime(env),'/home/frappe/frappe-bench')
+        for key,value in [('GITHUB_REF','refs/heads/main'),('GITHUB_WORKFLOW','other'),('GITHUB_JOB','exact_python_install'),('LIFELINE_QUALIFICATION_MODE','financial'),('LIFELINE_RUNTIME_MODE','ubuntu-combined'),('RUNNER_ENVIRONMENT','self-hosted'),('GITHUB_EVENT_NAME','pull_request'),('GITHUB_REPOSITORY_ID','wrong')]:
+            with self.subTest(key=key),self.assertRaises(ValueError):native_runtime(dict(env,**{key:value}))
