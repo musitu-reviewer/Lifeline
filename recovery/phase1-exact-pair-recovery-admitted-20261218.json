@@ -1,0 +1,109 @@
+{
+  "classification": "AUTHORIZED_EXACT_RETAINED_PAIR_NATIVE_RECOVERY_EXECUTION_ADMITTED_NOT_RELEASE",
+  "date": "2026-12-18",
+  "prior_github_checkpoint": "151151f0a7b46e8250329006e7d7167b4e3f39dc82365e6219050c5496f73ec5",
+  "prior_gitlab_checkpoint": "c314245ad217a669090ccc210e1d0725dfe14b9c5f19fd0853cd1d97485bc834",
+  "pr": 54,
+  "run": 50366290790,
+  "source_commit": "eb6e918f4cab6efac3d9da8aa14adad11c782b733cd8372f2b827bb0c48ff984",
+  "prior_skipped_run": 50365247224,
+  "owner_egress_approval": "CONFIRMED",
+  "workflow_gate": "ADMITTED_BY_ACTUAL_NATIVE_JOB_START",
+  "protected_backup_environment": "PRESERVED",
+  "snapshot": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+  "package_sha256": "8df4a49ec0153d57b25d9df8a43c23810449e283ae7ba3277c1999cd3aa33142",
+  "jobs": [
+    {
+      "id": 155381194123,
+      "name": "regression",
+      "status": "completed",
+      "conclusion": "success",
+      "completed_steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+          "conclusion": "success"
+        },
+        {
+          "name": "Test exact retained pair recovery admission",
+          "conclusion": "success"
+        },
+        {
+          "name": "Preserve existing qualification and recovery context regressions",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify offline native recovery script and workflow structure",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "active_steps": []
+    },
+    {
+      "id": 155381381291,
+      "name": "exact_native_recovery (recipient)",
+      "status": "in_progress",
+      "conclusion": null,
+      "completed_steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+          "conclusion": "success"
+        }
+      ],
+      "active_steps": [
+        "Verify exact context and install signed recovery utilities"
+      ]
+    },
+    {
+      "id": 155381381441,
+      "name": "exact_native_recovery (source)",
+      "status": "in_progress",
+      "conclusion": null,
+      "completed_steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify exact context and install signed recovery utilities",
+          "conclusion": "success"
+        },
+        {
+          "name": "Admit existing authenticated B2 receipt",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "conclusion": "success"
+        }
+      ],
+      "active_steps": [
+        "Authenticate existing pair with read-only recovery"
+      ]
+    }
+  ],
+  "native_recovery_final": "NOT_VERIFIED",
+  "complete_target_mount": "NOT_RUN",
+  "execution_platform": "EXISTING_GITHUB_HOSTED_SOURCE_AND_RECIPIENT_WORKFLOW_NOT_MARITIME",
+  "new_permanent_runtime_uploads": 0,
+  "release_authorized": false
+}
