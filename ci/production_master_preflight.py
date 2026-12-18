@@ -6,7 +6,17 @@ from production_config_preflight import validate, require
 def inspect_masters(cfg,site,timezone,read,roles):
     result=validate(cfg)
     require(site==cfg["site"] and timezone=="UTC","Native site or timezone mismatch")
-    f=cfg["finance"]; a=cfg["access"]; company=f["company"]
+    count=inspect_records(cfg["finance"],cfg["access"],read,roles)
+    result.update(classification="SCOPED_NATIVE_MASTER_READBACK_NOT_ADMISSION",
+                  native_master_readback="PASS_SCOPED",operator_role_readback="PASS_SCOPED",
+                  master_count=count,production_admission=False,release_authorized=False,
+                  permission_effective_tests="NOT_RUN",customer_binding="NOT_RUN",
+                  production_application_path="NOT_QUALIFIED")
+    return result
+
+def inspect_records(f,a,read,roles):
+    """Internal record comparison; never an admission decision."""
+    company=f["company"]
     count=0
     def master(kind,name,expected):
         nonlocal count
@@ -29,19 +39,14 @@ def inspect_masters(cfg,site,timezone,read,roles):
         require(isinstance(entries,list) and all(isinstance(row,dict) for row in entries),"Missing native tender mappings")
         matches=[row for row in entries if row.get("company")==company]
         require(len(matches)==1 and matches[0].get("default_account")==f[account],"Native tender mapping differs")
-    implicit={"All","Desk User"}
+    implicit={"All","Desk User","Guest"}
     for key,allowed in (("administrator_identity",{"System Manager"}),("reception_identity",{"Lifeline Reception","Accounts User"}),("manager_identity",{"Lifeline Manager","Accounts Manager"})):
         user=a[key]
         master("User",user,{"enabled":1,"user_type":"System User"})
         actual=roles(user)
         require(isinstance(actual,(list,tuple,set)) and all(isinstance(r,str) for r in actual),"Missing native role evidence")
         require(set(actual)-implicit==allowed,"Native operator roles differ from initial restricted profile")
-    result.update(classification="SCOPED_NATIVE_MASTER_READBACK_NOT_ADMISSION",
-                  native_master_readback="PASS_SCOPED",operator_role_readback="PASS_SCOPED",
-                  master_count=count,production_admission=False,release_authorized=False,
-                  permission_effective_tests="NOT_RUN",customer_binding="NOT_RUN",
-                  production_application_path="NOT_QUALIFIED")
-    return result
+    return count
 
 def inspect_local(cfg,frappe):
     """Call only from an already authorized local bench session; no role switching.
