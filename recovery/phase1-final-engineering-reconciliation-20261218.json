@@ -1,0 +1,112 @@
+{
+  "classification": "SCOPED_ENGINEERING_RECONCILIATION_NOT_RELEASE",
+  "date": "2026-12-18",
+  "observed_integration_head": "ee58fd9e197a05247a83329aafa475167e72c0eb7c1ee951d6b91001162dd82b",
+  "prior_checkpoint": "10ff6ddc6a21acbcf1c3e4e1fdc9bc687c4a926ca4330f2c04c51b14b4d98a0a",
+  "gitlab_checkpoint": "45be03b2ecbbd015713c8d0460fb97697325bf41999ee68bb6e5461f78e5971c",
+  "evidence_basis": "GitHub Actions job conclusions, actual emitted log records, GitHub artifact metadata and merged PR records; archive bytes not independently downloaded during this reconciliation",
+  "retained_baseline": {
+    "source_commit": "19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970",
+    "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+    "model_image_id": "sha256:0f7dca82300f99097e0a9bb88a041a096698c3d5efaf2f98c0908b0bd2f18b58",
+    "snapshot_id": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+    "package_sha256": "8df4a49ec0153d57b25d9df8a43c23810449e283ae7ba3277c1999cd3aa33142",
+    "package_bytes": 5092513841,
+    "recovery_run": 50315378845,
+    "recovery_artifact": {
+      "id": 17235915825,
+      "sha256": "e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b"
+    },
+    "independent_image_reimport": "PASS_SCOPED",
+    "full_independent_native_financial_recovery": "NOT_RUN"
+  },
+  "rollback": {
+    "run": 50319366587,
+    "job": 155217832283,
+    "source_commit": "d311dbfb2256e0b97a990224fc7b89d79f6b6f3d02c5f96c3fb18eeba01a2084",
+    "artifact": {
+      "id": 17244077596,
+      "sha256": "03d97ee15c9281cd996639cd6a832d791bcd8761284f3a9c9a41f918413224f5"
+    },
+    "status": "PASS_SCOPED",
+    "scenarios": [
+      {
+        "name": "success",
+        "target_exit": 0,
+        "replays": 300
+      },
+      {
+        "name": "failed-post-migration",
+        "target_exit": 86,
+        "replays": 300
+      },
+      {
+        "name": "interrupted-post-migration",
+        "target_exit": 143,
+        "replays": 300
+      }
+    ],
+    "financial_replays": 900,
+    "duplicate_records": 0,
+    "ledger_difference_minor": 0,
+    "shift_difference_minor": 0,
+    "ledger_sha256": "bbcb53ab6912cf3e5c6fbbe196246e98b92b342295e54493c035137620805a5a",
+    "attachment_manifest_sha256": "66c70bb06c461bf60fe93b0921561188cffe79141170de81b0cc8c0e1237ccf6",
+    "target_app_image_id": "sha256:39ffb71c75789b6cecada5311957a99ba61501fc32f9b63ef59b7b5afb417628",
+    "target_model_image_id": "sha256:c93a5c1bc70802297584642449974e135a64d705c6ada54498f097333fa2dfa8",
+    "target_app_archive_sha256": "5ff059d1065d36e3fd0d951b91b2afb3d7c2ec344eca14b7c2f09743b0b8dfce",
+    "target_model_archive_sha256": "681bc1c0e5189047da4bd00f3b6ce96f61fbafc8f922f932bf59108514bbe6d9",
+    "target_offline_model_inference": "PASS",
+    "target_custody": "LOCAL_ENCRYPTED_REHEARSAL_ONLY",
+    "physical_host": "NOT_ESTABLISHED",
+    "independent_evidence_verification": "REQUIRED"
+  },
+  "mount": {
+    "historical_failed_run": 50319366453,
+    "scoped_pass_run": 50326937508,
+    "pr": 53,
+    "artifact": {
+      "id": 17239582975,
+      "sha256": "d0b9ea9f0713ea760857961414dc21246f9a16f09feb3194e4ea9248870c6c74"
+    },
+    "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+    "actual_mount": "PASS",
+    "actual_unmount": "PASS",
+    "host_policy_changed": false,
+    "full_image_same_candidate": "NOT_ESTABLISHED",
+    "target_image_mount": "NOT_ESTABLISHED"
+  },
+  "delivery": {
+    "internal_dossier_pr": 52,
+    "run": 50325900442,
+    "artifact": {
+      "id": 17239379533,
+      "sha256": "aa1526f91be089e0274ff4141a69e93f9390427599cba607e24d8a49d63b7f21"
+    },
+    "license_records": 4809,
+    "incomplete_license_declarations": 1315,
+    "production_config_pr": 55,
+    "native_master_pr": 56,
+    "local_importer_pr": 57,
+    "master_compatibility_pr": 58,
+    "master_compatibility_run": 50348675001,
+    "master_scope": "SYNTHETIC_PUBLISHER_NOT_REDSUN",
+    "independent_recovery_pr": 54,
+    "independent_recovery_regression_run": 50332004391,
+    "independent_recovery_native_jobs": "SKIPPED_EGRESS_APPROVAL_REQUIRED"
+  },
+  "open_gates": [
+    "Complete exact candidate mount on compatible isolated host",
+    "Independent full native financial recovery with authorized transfer allowance",
+    "Production application admission (synthetic guard remains enforced)",
+    "Production key custody and physical recovery",
+    "Exact dependency redistribution rights and notices",
+    "Production installation and approved customer configuration",
+    "Physical devices and customer acceptance",
+    "Independent human release approval"
+  ],
+  "release_authorized": false,
+  "redistribution_authorized": false,
+  "production_data_authorized": false,
+  "additional_b2_upload": false
+}
