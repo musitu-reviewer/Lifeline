@@ -50,6 +50,8 @@ jobs:
           job=doc["jobs"]["exact_python_install"]
           assert "[lifeline-full-rollback]" in job["env"]["LIFELINE_ROLLBACK"]
           steps=job["steps"]
+          assert steps[0]["with"]["fetch-depth"]=="2"
+          assert "17235915825" in steps[1]["run"] and "sha256:e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b" in steps[1]["run"]
           names=[s.get("name","") for s in steps]
           assert names.index("Require recovered baseline before spending another build")<names.index("Acquire exact public inputs and integrate without network")<names.index("Retain and authenticate qualified target only in disposable local encrypted repository")<names.index("Recover already retained prior pair read-only from B2")<names.index("Execute success failure and interruption using distinct complete runtime images")
           assert "B2_KEY_ID" not in steps[names.index("Retain and authenticate qualified target only in disposable local encrypted repository")].get("env",{})

@@ -107,6 +107,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Require recovered baseline before spending another build
         if: env.LIFELINE_ROLLBACK == 'true'
         env:
@@ -116,7 +117,8 @@ jobs:
           test "$LIFELINE_RETAIN_B2" = false
           meta=$(gh api repos/musitu-reviewer/Lifeline/actions/runs/50315378845)
           jq -e '.head_sha=="baec8f01d40dd9c007584e6fcb2cf8d845b23de26bcf2cbf51ba72a97a24f39d" and .status=="completed" and .conclusion=="success" and .run_attempt==1' <<<"$meta" >/dev/null
-          gh api repos/musitu-reviewer/Lifeline/actions/runs/50315378845/artifacts | jq -e '[.artifacts[]|select(.name=="b2-reconciled-runtime-evidence-50315378845-1" and .expired==false and (.digest|startswith("sha256:")))]|length==1' >/dev/null
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17235915825 | jq -e '.workflow_run.id==50315378845 and .name=="b2-reconciled-runtime-evidence-50315378845-1" and .expired==false and .digest=="sha256:e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b"' >/dev/null
+          git cat-file -e '19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970^{commit}'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: env.LIFELINE_ROLLBACK == 'true'
         with:
