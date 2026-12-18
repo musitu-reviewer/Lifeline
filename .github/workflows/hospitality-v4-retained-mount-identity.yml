@@ -2,7 +2,7 @@ name: Hospitality V4 exact retained mount userspace qualification
 on:
   push:
     branches: [qualification/phase1-retained-mount-identity-20261218]
-    paths: ['ci/verify_mount_closure.py','ci/test_verify_mount_closure.py','ci/build_mount_guest.sh','.github/workflows/hospitality-v4-retained-mount-identity.yml']
+    paths: ['ci/verify_mount_closure.py','ci/test_verify_mount_closure.py','ci/build_retained_mount_guest.sh','ci/Dockerfile.retained-mount-guest','.github/workflows/hospitality-v4-retained-mount-identity.yml']
 permissions:
   contents: read
   actions: read
@@ -17,3 +17,74 @@ jobs:
           persist-credentials: false
       - name: Reject mismatched exact-image mount evidence
         run: python3 -m unittest discover -s ci -p test_verify_mount_closure.py -v
+  retained_mount:
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Admit exact retained image scan artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/musitu-reviewer/Lifeline/actions/artifacts/17232441784 | jq -e '.workflow_run.id==50294160897 and .expired==false and .digest=="sha256:dcee14d614dd110fbb90f3605097c9eb04b606e78b7cdc810ddd2684a414e63b"' >/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: musitu-reviewer/Lifeline
+          run-id: 50294160897
+          name: ubuntu-patched-image-50294160897-1
+          path: accepted-evidence
+      - name: Execute byte-matched mount userspace inside ordinary isolated QEMU guest
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p retained-mount-evidence
+          work=$(mktemp -d)
+          cid=
+          trap 'if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi; rm -rf "$work"' EXIT
+          bash -n ci/build_retained_mount_guest.sh
+          image=lifeline-retained-mount-guest:qualification
+          docker build --platform linux/amd64 -f ci/Dockerfile.retained-mount-guest -t "$image" ci
+          cid=$(docker create --network none "$image")
+          for f in vmlinuz initramfs.cpio.gz; do docker cp "$cid:/qualification/$f" "$work/$f"; done
+          for f in kernel-package.txt kernel-deb-sha256.txt mount-package-versions.tsv mount-binary-sha256.txt mount-closure.tsv guest-input-sha256.txt mount-ldd.txt umount-ldd.txt findmnt-ldd.txt unshare-ldd.txt; do docker cp "$cid:/qualification/$f" "retained-mount-evidence/$f"; done
+          (cd "$work" && sha256sum -c "$GITHUB_WORKSPACE/retained-mount-evidence/guest-input-sha256.txt")
+          python3 ci/verify_mount_closure.py accepted-evidence/runtime-image/syft.json retained-mount-evidence/mount-closure.tsv retained-mount-evidence/userspace-identity.json
+          if ! command -v qemu-system-x86_64 >/dev/null; then
+            test -r /etc/apt/sources.list.d/ubuntu.sources
+            grep -Fq 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' /etc/apt/sources.list.d/ubuntu.sources
+            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false)
+            sudo apt-get "${opts[@]}" update
+            sudo apt-get "${opts[@]}" -y --no-remove --no-install-recommends install qemu-system-x86
+          fi
+          test "$(id -u)" != 0
+          qemu-system-x86_64 --version > retained-mount-evidence/qemu-version.txt
+          timeout 240 qemu-system-x86_64 -accel tcg -m 512 -smp 2 -nic none -nodefaults -no-reboot -display none -serial stdio -monitor none -kernel "$work/vmlinuz" -initrd "$work/initramfs.cpio.gz" -append 'console=ttyS0 panic=1 rdinit=/init' > retained-mount-evidence/serial.log 2>&1
+          grep -qx 'LIFELINE_GUEST_CLOSURE_READBACK=PASS' <(tr -d '\r' < retained-mount-evidence/serial.log)
+          grep -qx 'LIFELINE_GUEST_MOUNT_RESULT=PASS' <(tr -d '\r' < retained-mount-evidence/serial.log)
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path("retained-mount-evidence")
+          r=json.loads((p/"userspace-identity.json").read_text())
+          assert r["userspace_identity"]=="PASS_SCOPED" and r["release_authorized"] is False
+          r.update(guest_mount_execution="PASS",actual_mount="PASS",actual_unmount="PASS",guest_closure_readback="PASS",guest_network="none",full_image_same_candidate="NOT_ESTABLISHED",physical_host="NOT_ESTABLISHED")
+          (p/"report.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(r,sort_keys=True))
+          PY
+      - name: Hash retained mount evidence
+        if: always()
+        run: |
+          if [ -d retained-mount-evidence ]; then
+            (cd retained-mount-evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: retained-mount-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: retained-mount-evidence/
+          if-no-files-found: warn
+          retention-days: 14

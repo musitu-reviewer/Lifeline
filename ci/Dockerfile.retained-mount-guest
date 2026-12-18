@@ -1,0 +1,15 @@
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove upgrade; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false -y --no-remove --no-install-recommends install util-linux mount libmount1 busybox-static cpio gzip fakeroot ca-certificates; \
+    mkdir /qualification; cd /qualification; \
+    kernel=$(apt-cache depends --important linux-image-virtual | awk '/Depends: linux-image-[0-9]/{print $2}'); \
+    test "$(printf '%s\n' "$kernel" | wc -l)" = 1; test -n "$kernel"; \
+    apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false download "$kernel"; \
+    set -- ./*.deb; test "$#" = 1; dpkg-deb -x "$1" kernel; \
+    set -- kernel/boot/vmlinuz-*; test "$#" = 1; test -s "$1"; cp "$1" vmlinuz; \
+    dpkg-deb -f ./*.deb Package Version Architecture > kernel-package.txt; sha256sum ./*.deb > kernel-deb-sha256.txt; \
+    rm -rf kernel ./*.deb /var/lib/apt/lists/*
+COPY build_retained_mount_guest.sh /qualification/build_mount_guest.sh
+RUN bash /qualification/build_mount_guest.sh
