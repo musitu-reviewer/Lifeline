@@ -44,7 +44,26 @@ def validate_voice(env):
             'run_id':env['GITHUB_RUN_ID'],'run_attempt':env['GITHUB_RUN_ATTEMPT'],'release_authorized':False}
 
 
+EXACT_RECOVERY_WORKFLOW = 'Hospitality V4 retained exact pair separate runner recovery'
+EXACT_RECOVERY_BRANCH = 'refs/heads/qualification/phase1-exact-pair-cross-runner-20261218'
+
+def validate_exact_recovery(env):
+    role=env.get('LIFELINE_RECOVERY_ROLE')
+    required={'CI':'true','GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':REPOSITORY,
+              'GITHUB_REPOSITORY_ID':'1498891738','GITHUB_REF':EXACT_RECOVERY_BRANCH,
+              'GITHUB_WORKFLOW':EXACT_RECOVERY_WORKFLOW,'GITHUB_JOB':'exact_native_recovery',
+              'RUNNER_ENVIRONMENT':'github-hosted','GITHUB_EVENT_NAME':'push',
+              'LIFELINE_RUNTIME_MODE':'ubuntu-combined','LIFELINE_QUALIFICATION_MODE':'cross-runner-'+str(role)}
+    if role not in ('source','recipient') or any(env.get(k)!=v for k,v in required.items()):
+        raise ValueError('Unexpected exact retained recovery context')
+    if not re.fullmatch('[0-9a-f]{64}',env.get('GITHUB_SHA','')) or any(not re.fullmatch('[1-9][0-9]*',env.get(k,'')) for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT')):
+        raise ValueError('Exact recovery commit/run required')
+    return role
+
 def native_runtime(env):
+    if env.get('GITHUB_WORKFLOW')==EXACT_RECOVERY_WORKFLOW or env.get('GITHUB_REF')==EXACT_RECOVERY_BRANCH:
+        validate_exact_recovery(env)
+        return '/work/bench'
     mode=env.get('LIFELINE_RUNTIME_MODE','publisher')
     if mode=='publisher':
         if env.get('GITHUB_WORKFLOW')==VOICE_WORKFLOW:

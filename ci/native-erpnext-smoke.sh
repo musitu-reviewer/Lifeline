@@ -17,6 +17,9 @@ if [ "$runtime_mode" = ubuntu-combined ]; then
   app_user=lifeline
   case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
     financial|tari-gateway|scheduler-lifecycle|banking-reconciliation|flow-native|full-transition-prior|full-transition-target|full-transition-rollback) ;;
+    cross-runner-source|cross-runner-recipient)
+      test "$GITHUB_WORKFLOW" = 'Hospitality V4 retained exact pair separate runner recovery'
+      ;;
     *) exit 1;;
   esac
   test "$(readlink -f "$bench_dir/env")" = /work/qualified-venv
@@ -187,7 +190,7 @@ else
 fi
 as_frappe env/bin/python -m pip check
 as_frappe env/bin/python -c 'import lifeline_hospitality; print("Lifeline package import verified")'
-cp "$repo/ci/verify_native_imports.py" "$tmp/verify_native_imports.py"; chmod 644 "$tmp/verify_native_imports.py"
+cp "$repo/ci/verify_native_imports.py" "$repo/ci/github_qualification_context.py" "$tmp/"; chmod 644 "$tmp/verify_native_imports.py" "$tmp/github_qualification_context.py"
 as_frappe env/bin/python "$tmp/verify_native_imports.py" "$bench_dir/apps/lifeline_hospitality/lifeline_hospitality" | tee "$out/installed-source-identity.json"
 as_frappe python3 -c 'from pathlib import Path; p=Path("sites/apps.txt"); s=p.read_text(); assert "lifeline_hospitality" not in s.splitlines(); p.write_text(s.rstrip()+"\nlifeline_hospitality\n")'
 if [ "$runtime_mode" = ubuntu-combined ]; then
@@ -214,8 +217,11 @@ case "${LIFELINE_QUALIFICATION_MODE:-financial}" in
     site_db_args=(--db-name lifeline_full_transition)
     ;;
   cross-runner-source|cross-runner-recipient)
-    test "$runtime_mode" = publisher
-    test "${GITHUB_WORKFLOW:-}" = 'Hospitality V4 separate runner synthetic recovery'
+    case "$runtime_mode" in
+      publisher) test "$GITHUB_WORKFLOW" = 'Hospitality V4 separate runner synthetic recovery';;
+      ubuntu-combined) test "$GITHUB_WORKFLOW" = 'Hospitality V4 retained exact pair separate runner recovery';;
+      *) exit 1;;
+    esac
     test "${GITHUB_REPOSITORY_ID:-}" = 1498891738
     test "${LIFELINE_QUALIFICATION_MODE}" = "cross-runner-${LIFELINE_RECOVERY_ROLE}"
     site_db_args=(--db-name lifeline_cross_restore)

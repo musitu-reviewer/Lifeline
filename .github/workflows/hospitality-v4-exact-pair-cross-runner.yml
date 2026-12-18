@@ -16,3 +16,12 @@ jobs:
           persist-credentials: false
       - name: Test exact retained pair recovery admission
         run: python3 -m unittest discover -s ci -p test_exact_pair_recovery.py -v
+      - name: Preserve existing qualification and recovery context regressions
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_github_qualification_context.py -v
+          python3 -m py_compile ci/cross_runner_recovery.py ci/native_recovery_attachments.py ci/verify_native_imports.py
+          bash -n ci/native-erpnext-smoke.sh
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography
+          /usr/bin/python3 ci/test_cross_runner_crypto.py
