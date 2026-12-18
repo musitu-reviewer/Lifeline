@@ -1,0 +1,33 @@
+{
+  "classification": "SCOPED_EXACT_PAIR_RECOVERY_IMPLEMENTATION_NOT_EXECUTION",
+  "source_commit": "8089bd81f3a11833a4c566afea96a355214d395cbfff10965458ed80ea9d546e",
+  "qualification_branch": "qualification/phase1-exact-pair-cross-runner-20261218",
+  "draft_pr": 54,
+  "red_run": 50330898897,
+  "green_run": 50331159821,
+  "final_regression_run": 50332004391,
+  "tests_passed": 10,
+  "workflow_structure": "PASS",
+  "actual_native_source": "NOT_RUN",
+  "actual_native_recipient": "NOT_RUN",
+  "egress_admission": "REQUIRES_VERIFIED_ALLOWANCE_OR_CREDIT_COVERAGE",
+  "snapshot_id": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+  "package_bytes": 5092513841,
+  "planned_archive_reads": 2,
+  "rollback": {
+    "run": 50319366587,
+    "jobs": [
+      {
+        "id": 155217832283,
+        "name": "exact_python_install",
+        "status": "in_progress",
+        "conclusion": null,
+        "active": [
+          "Retain and authenticate qualified target only in disposable local encrypted repository"
+        ]
+      }
+    ]
+  },
+  "permanent_upload_initiated": false,
+  "release_authorized": false
+}
