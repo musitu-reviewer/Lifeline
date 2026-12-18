@@ -1,13 +1,13 @@
 name: Hospitality V4 production native master preflight
 on:
   push:
-    branches: [qualification/phase1-native-master-preflight-20261218]
+    branches: [qualification/phase1-native-master-verified-20261218]
     paths: ['ci/production_master_preflight.py','ci/test_production_master_preflight.py','docs/DELIVERY_NATIVE_MASTER_PREFLIGHT.md','.github/workflows/hospitality-v4-native-master-preflight.yml']
 permissions:
   contents: read
 jobs:
   preflight:
-    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-native-master-preflight-20261218'
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-native-master-verified-20261218'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
