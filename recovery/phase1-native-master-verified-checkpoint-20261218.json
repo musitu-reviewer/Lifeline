@@ -1,0 +1,63 @@
+{
+  "classification": "SCOPED_NATIVE_MASTER_AND_INSTALLER_CONTINUATION_NOT_RELEASE",
+  "integration_commit": "ee58fd9e197a05247a83329aafa475167e72c0eb7c1ee951d6b91001162dd82b",
+  "merged_prs": [
+    57,
+    58
+  ],
+  "local_importer": {
+    "run": 50342086500,
+    "tests": 8,
+    "actual_disposable_docker_images": 2,
+    "result": "PASS_SCOPED",
+    "actual_retained_package_import_using_new_tool": "NOT_RUN"
+  },
+  "master": {
+    "run": 50348675001,
+    "job": 155319975527,
+    "qualification_commit": "6c8c44affc97c42c71f913d3ee4c4e99b9a1093caf25721d6b372a7ca9dcac71",
+    "artifact_id": 17249008631,
+    "artifact_sha256": "ec73069d925c3d64ac8ab5b95d2aed052eab5c257c361d2407a4421ed8c094e3",
+    "verified_artifact_files": 25,
+    "records_compared": 13,
+    "role_readback": "PASS",
+    "financial_records_created": 0,
+    "record_counts_unchanged": true,
+    "actual_named_administrator_access": "NOT_RUN",
+    "production_configuration_readback": "NOT_RUN",
+    "final_narrow_regression": 50349795723
+  },
+  "guest_bound_shift": {
+    "branch": "qualification/phase1-guest-bound-shift-reconciliation-20261218",
+    "source_commit": "f1f97a7700ed08633b5d945578fd5f8975c2e63277fa956788187ad3f0a08a67",
+    "red": 50349279069,
+    "green": 50349438603,
+    "focused_tests": 2,
+    "existing_policy_tests": 13,
+    "native_run": 50349971451,
+    "jobs": [
+      {
+        "id": 155324405931,
+        "name": "regression",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 155324472796,
+        "name": "native_guest_bound_shift",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "merged": false,
+    "actual_multi_guest": "NOT_RUN"
+  },
+  "rollback_run": 50319366587,
+  "retained_snapshot": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+  "independent_exact_runtime_recovery": "OPEN_EGRESS_ADMISSION",
+  "production_application_admission": "OPEN_SYNTHETIC_ONLY",
+  "production_installer": "OPEN_HOST_REQUIRED",
+  "production_key_custody": "OPEN_OWNER_REQUIRED",
+  "distribution_rights": "REVIEW_REQUIRED",
+  "release_authorized": false
+}
