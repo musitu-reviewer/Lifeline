@@ -1,0 +1,78 @@
+name: Hospitality V4 private B2 storage admission
+on:
+  push:
+    branches: [qualification/phase1-b2-storage-preflight-20261218]
+    paths: ['ci/b2_storage_preflight.py','ci/b2_runtime_custody.py','ci/test_b2_runtime_custody.py','ci/test_b2_storage_preflight.py','.github/workflows/hospitality-v4-b2-storage-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: lifeline-b2-storage-admission
+  cancel-in-progress: false
+jobs:
+  admission:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-b2-storage-preflight-20261218' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    environment: Backup
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify bounded storage admission with synthetic responses
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s ci -p test_b2_storage_preflight.py -v
+      - name: Install signed distribution Restic
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+      - name: Verify actual encrypted synthetic custody
+        run: python3 -m unittest discover -s ci -p test_b2_runtime_custody.py -v
+      - name: Authenticated read-only private bucket check
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 ci/b2_storage_preflight.py
+      - name: Initialize owner-selected encrypted repository and retain bounded synthetic canary
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: python3 ci/b2_runtime_custody.py backup-canary
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: b2-canary-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: b2-canary-evidence/receipt.json
+          if-no-files-found: error
+          retention-days: 14
+  independent_restore:
+    needs: admission
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-b2-storage-preflight-20261218' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    environment: Backup
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install signed distribution Restic
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: b2-canary-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: b2-canary-evidence
+      - name: Recover B2 canary without source payload on separate runner
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_S3_ENDPOINT: ${{ secrets.B2_S3_ENDPOINT }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+        run: python3 ci/b2_runtime_custody.py restore-canary
