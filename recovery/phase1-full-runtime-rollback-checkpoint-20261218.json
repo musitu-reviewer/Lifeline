@@ -1,0 +1,76 @@
+{
+  "classification": "SCOPED_FULL_RUNTIME_NATIVE_ROLLBACK_ACCEPTANCE_NOT_RELEASE",
+  "integration_commit": "3c6f1f31c6c8d4d469af9d02df557496a0b6a19eb3349bcf5f7fdee77d8fbcc3",
+  "qualification_source": "d311dbfb2256e0b97a990224fc7b89d79f6b6f3d02c5f96c3fb18eeba01a2084",
+  "qualification_run": 50319366587,
+  "qualification_job": 155217832283,
+  "artifact": {
+    "id": 17244077596,
+    "sha256": "03d97ee15c9281cd996639cd6a832d791bcd8761284f3a9c9a41f918413224f5",
+    "bytes": 11342122,
+    "verified_internal_files": 645
+  },
+  "prior": {
+    "source_commit": "19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970",
+    "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+    "model_image_id": "sha256:0f7dca82300f99097e0a9bb88a041a096698c3d5efaf2f98c0908b0bd2f18b58",
+    "snapshot_id": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+    "package_sha256": "8df4a49ec0153d57b25d9df8a43c23810449e283ae7ba3277c1999cd3aa33142",
+    "package_bytes": 5092513841,
+    "custody": "ENCRYPTED_B2"
+  },
+  "target": {
+    "app_image_id": "sha256:39ffb71c75789b6cecada5311957a99ba61501fc32f9b63ef59b7b5afb417628",
+    "model_image_id": "sha256:c93a5c1bc70802297584642449974e135a64d705c6ada54498f097333fa2dfa8",
+    "package_sha256": "999ce0a0cc5dc374958d4cb0bf33fff8e14cd0bc04a80392ddafc09070028384",
+    "package_bytes": 5539101858,
+    "snapshot_id": "5eab50caa0604091e6f974188bd16ab20afa667b0eab4ad906f26e10d1f79700",
+    "custody": "TEMPORARY_LOCAL_ENCRYPTED_REHEARSAL_ONLY",
+    "persistent_copy": "NOT_ESTABLISHED",
+    "raw_application_severity": {
+      "trivy": {
+        "critical": 0,
+        "high": 0
+      },
+      "grype": {
+        "critical": 0,
+        "high": 0
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "name": "success",
+      "exit": 0,
+      "result": "PASS"
+    },
+    {
+      "name": "failed-post-migration",
+      "exit": 86,
+      "result": "PASS"
+    },
+    {
+      "name": "interrupted-post-migration",
+      "exit": 143,
+      "result": "PASS"
+    }
+  ],
+  "actual_native_migrations": 3,
+  "distinct_containers": 18,
+  "native_phases": 9,
+  "financial_replays": 900,
+  "duplicate_records": 0,
+  "shift_difference_minor": "0",
+  "native_ledger_sha256": "bbcb53ab6912cf3e5c6fbbe196246e98b92b342295e54493c035137620805a5a",
+  "attachment_manifest_sha256": "66c70bb06c461bf60fe93b0921561188cffe79141170de81b0cc8c0e1237ccf6",
+  "offline_model_inference_phases": 9,
+  "fresh_schema_restores": 6,
+  "production_data_used": false,
+  "independent_physical_host": "NOT_ESTABLISHED",
+  "independent_exact_pair_cross_runner": "NOT_RUN_PR54_EGRESS_ADMISSION_PENDING",
+  "production_application_admission": "OPEN_SYNTHETIC_ONLY",
+  "production_key_custody": "NOT_RUN",
+  "redistribution_rights": "REVIEW_REQUIRED",
+  "production_installer": "OPEN",
+  "release_authorized": false
+}
