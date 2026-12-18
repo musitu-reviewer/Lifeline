@@ -1,0 +1,93 @@
+{
+  "classification": "INDEPENDENTLY_RECONCILED_EXACT_RETAINED_PAIR_NATIVE_RECOVERY_PASS_SCOPED_NOT_RELEASE",
+  "date": "2026-12-18",
+  "prior_github_checkpoint": "c43ec97abc426aebf348e61c3843850e937ed2565923675a0da5d1332bd44b12",
+  "prior_gitlab_checkpoint": "a7c71a358aabea0bff24d99033d3f6e045f1944586ec1fb700472ba6ebcae4a0",
+  "integration_head": "ee58fd9e197a05247a83329aafa475167e72c0eb7c1ee951d6b91001162dd82b",
+  "pr": 54,
+  "pr_draft": true,
+  "pr_merged": false,
+  "run": 50366290790,
+  "source_commit": "eb6e918f4cab6efac3d9da8aa14adad11c782b733cd8372f2b827bb0c48ff984",
+  "jobs": {
+    "regression": 155381194123,
+    "source": 155381381441,
+    "recipient": 155381381291,
+    "consolidation": 155389903137,
+    "all_conclusions": "success"
+  },
+  "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+  "model_image_id": "sha256:0f7dca82300f99097e0a9bb88a041a096698c3d5efaf2f98c0908b0bd2f18b58",
+  "snapshot_id": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+  "package_sha256": "8df4a49ec0153d57b25d9df8a43c23810449e283ae7ba3277c1999cd3aa33142",
+  "artifacts": [
+    {
+      "role": "source",
+      "id": 17258832742,
+      "sha256": "45c7320b30e2c22ff32f5d7c58d841fa904983a212fc16f7ef2e9f8496f3f776",
+      "manifest_members_verified": 20
+    },
+    {
+      "role": "recipient",
+      "id": 17258043023,
+      "sha256": "f1a75e11cd05ef2bde8f812fc1f127403805490f3b03dd34d515cc4b5f8ad11b",
+      "manifest_members_verified": 19
+    },
+    {
+      "role": "consolidated",
+      "id": 17257329169,
+      "sha256": "7623967c80062c4047ae1b373a96aa86b13d1621f25620e16b06296f474b8f7b",
+      "manifest_members_verified": 2
+    },
+    {
+      "role": "recipient_public",
+      "id": 17259146368,
+      "sha256": "60cc8402d67634f7bb26eb312af9c1a70bf50ae2422f13d979e95910e9e73843"
+    },
+    {
+      "role": "encrypted_backup",
+      "id": 17258628265,
+      "sha256": "1cc343640c89cc3d9e796d8c655ae393c6263629f40722ed06bb951250b7381f"
+    }
+  ],
+  "verification": {
+    "method": "Downloaded and locally independently hashed all five GitHub Actions ZIP bytes against API artifact digests; verified 41 manifest-listed file hashes and exact member sets; matched both phase IDs, context, runner and container identities, ciphertext bytes and SHA-256 against source/envelope/recipient reports, recipient public key digest and envelope context, attachment records, replay counts, native readback and model results. Did not decrypt recipient-only encrypted backup independently or rerun native jobs.",
+    "zip_hashes_matched": 5,
+    "manifest_members_verified": 41,
+    "encrypted_zip_members": 2,
+    "public_zip_members": 1,
+    "hash_mismatches": 0,
+    "ciphertext_bytes": 13153342,
+    "ciphertext_sha256": "94649f1a96553981da246984dc0485fb48bc4ed72bbbcb53123cb61497c26338",
+    "recipient_public_key_binding": "PASS",
+    "distinct_runner_fingerprints": 2,
+    "distinct_runtime_containers": 4,
+    "exact_pair_reimport": "PASS",
+    "native_financial_readback": "PASS",
+    "source_replays": 100,
+    "destination_replays": 100,
+    "duplicates": 0,
+    "fresh_schema": "PASS",
+    "attachment_records_matched": 2,
+    "attachment_tree_files": 4,
+    "attachment_manifest_sha256": "66c70bb06c461bf60fe93b0921561188cffe79141170de81b0cc8c0e1237ccf6",
+    "offline_inference_requests": 6,
+    "network": "none",
+    "runtime_packages_reinstalled": false,
+    "private_key_uploaded": false,
+    "plaintext_sql_uploaded": false,
+    "plaintext_attachments_uploaded": false
+  },
+  "scope": "Retained baseline pair, two distinct GitHub-hosted runners, synthetic native data; not new target pair, physical host, production data or full site restore.",
+  "outstanding": {
+    "complete_target_image_mount": "NOT_RUN",
+    "target_archive": "NOT_AVAILABLE_IN_INSPECTED_ARTIFACTS",
+    "private_bulk_maritime_transport": "NOT_QUALIFIED",
+    "physical_host": "NOT_ESTABLISHED",
+    "production_key_custody": "NOT_RUN",
+    "full_site_files_restore": "SCOPED_ATTACHMENT_DIRECTORIES_ONLY",
+    "pr_review_and_merge": "REQUIRED"
+  },
+  "release_authorized": false,
+  "redistribution_authorized": false
+}
