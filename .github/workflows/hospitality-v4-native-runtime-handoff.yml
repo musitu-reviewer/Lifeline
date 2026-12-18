@@ -2,7 +2,7 @@ name: Hospitality V4 native runtime transition handoff regression
 on:
   push:
     branches: [qualification/phase1-native-runtime-handoff-20261218]
-    paths: ['ci/native_runtime_handoff.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
+    paths: ['ci/native_runtime_handoff.py','ci/full_runtime_rollback_gate.py','ci/test_full_runtime_rollback_gate.py','ci/native-erpnext-smoke.sh','ci/native-full-runtime-transition.sh','ci/native_runtime_transition_readback.py','ci/native_recovery_attachments.py','ci/test_native_runtime_handoff.py','.github/workflows/hospitality-v4-native-runtime-handoff.yml']
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,8 @@ jobs:
           sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends python3-cryptography
       - name: Verify authenticated native transition payload
         run: /usr/bin/python3 -m unittest discover -s ci -p test_native_runtime_handoff.py -v
+      - name: Verify full-runtime evidence including local encrypted target
+        run: /usr/bin/python3 -m unittest discover -s ci -p test_full_runtime_rollback_gate.py -v
       - name: Check native transition integration and syntax
         run: |
           set -euo pipefail
