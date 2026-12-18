@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Exercise dependency retirement regression
+        run: python3 -m unittest discover -s ci -p test_retire_orjson.py -v
       - name: Verify actual published package metadata without executing package code
         run: |
           set -euo pipefail
@@ -35,5 +37,14 @@ jobs:
                   metadata=[n for n in z.namelist() if n.endswith(".dist-info/METADATA")]
                   assert len(metadata)==1
                   raw=z.read(metadata[0]);m=email.message_from_bytes(raw)
+                  if name=="litellm":
+                      import sys
+                      sys.path.insert(0,"ci")
+                      from retire_orjson import replace_requirement
+                      assert hashlib.sha256(raw).hexdigest()=="fdd73e45c1e5a54b6b8550e0b4b9dfa1a0be340c83b63742dcc1f6ba40cc845e"
+                      changed=email.message_from_bytes(replace_requirement(raw))
+                      expected=[x.replace("orjson>=3.11.6,<4.0","meteorjson[orjson]==3.13.0") if x=="orjson>=3.11.6,<4.0 ; extra == 'proxy'" else x for x in m.get_all("Requires-Dist",[])]
+                      assert changed.get_all("Requires-Dist",[])==expected
+                      print("Exact LiteLLM metadata migration: PASS")
                   print(json.dumps({"name":name,"version":version,"metadata_sha256":hashlib.sha256(raw).hexdigest(),"requires":[x for x in m.get_all("Requires-Dist",[]) if name!="litellm" or "orjson" in x.lower()],"native_extensions":[n for n in z.namelist() if n.endswith(".so") and name!="litellm"]}))
           PY
