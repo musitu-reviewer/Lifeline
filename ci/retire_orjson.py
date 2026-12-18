@@ -28,9 +28,15 @@ def replace_requirement(raw):
     matches=[i for i,line in enumerate(lines) if re.match(rb"(?i)^Requires-Dist:\s*orjson(?=[\s<>=!~;\[(@]|$)",line)]
     require(len(matches)==1,"Expected exactly one explicit orjson dependency")
     i=matches[0]
-    require(re.fullmatch(rb"(?i)Requires-Dist: orjson(?:\s*\(?[<>=!~][0-9A-Za-z.,<>=!~*+ -]+\)?)?",lines[i]) is not None,"Unexpected conditional orjson dependency")
+    # LiteLLM's verified optional proxy dependency must remain optional.
+    marker=b""
+    if lines[i]==b"Requires-Dist: orjson>=3.11.6,<4.0 ; extra == 'proxy'":
+        require(b"Name: litellm" in lines and b"Version: 1.103.2" in lines,"Unexpected optional dependency consumer")
+        marker=b" ; extra == 'proxy'"
+    else:
+        require(re.fullmatch(rb"(?i)Requires-Dist: orjson(?:\s*\(?[<>=!~][0-9A-Za-z.,<>=!~*+ -]+\)?)?",lines[i]) is not None,"Unexpected conditional orjson dependency")
     require(i+1==len(lines) or not lines[i+1].startswith((b" ",b"\t")),"Unexpected folded requirement")
-    lines[i]=b"Requires-Dist: meteorjson[orjson]==3.13.0"
+    lines[i]=b"Requires-Dist: meteorjson[orjson]==3.13.0"+marker
     return b"\n".join(lines)+sep+body
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
