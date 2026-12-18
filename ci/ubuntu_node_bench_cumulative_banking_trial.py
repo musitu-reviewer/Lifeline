@@ -37,11 +37,17 @@ def acquire():
     prior.studio.verify()
     prior.lodash.verify()
 
+def build_banking():
+    # Recovered public source may omit the dotfile Vite reads for this value.
+    # The asset prefix is separate from React Router's deployment basename.
+    env={**original.env(True),"VITE_BASE_NAME":"banking"}
+    original.run("cumulative-banking-offline-build",["yarn","build"],ROOT,env,timeout=900)
+
 def build():
     prior.build()
     banking.verify("offline")
     compare("offline")
-    original.run("cumulative-banking-offline-build",["yarn","build"],ROOT,original.env(True),timeout=900)
+    build_banking()
     original.verify_locks(load(OUT/"yarn-locks.json"))
     html=original.ERPNEXT/"erpnext/public/banking/index.html"
     vite.require(html.is_file() and html.stat().st_size>0,"Banking output absent")

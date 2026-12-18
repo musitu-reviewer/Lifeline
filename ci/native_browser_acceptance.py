@@ -487,10 +487,12 @@ def browser(args):
             banking_before_reload=banking_reload_snapshot(driver,origin)
         except Exception as snapshot_exc:
             banking_before_reload={'exception_type':type(snapshot_exc).__name__}
+        require(urlsplit(driver.current_url).path=='/banking', 'Banking router left canonical route before reload')
         driver.refresh()
         checkpoint='banking_reload_account'
         wait.until(EC.visibility_of_element_located(bank_card))
         read_bank('banking_reload')
+        require(urlsplit(driver.current_url).path=='/banking', 'Banking router left canonical route after reload')
         checkpoint='banking_actor'
         identity=driver.execute_async_script("""const done=arguments[0];fetch("/api/method/frappe.auth.get_logged_user",{credentials:"same-origin",cache:"no-store"}).then(async r=>done({status:r.status,actor:(await r.json()).message})).catch(()=>done({status:0}));""")
         require(identity=={"status":200,"actor":ACTOR},"Banking browser actor differs")
