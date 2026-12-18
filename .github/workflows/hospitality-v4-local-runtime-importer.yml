@@ -1,0 +1,18 @@
+name: Hospitality V4 local runtime importer
+on:
+  push:
+    branches: [qualification/phase1-local-runtime-importer-20261218]
+    paths: ['ci/local_runtime_importer.py','ci/test_local_runtime_importer.py','docs/DELIVERY_LOCAL_RUNTIME_IMPORT.md','.github/workflows/hospitality-v4-local-runtime-importer.yml']
+permissions:
+  contents: read
+jobs:
+  importer:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-local-runtime-importer-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify local package identity before any Docker mutation
+        run: python3 -m unittest discover -s ci -p test_local_runtime_importer.py -v
