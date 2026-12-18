@@ -1,0 +1,27 @@
+name: Hospitality V4 full runtime encrypted retention regression
+on:
+  push:
+    branches: [qualification/phase1-b2-full-runtime-retention-20261218]
+    paths: ['ci/b2_runtime_pair.py','ci/test_b2_runtime_pair.py','ci/b2_runtime_custody.py','.github/workflows/hospitality-v4-b2-full-runtime-regression.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/qualification/phase1-b2-full-runtime-retention-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install signed distribution Restic
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+      - name: Verify authenticated full-pair custody and rejection behavior
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ci -p test_b2_runtime_pair.py -v
+          python3 -m unittest discover -s ci -p test_b2_runtime_custody.py -v
+          python3 -m unittest discover -s ci -p test_b2_storage_preflight.py -v
+          python3 -m unittest discover -s ci -p test_retain_runtime_pair.py -v
