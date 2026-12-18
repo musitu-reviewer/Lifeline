@@ -2,7 +2,7 @@ name: Hospitality V4 private B2 storage admission
 on:
   push:
     branches: [qualification/phase1-b2-storage-preflight-20261218]
-    paths: ['ci/b2_storage_preflight.py','ci/test_b2_storage_preflight.py','.github/workflows/hospitality-v4-b2-storage-preflight.yml']
+    paths: ['ci/b2_storage_preflight.py','ci/b2_runtime_custody.py','ci/test_b2_runtime_custody.py','ci/test_b2_storage_preflight.py','.github/workflows/hospitality-v4-b2-storage-preflight.yml']
 permissions:
   contents: read
 concurrency:
@@ -23,6 +23,12 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -m unittest discover -s ci -p test_b2_storage_preflight.py -v
+      - name: Install signed distribution Restic
+        run: |
+          sudo apt-get -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false update -qq
+          sudo apt-get -o APT::Get::AllowUnauthenticated=false install -y --no-install-recommends restic
+      - name: Verify actual encrypted synthetic custody
+        run: python3 -m unittest discover -s ci -p test_b2_runtime_custody.py -v
       - name: Authenticated read-only private bucket check
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
