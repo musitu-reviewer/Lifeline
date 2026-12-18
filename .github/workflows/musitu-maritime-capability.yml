@@ -81,7 +81,7 @@ jobs:
                   raise ValueError('Data-plane credential unavailable')
               r['origin'] = 'PASS_VM_IDENTITY_BOUND'
               r['resources'] = {'vcpu': 8, 'memoryMib': 16384, 'diskGib': 125}
-              cmd = """set -eu
+              cmd = r"""set -eu
           arch=$(uname -m)
           printf 'ARCH=%s\n' "$arch"
           for tool in docker qemu-system-x86_64 unshare mount umount findmnt; do
@@ -117,18 +117,23 @@ jobs:
           echo PARENT_NAMESPACE_UNCHANGED=YES
           """
               status, result = request(expected + '/commands', {'X-Maritime-Token': token}, 'POST', {'cmd':cmd, 'timeoutSeconds':30}, timeout=45)
+              r['command_http_status'] = status
+              r['command_exit'] = result.get('exitCode') if type(result.get('exitCode')) is int else 'UNKNOWN'
               output = result.get('stdout')
-              if status != 200 or result.get('exitCode') != 0 or not isinstance(output,str):
-                  raise ValueError('Capability execution unsuccessful')
+              err = result.get('stderr')
+              if isinstance(err, str):
+                  r['command_error_categories'] = [label for label, patterns in [('permission_denied', ('operation not permitted', 'permission denied')), ('shell_syntax', ('syntax error', 'unterminated')), ('missing_tool', ('not found', 'command not found')), ('timeout', ('timed out', 'timeout'))] if any(p in err.lower() for p in patterns)]
+              if not isinstance(output,str):
+                  raise ValueError('Capability output unavailable')
               allowed = {'ARCH','DOCKER_DAEMON','PRIVATE_NAMESPACE','TOOL_docker','TOOL_qemu-system-x86_64','TOOL_unshare','TOOL_mount','TOOL_umount','TOOL_findmnt','MOUNT','READBACK','UNMOUNT','PARENT_NAMESPACE_UNCHANGED'}
               checks = {}
               for line in output.splitlines():
                   k,sep,v = line.partition('=')
                   if sep and k in allowed and v in ('YES','NO','x86_64','aarch64'):
                       checks[k] = v
-              if set(checks) != allowed:
-                  raise ValueError('Incomplete capability evidence')
               r['checks'] = checks
+              if status != 200 or result.get('exitCode') != 0 or set(checks) != allowed:
+                  raise ValueError('Incomplete capability execution evidence')
               if checks['ARCH'] != 'x86_64' or any(checks[k] != 'YES' for k in ('PRIVATE_NAMESPACE','MOUNT','READBACK','UNMOUNT','PARENT_NAMESPACE_UNCHANGED')):
                   raise ValueError('Isolated native mount capability failed')
               r['probe'] = 'PASS'
