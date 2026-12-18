@@ -28,6 +28,21 @@ def restic_command(env,*args,timeout=180,read_only=False):
     except (OSError,subprocess.TimeoutExpired):
         raise ValueError("Restic operation unavailable: "+args[0]) from None
     require(r.returncode==0,"Restic operation refused: "+args[0])
+    if args[0]=="backup" and "--json" in args:
+        # Backup progress may exceed the ordinary metadata response bound
+        # even when the snapshot was committed successfully. Consume only
+        # the unique bounded summary; never print progress or secret output.
+        summary=None
+        for line in r.stdout.splitlines():
+            require(len(line)<=1024*1024,"Restic JSON record exceeds bound")
+            try:row=json.loads(line)
+            except (ValueError,UnicodeError):raise ValueError("Invalid Restic backup JSON") from None
+            require(isinstance(row,dict),"Invalid Restic backup record")
+            if row.get("message_type")=="summary":
+                require(summary is None,"Ambiguous Restic backup summary")
+                summary=row
+        require(summary is not None and isinstance(summary.get("snapshot_id"),str) and re.fullmatch("[0-9a-f]{64}",summary["snapshot_id"]),"Successful Restic snapshot identity absent")
+        return json.dumps(summary,separators=(",",":")).encode()+b"\n"
     require(len(r.stdout)<=1024*1024,"Restic response exceeds bound")
     return r.stdout
 
