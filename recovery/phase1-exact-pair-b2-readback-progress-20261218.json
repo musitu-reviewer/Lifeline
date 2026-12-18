@@ -1,0 +1,32 @@
+{
+  "classification": "LIVE_AUTHORIZED_B2_RECOVERY_PROGRESS_NOT_COMPLETION_NOT_RELEASE",
+  "date": "2026-12-18",
+  "prior_checkpoint": "0f0f80a4afd54b32ce8dcb18e06e1422a4fd2d3d42233664f4fcef8430970d19",
+  "run": 50366290790,
+  "pr": 54,
+  "source_commit": "eb6e918f4cab6efac3d9da8aa14adad11c782b733cd8372f2b827bb0c48ff984",
+  "regression": "PASS",
+  "source": {
+    "job": 155381381441,
+    "receipt_admission": "PASS",
+    "receipt_download": "PASS",
+    "authenticated_archive_recovery": "IN_PROGRESS"
+  },
+  "recipient": {
+    "job": 155381381291,
+    "receipt_admission": "PASS",
+    "receipt_download": "PASS",
+    "authenticated_archive_recovery": "IN_PROGRESS"
+  },
+  "final_recovery": "NOT_VERIFIED",
+  "complete_image_mount": "NOT_RUN",
+  "existing_transport_verifiers": [
+    "ci/verify_maritime_transfer.py",
+    "ci/verify_delivery_image_archive.py",
+    "ci/archive_handoff.py"
+  ],
+  "private_bulk_transport": "NOT_QUALIFIED",
+  "target_archive": "NOT_AVAILABLE_IN_INSPECTED_EVIDENCE",
+  "decision": "Leave existing source and recipient recovery undisturbed; do not launch duplicate B2 egress or transfer credentials to Maritime. No new target rebuild or permanent upload.",
+  "release_authorized": false
+}
