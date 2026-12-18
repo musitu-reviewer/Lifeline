@@ -1,11 +1,12 @@
 """Read-only native master validation, not authorization to post."""
 import copy
+from types import SimpleNamespace
 import unittest
 from test_production_config_preflight import ProductionConfig
 try:
-    from production_master_preflight import inspect_masters
+    from production_master_preflight import inspect_masters, inspect_local
 except ImportError:
-    inspect_masters=None
+    inspect_masters=inspect_local=None
 
 class NativeMasterPreflight(unittest.TestCase):
     def setUp(self):
@@ -72,5 +73,31 @@ class NativeMasterPreflight(unittest.TestCase):
         for site,zone in (("other.example.com","UTC"),(self.cfg["site"],"Africa/Harare")):
             with self.assertRaises(ValueError):self.inspect(site,zone)
         del self.records["Account",f["cash_account"]]
+        with self.assertRaises(ValueError):self.inspect()
+    def test_local_adapter_requires_named_session_and_native_read_permission(self):
+        self.assertTrue(callable(inspect_local),"Local native adapter absent")
+        calls=[]
+        class Doc:
+            def __init__(self,row):self.row=row
+            def check_permission(self,mode):
+                calls.append(mode)
+                if self.row.get("denied"):raise PermissionError("native read denied")
+            def as_dict(self):return copy.deepcopy(self.row)
+        f=SimpleNamespace(session=SimpleNamespace(user=self.cfg["access"]["administrator_identity"]),
+            local=SimpleNamespace(site=self.cfg["site"]),db=SimpleNamespace(get_single_value=lambda *args:"UTC"),
+            get_roles=lambda name:self.roles[name],get_doc=lambda kind,name:Doc(self.records[kind,name]))
+        result=inspect_local(self.cfg,f)
+        self.assertEqual(calls,["read"]*13)
+        self.assertFalse(result["production_admission"])
+        f.session.user=self.cfg["access"]["reception_identity"]
+        with self.assertRaises(ValueError):inspect_local(self.cfg,f)
+        f.session.user=self.cfg["access"]["administrator_identity"]
+        self.records["Company",self.cfg["finance"]["company"]]["denied"]=True
+        with self.assertRaises(PermissionError):inspect_local(self.cfg,f)
+    def test_implicit_native_roles_do_not_grant_operator_privilege(self):
+        user=self.cfg["access"]["reception_identity"]
+        self.roles[user]+=["All","Desk User","Guest"]
+        self.assertEqual(self.inspect()["operator_role_readback"],"PASS_SCOPED")
+        self.roles[user]+=["System Manager"]
         with self.assertRaises(ValueError):self.inspect()
 if __name__=="__main__":unittest.main()

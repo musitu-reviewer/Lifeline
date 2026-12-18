@@ -1,0 +1,15 @@
+name: Hospitality V4 native master compatibility rehearsal
+on:
+  push:
+    branches: [qualification/phase1-native-master-actual-20261218]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s ci -p test_production_master_preflight.py -v
