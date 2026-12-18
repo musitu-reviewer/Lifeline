@@ -18,9 +18,11 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     args=p.parse_args()
     if os.environ.get("GITHUB_ACTIONS")=="true":
-        from github_qualification_context import validate, validate_voice, VOICE_WORKFLOW
+        from github_qualification_context import validate, validate_voice, VOICE_WORKFLOW, validate_guest_bound_probe, GUEST_BOUND_WORKFLOW
         if os.environ.get("GITHUB_WORKFLOW")==VOICE_WORKFLOW:
             validate_voice(os.environ)
+        elif os.environ.get("GITHUB_WORKFLOW")==GUEST_BOUND_WORKFLOW:
+            validate_guest_bound_probe(os.environ)
         else:
             validate(os.environ,"native_erpnext_baseline")
     elif os.environ.get("CI")!="true" or os.environ.get("CI_PROJECT_ID")!="90373863":

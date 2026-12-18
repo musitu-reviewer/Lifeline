@@ -234,7 +234,14 @@ as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites
 as_frappe bench --site lifeline-v4.test install-app lifeline_hospitality
 as_frappe bench --site lifeline-v4.test list-apps | tee "$out/installed-apps.txt"
 as_frappe env/bin/python "$tmp/native_fixture.py" --sites-path "$bench_dir/sites" --phase fixture | tee "$out/fixture.json"
-if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = banking-reconciliation ]; then
+if [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = guest-bound-shift ]; then
+  test "$runtime_mode" = publisher
+  test "$GITHUB_WORKFLOW" = 'Hospitality V4 guest-bound shift reconciliation'
+  cp "$repo/ci/native_guest_bound_shift_probe.py" "$repo/ci/github_qualification_context.py" "$tmp/"
+  chmod 644 "$tmp/native_guest_bound_shift_probe.py" "$tmp/github_qualification_context.py"
+  as_frappe env/bin/python "$tmp/native_guest_bound_shift_probe.py" --sites-path "$bench_dir/sites" | tee "$out/native-guest-bound-shift.json"
+  exit 0
+fiif [ "${LIFELINE_QUALIFICATION_MODE:-financial}" = banking-reconciliation ]; then
   test "$runtime_mode" = ubuntu-combined
   cp "$repo/ci/native_durability.py" "$repo/ci/github_qualification_context.py" "$repo/ci/native_banking_reconciliation.py" "$tmp/"
   chmod 644 "$tmp/native_durability.py" "$tmp/github_qualification_context.py" "$tmp/native_banking_reconciliation.py"
