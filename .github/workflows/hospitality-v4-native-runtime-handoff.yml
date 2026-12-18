@@ -23,7 +23,8 @@ jobs:
       - name: Check native transition integration and syntax
         run: |
           set -euo pipefail
-          bash -n ci/native-erpnext-smoke.sh ci/native-full-runtime-transition.sh
+          bash -n ci/native-erpnext-smoke.sh
+          bash -n ci/native-full-runtime-transition.sh
           /usr/bin/python3 -m py_compile ci/native_runtime_handoff.py ci/native_runtime_transition_readback.py ci/native_recovery_attachments.py
           /usr/bin/python3 - <<'PY'
           from pathlib import Path
