@@ -1,0 +1,48 @@
+name: MUSITU Maritime read-only readiness
+on:
+  push:
+    branches: [musitu/engineering-bootstrap]
+    paths: ['.github/workflows/musitu-maritime-readiness.yml']
+permissions: {}
+concurrency:
+  group: musitu-read-only-readiness
+  cancel-in-progress: false
+jobs:
+  readiness:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.repository_id == '1498891738' && github.ref == 'refs/heads/musitu/engineering-bootstrap' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check Maritime authentication without provisioning
+        env:
+          COMPUTERS_KEY: ${{ secrets.MARITIME_COMPUTERS_API_KEY }}
+          SANDBOXES_KEY: ${{ secrets.MARITIME_SANDBOXES_API_KEY }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          results = {}
+          for label, variable in [('computers', 'COMPUTERS_KEY'), ('sandboxes', 'SANDBOXES_KEY')]:
+              key = os.environ.get(variable, '')
+              if not key or '\n' in key or '\r' in key:
+                  results[label] = 'missing_configuration'
+                  continue
+              req = urllib.request.Request('https://api.maritime.sh/api/v1/account/limits', headers={'Authorization': 'Bearer ' + key, 'Accept': 'application/json'}, method='GET')
+              try:
+                  with opener.open(req, timeout=20) as response:
+                      raw = response.read(1048577)
+                      valid = response.status == 200 and len(raw) <= 1048576 and isinstance(json.loads(raw), dict)
+                      results[label] = 'ok' if valid else 'invalid_response'
+              except urllib.error.HTTPError as exc:
+                  results[label] = 'http_' + str(exc.code)
+              except Exception:
+                  results[label] = 'request_failed'
+          print(json.dumps({'classification': 'MUSITU_READ_ONLY_CONNECTIVITY', 'checks': results, 'machines_created': 0}, sort_keys=True))
+          if any(v != 'ok' for v in results.values()):
+              raise SystemExit('Maritime readiness failed')
+          PY
