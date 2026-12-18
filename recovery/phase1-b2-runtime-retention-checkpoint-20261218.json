@@ -1,0 +1,60 @@
+{
+  "classification": "SCOPED_ENCRYPTED_OFFSITE_RUNTIME_RETENTION_AND_REIMPORT_NOT_RELEASE",
+  "date": "2026-12-18",
+  "source_commit": "19c495b8e5c788cd81bd2991dad1ff936eab44e827abc60c905df1954e327970",
+  "source_run": "50294160897",
+  "source_acceptance_sha256": "96a46ea5d297b35b09ce4524366e77454e353c3f97a80e16b68243f83363062d",
+  "source_evidence_artifact": {
+    "id": 17232441784,
+    "sha256": "dcee14d614dd110fbb90f3605097c9eb04b606e78b7cdc810ddd2684a414e63b"
+  },
+  "recovery_run": "50315378845",
+  "recovery_job": "155204425716",
+  "recovery_artifact": {
+    "id": 17235915825,
+    "sha256": "e282af2f1cdd88c7bdad50504c57d115b94f973f4f9a50b05d3559e0454f5a6b",
+    "bytes": 4085,
+    "verified_internal_files": 6
+  },
+  "snapshot_id": "035dd915006f4226353e7c12726c82b91d0b580233ca77f7365c440f0d4c7dd3",
+  "package_sha256": "8df4a49ec0153d57b25d9df8a43c23810449e283ae7ba3277c1999cd3aa33142",
+  "package_bytes": 5092513841,
+  "app_image_id": "sha256:09641d8baef86c57e0695e6d67c0dc1c4131f08025c13b1160b8a05b4d25f5b1",
+  "model_image_id": "sha256:0f7dca82300f99097e0a9bb88a041a096698c3d5efaf2f98c0908b0bd2f18b58",
+  "archive_files": {
+    "runtime-image.tar.gz": {
+      "bytes": 2299209041,
+      "sha256": "f0db9e4aa5268ffff9e87ac259670dba70ead6fc458c2fb9671834b601a16b58"
+    },
+    "tari-image.tar.gz": {
+      "bytes": 2793269899,
+      "sha256": "add053da1f71fed0bb0cc5439fea65b5bbdc1dc6ca8cf75ad203013a0d9be228"
+    }
+  },
+  "raw_application_severity": {
+    "trivy": {
+      "critical": 0,
+      "high": 0
+    },
+    "grype": {
+      "critical": 0,
+      "high": 0
+    }
+  },
+  "encrypted_offsite_retention": "PASS",
+  "authenticated_archive_recovery": "PASS",
+  "fresh_hosted_runner_exact_reimport": "PASS",
+  "offline_app_smoke": "PASS",
+  "offline_model_payload": "PASS",
+  "full_native_financial_restore_on_independent_runtime_host": "NOT_RUN",
+  "physical_independent_host": "NOT_ESTABLISHED",
+  "rollback": {
+    "run": "50319366587",
+    "commit": "d311dbfb2256e0b97a990224fc7b89d79f6b6f3d02c5f96c3fb18eeba01a2084",
+    "qualification": "IN_PROGRESS"
+  },
+  "account_storage_usage": "NOT_VERIFIED",
+  "production_key_custody": "NOT_RUN",
+  "distribution_rights": "REVIEW_REQUIRED",
+  "release_authorized": false
+}
