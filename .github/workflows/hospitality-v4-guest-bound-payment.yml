@@ -15,3 +15,7 @@ jobs:
           persist-credentials: false
       - name: Verify guest-specific native payment ownership
         run: PYTHONPATH=lifeline_hospitality python3 -m unittest discover -s tests -p test_guest_bound_payment.py -v
+      - name: Preserve complete existing monetary policy regression
+        run: PYTHONPATH=lifeline_hospitality python3 -m unittest discover -s tests -p test_policy.py -v
+      - name: Check changed native shift implementation syntax
+        run: python3 -m py_compile lifeline_hospitality/lifeline_hospitality/shifts.py

@@ -73,12 +73,23 @@ def close_shift(shift_id,counted_minor,request_id,reason=""):
         links=frappe.db.sql("""SELECT payment FROM `tabLifeline Shift Payment` WHERE shift=%s
              ORDER BY payment FOR UPDATE""",(sid,),as_dict=True)
         values=[]
-        from .accounting import _gl_balanced, _bank_fixture
+        from .accounting import _gl_balanced, _bank_fixture, _require_stay_customer, _verify_invoice, _billed_rate
         for link in links:
             pe=frappe.get_doc("Payment Entry",link.payment,for_update=True); pe.check_permission("read")
-            if pe.docstatus!=1 or pe.payment_type!="Receive" or pe.company!=cfg["company"] or pe.party!=cfg["customer"] or pe.paid_from!=cfg["receivable_account"] or pe.paid_from_account_currency!="USD" or pe.paid_to_account_currency!="USD":
-                frappe.throw("Native payment requires reconciliation")
-            minor=policy.native_minor(pe.received_amount)
+            # Preserve the existing synthetic site/customer guard. Resolve the
+            # financial identity from the actual allocated invoice and unique stay.
+            refs=pe.references
+            if len(refs)!=1 or refs[0].reference_doctype!="Sales Invoice" or not refs[0].reference_name:
+                frappe.throw("Native payment requires one guest-bound invoice")
+            inv=frappe.get_doc("Sales Invoice",refs[0].reference_name,for_update=True)
+            inv.check_permission("read")
+            bindings=frappe.db.sql("""SELECT name FROM `tabLifeline Stay` WHERE sales_invoice=%s
+                     ORDER BY name LIMIT 2 FOR UPDATE""",(inv.name,),as_dict=True)
+            if len(bindings)!=1: frappe.throw("Native invoice must belong to one stay")
+            stay=frappe.get_doc("Lifeline Stay",bindings[0].name,for_update=True)
+            _require_stay_customer(stay,cfg)
+            _verify_invoice(inv,cfg,_billed_rate(stay))
+            minor=policy.verify_guest_bound_payment(dict(pe.as_dict()),dict(inv.as_dict()),[dict(stay.as_dict())],cfg["company"],cfg["receivable_account"])
             if pe.paid_to==cfg["cash_account"]:
                 if pe.mode_of_payment!=cfg["cash_mode"]: frappe.throw("Native cash mode mismatch")
                 values.append(minor)

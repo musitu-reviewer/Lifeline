@@ -275,3 +275,27 @@ def verify_receivable_allocations(rows, company, customer, account, invoice, inv
         actual[key]=value
     if actual!=expected:raise Conflict("Native payment ledger amount or allocation mismatch")
     return {"invoice_minor":str(total),"outstanding_minor":str(outstanding),"active_allocation_rows":len(actual),"payment_count":len(payments)}
+
+
+def verify_guest_bound_payment(payment,invoice,stays,company,receivable_account):
+    """Validate one submitted USD payment against its unique native guest-bound folio.
+    Native permission, site and accounting admission are checked by the caller.
+    No global guest assumption and no authority to create or post a document.
+    """
+    if not all(isinstance(row,dict) for row in (payment,invoice)) or not isinstance(stays,list) or len(stays)!=1 or not isinstance(stays[0],dict):
+        raise Conflict("Unique guest-bound stay required")
+    stay=stays[0]; guest=stay.get("guest_customer"); name=invoice.get("name")
+    if not isinstance(guest,str) or not guest.strip() or not isinstance(name,str) or not name.strip() or not stay.get("name") or stay.get("sales_invoice")!=name or stay.get("state") not in ("ACTIVE","CHECKED_OUT"):
+        raise Conflict("Native stay ownership differs")
+    if invoice.get("docstatus")!=1 or invoice.get("company")!=company or invoice.get("customer")!=guest or invoice.get("currency")!="USD" or invoice.get("debit_to")!=receivable_account:
+        raise Conflict("Native invoice ownership differs")
+    expected={"docstatus":1,"payment_type":"Receive","party_type":"Customer","party":guest,"company":company,"paid_from":receivable_account,"paid_from_account_currency":"USD","paid_to_account_currency":"USD"}
+    if any(payment.get(k)!=v for k,v in expected.items()):
+        raise Conflict("Native payment ownership differs")
+    refs=payment.get("references")
+    if not isinstance(refs,list) or len(refs)!=1 or not isinstance(refs[0],dict) or refs[0].get("reference_doctype")!="Sales Invoice" or refs[0].get("reference_name")!=name:
+        raise Conflict("Native payment requires exactly one linked invoice")
+    minor=native_minor(payment.get("received_amount"))
+    if minor<=0 or native_minor(payment.get("paid_amount"))!=minor or native_minor(refs[0].get("allocated_amount"))!=minor or native_minor(payment.get("unallocated_amount") or 0)!=0 or native_minor(payment.get("difference_amount") or 0)!=0 or payment.get("deductions")!=[]:
+        raise Conflict("Native payment allocation differs")
+    return minor
