@@ -2,7 +2,7 @@ name: Hospitality V4 orjson retirement qualification
 on:
   push:
     branches: [qualification/phase1-orjson-retirement-20261218]
-    paths: ['ci/retire_orjson.py','ci/test_retire_orjson.py','.github/workflows/hospitality-v4-orjson-retirement.yml']
+    paths: ['ci/retire_orjson.py','.github/workflows/hospitality-v4-ubuntu-patched-image.yml','ci/test_retire_orjson.py','.github/workflows/hospitality-v4-orjson-retirement.yml']
 permissions:
   contents: read
 jobs:
@@ -16,3 +16,18 @@ jobs:
           persist-credentials: false
       - name: Verify dependency retirement contract
         run: python3 -m unittest discover -s ci -p test_retire_orjson.py -v
+      - name: Verify cumulative workflow structure and migration ordering
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ci/retire_orjson.py
+          python3 - <<'PY'
+          import pathlib,re,subprocess,yaml
+          p=pathlib.Path(".github/workflows/hospitality-v4-ubuntu-patched-image.yml")
+          doc=yaml.load(p.read_text(),Loader=yaml.BaseLoader)
+          step=next(x for x in doc["jobs"]["exact_python_install"]["steps"] if x.get("name")=="Acquire exact public inputs and integrate without network")
+          s=step["run"]
+          assert s.index("retire_orjson.py acquire")<s.index("retire_orjson.py integrate")<s.index('mv "$work/qualified-venv"')
+          assert s.index("retire_orjson.py integrate")<s.index('ci/ubuntu-runtime-image-scan.sh')
+          subprocess.run(["bash","-n"],input=re.sub(r"\$\{\{.*?\}\}","EXPRESSION",s,flags=re.S),text=True,check=True)
+          print("Pre-image retirement and unchanged cumulative scanner ordering: PASS")
+          PY
