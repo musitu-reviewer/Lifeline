@@ -12,6 +12,7 @@ on:
       - 'ci/native_pdfkit_free_probe.py'
       - 'ci/verify_pdfkit_retirement.py'
       - 'ci/ubuntu_wheel_resolution.py'
+      - 'ci/retire_orjson.py'
       - 'ci/verify_restic_xnet_transfer.py'
       - 'ci/install_esbuild_replacement.py'
       - 'ci/verify_integrated_esbuild.py'
@@ -532,6 +533,11 @@ jobs:
           p.write_text(json.dumps(report,indent=2)+"\n")
           '
           cp "$work/pip-remediation-integration.json" "$out/"
+          # Remove the newly reported vulnerable native dependency before any
+          # runtime layer exists; retain real replacement provenance and scan all bytes.
+          docker run "${common[@]}" -v "$PWD/ci/retire_orjson.py:/probe/retire_orjson.py:ro" lifeline-ubuntu-python:qualification /probe/retire_orjson.py acquire
+          docker run --network none "${common[@]}" -v "$PWD/ci/retire_orjson.py:/probe/retire_orjson.py:ro" lifeline-ubuntu-python:qualification /probe/retire_orjson.py integrate
+          cp "$work/orjson-retirement.json" "$out/"
           mkdir "$work/runtime-context"
           mkdir "$work/runtime-context/restic-transfer"
           cp qualified-restic-transfer/restic_0.20.0+lifeline2_amd64.deb "$work/runtime-context/restic-transfer/"
