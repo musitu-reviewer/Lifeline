@@ -64,6 +64,7 @@ Typical scopes:
 | `store:read`, `store:write`, `store:delete` | Tenant KV operations |
 | `memory:read`, `memory:write` | Semantic/lexical memory |
 | `orchestration:invoke` | Reasoning graph and tenant-bound checkpoint |
+| `models:invoke`, `models:qualify` | Model completion and provider canary qualification |
 | `events:read`, `events:write` | Tenant JetStream stream |
 | `observability:read` | Prometheus metrics exposition |
 | `research:invoke`, `tools:execute`, `specialists:invoke`, `learning:write`, `voice:invoke`, `multimodal:invoke` | Private runtime bridge operations |
