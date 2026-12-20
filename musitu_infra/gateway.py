@@ -175,9 +175,19 @@ class Gateway:
     ) -> str:
         if alias not in self.models:
             raise ValueError("unapproved model")
-        if self.require_qualification and (alias, classification) not in self._qualified:
-            raise PermissionError("provider has not passed qualification")
-        route = [alias] + self.fallbacks.get(alias, [])
+        configured_route = [alias] + self.fallbacks.get(alias, [])
+        allowed_route = [
+            candidate for candidate in configured_route
+            if classification in self.models[candidate]["data_classes"]
+        ]
+        if not allowed_route:
+            raise PermissionError("no configured provider is approved for this data classification")
+        route = [
+            candidate for candidate in allowed_route
+            if not self.require_qualification or (candidate, classification) in self._qualified
+        ]
+        if not route:
+            raise ProviderUnavailable("no provider has passed qualification for this data classification")
         errors: list[Exception] = []
         previous = alias
         for candidate in route:
