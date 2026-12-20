@@ -33,9 +33,9 @@ def test_provider_qualification_and_classification(monkeypatch):
         "public-only":{"model":"provider/public","data_classes":["public"]},
         "confidential":{"model":"provider/private","data_classes":["public","confidential"]},
     })
-    with pytest.raises(PermissionError):
-        gateway.complete("public-only",[{"role":"user","content":"private"}],"confidential")
     operator=make_test_principal("provider-operator")
+    with pytest.raises(PermissionError):
+        gateway.complete("public-only",[{"role":"user","content":"private"}],operator,"confidential")
     gateway.qualify("confidential",_canaries(),operator,"confidential")
     assert gateway.complete("confidential",[{"role":"user","content":"safe"}],operator,"confidential")=="CANARY_OK"
     assert calls == ["provider/private","provider/private","provider/private"]
@@ -45,7 +45,8 @@ def test_classification_specific_qualification_required(monkeypatch):
     monkeypatch.setattr("musitu_infra.gateway.litellm.completion",lambda **kwargs:_response("CANARY_OK"))
     gateway=Gateway({"only-public":{"model":"provider/public","data_classes":["public"]}})
     principal=make_test_principal("provider-operator")
-    with pytest.raises(ProviderUnavailable):
+    gateway.qualify("only-public",_canaries(),principal,"public")
+    with pytest.raises(PermissionError):
         gateway.complete("only-public",[{"role":"user","content":"sensitive"}],principal,"confidential")
 
 
