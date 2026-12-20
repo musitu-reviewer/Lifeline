@@ -104,7 +104,7 @@ Inject API keys at runtime only. Configure a finite provider allowlist with an e
 - does not fall back on authentication/authorization or invalid-request errors;
 - will not send a classification to a provider not approved for it.
 
-Run canary qualification with at least two exact/substring assertions for each provider/classification combination before enabling the route. Canaries establish response-contract availability only. Use the Inspect benchmark suite, external task suites and operational measurements to qualify model quality, safety and latency. Do not downgrade a request's classification to make a fallback available.
+Run canary qualification with at least two exact/substring assertions for each provider/classification combination. Production routing also requires `Gateway.qualify_quality` with a successful Inspect report for the exact configured model: each of reasoning, research, mathematics and tool-use must meet at least 80% with the required sample count (3/3/3/2). A low or missing domain score leaves the provider unroutable. Qualify every fallback provider independently for the same data classification. The CI test-only local model disables the quality gate solely to exercise end-to-end plumbing; it is not a production-qualified model. Use external task suites and operational measurements to qualify model safety and latency. Do not downgrade a request's classification to make a fallback available.
 
 ## 7. Observability and incident response
 
