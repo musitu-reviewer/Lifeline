@@ -4,6 +4,7 @@ from musitu_infra.security import AuthorizationError, AuthenticationError, JWTAu
 from musitu_infra.persistence import Store
 from musitu_infra.orchestration import thread_config
 from tests.auth_helpers import make_test_principal, _AUTH
+from musitu_infra.observability import metrics_payload
 
 
 def test_verified_principal_contains_tenant_and_scopes():
@@ -40,3 +41,13 @@ def test_tampered_token_is_rejected():
     damaged = token[:-3] + ("abc" if token[-3:] != "abc" else "xyz")
     with pytest.raises(AuthenticationError):
         _AUTH.authenticate(damaged)
+
+
+def test_metrics_route_requires_operator_scope():
+    with pytest.raises(AuthorizationError):
+        metrics_payload(make_test_principal("tenant-alpha"))
+    payload, content_type = metrics_payload(
+        make_test_principal("tenant-alpha", {"observability:read"})
+    )
+    assert b"musitu_requests_total" in payload
+    assert "text/plain" in content_type
