@@ -77,7 +77,8 @@ def request_span(component: str, operation: str, principal: Principal):
 
 
 def audit_event(event: str, principal: Principal, **attributes: object) -> None:
-    if not event or len(event) > 96 or any(k.lower() in {"prompt", "message", "content", "token", "api_key", "secret"} for k in attributes):
+    sensitive_markers = ("prompt", "message", "content", "token", "secret", "password", "tenant", "authorization", "api_key", "document", "query")
+    if not event or len(event) > 96 or any(any(marker in key.lower() for marker in sensitive_markers) for key in attributes):
         raise ValueError("sensitive audit attributes are not permitted")
     _emit(event, principal, **attributes)
 
