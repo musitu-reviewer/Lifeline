@@ -87,10 +87,16 @@ class Store:
             return c.execute("DELETE FROM musitu_kv WHERE tenant=%s AND key=%s",(self.tenant,key)).rowcount == 1
 
 class SemanticMemory(Store):
-    def __init__(self, dsn: str, principal: Principal, embed: Callable[[str], Any], model_id: str):
+    def __init__(
+        self, dsn: str, principal: Principal, embed: Callable[[str], Any],
+        model_id: str, data_classification: str = "confidential",
+    ):
         super().__init__(dsn,principal)
         if not model_id: raise ValueError("embedding model identity required")
+        if data_classification not in {"public", "internal", "confidential", "restricted"}:
+            raise ValueError("invalid memory data classification")
         self.embed, self.model_id = embed,model_id
+        self.data_classification = data_classification
     def _vector(self, text: str):
         v = np.asarray(self.embed(text),dtype=np.float32)
         if v.shape != (DIM,) or not np.isfinite(v).all() or np.linalg.norm(v) == 0:
