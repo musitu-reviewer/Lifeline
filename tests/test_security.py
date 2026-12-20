@@ -39,7 +39,7 @@ def test_tampered_token_is_rejected():
     token = jwt.encode(
         {"iss":"https://tests.musitu.invalid","aud":"musitu-tests","sub":"x",
          "tenant_id":"tenant-alpha","jti":"tampered","iat":now,"exp":now+timedelta(minutes=5)},
-        _PRIVATE, algorithm="RS256")
+        _PRIVATE, algorithm="RS256", headers={"kid": "test-key-1"})
     damaged = token[:-3] + ("abc" if token[-3:] != "abc" else "xyz")
     with pytest.raises(AuthenticationError):
         _AUTH.authenticate(damaged)
