@@ -136,7 +136,7 @@ docker build -t musitu-tool-worker:dev -f tools/Dockerfile tools
 python -m pytest -q tests
 ```
 
-For live-provider qualification, set `MUSITU_DATABASE_URL`, `MUSITU_MIGRATION_DATABASE_URL`, `MUSITU_NATS_URL`, and the model-provider settings; then run `python -m pytest -q -s qualification/test_live_inference.py`. Run the benchmark suite with `inspect eval evaluation/benchmarks.py --model <provider/model> --log-dir evidence/benchmarks` and summarize it with `python evaluation/benchmark_report.py evidence/benchmarks`.
+For live-provider qualification, set `MUSITU_DATABASE_URL`, `MUSITU_MIGRATION_DATABASE_URL`, `MUSITU_NATS_URL`, and the model-provider settings; then run `python -m pytest -q -s qualification/test_live_inference.py`. Run the benchmark suite with `MUSITU_BENCHMARK_MODEL=<exact-model-id> inspect eval evaluation/benchmarks.py --model <provider/model> --log-dir evidence/benchmarks` and summarize it with `python evaluation/benchmark_report.py evidence/benchmarks`. The environment model ID must match the `Gateway` model configuration exactly.
 
 The included tests inject refused DB/NATS connections and contend on optimistic writes. They do not replace production multi-node chaos tests, failover-region exercises, backup restore drills or target-scale load tests.
 
