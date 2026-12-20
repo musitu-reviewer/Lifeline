@@ -89,7 +89,10 @@ class Gateway:
     def _retryable(exc: Exception) -> bool:
         status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
         if status is not None:
-            return int(status) in {408, 409, 425, 429, 500, 502, 503, 504}
+            try:
+                return int(status) in {408, 409, 425, 429, 500, 502, 503, 504}
+            except (TypeError, ValueError):
+                return False
         name = type(exc).__name__.lower()
         return any(part in name for part in (
             "timeout", "connection", "ratelimit", "serviceunavailable",
@@ -100,7 +103,23 @@ class Gateway:
         with self._lock:
             return time.monotonic() >= self._open_until[alias]
 
+    @staticmethod
+    def _validate_messages(messages: list[dict]) -> None:
+        if not isinstance(messages, list) or not 1 <= len(messages) <= 64:
+            raise ValueError("message list must contain between 1 and 64 messages")
+        total = 0
+        for message in messages:
+            if not isinstance(message, dict) or message.get("role") not in {"system", "developer", "user", "assistant"}:
+                raise ValueError("invalid chat message")
+            content = message.get("content")
+            if not isinstance(content, str) or len(content.encode("utf-8")) > 100000:
+                raise ValueError("invalid chat message content")
+            total += len(content.encode("utf-8"))
+        if total > 250000:
+            raise ValueError("request payload exceeds the gateway limit")
+
     def _call(self, alias: str, messages: list[dict], classification: str) -> str:
+        self._validate_messages(messages)
         cfg = self.models[alias]
         if classification not in cfg["data_classes"]:
             raise PermissionError("provider is not approved for this data classification")
