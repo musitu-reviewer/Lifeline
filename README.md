@@ -50,9 +50,10 @@ Storage operations enforce `store:read`, `store:write`, `store:delete`, `memory:
 
 ## Provider qualification and routing
 
-A provider must be configured by the service, explicitly qualified for the request's data classification, and included in an approved fallback chain. The canary contract is not a substitute for the full Inspect quality suite.
+A provider must be configured by the service, pass canary checks and the same-model Inspect score gates for the request's data classification, and be included in an approved fallback chain. Production routing requires both qualification layers by default.
 
 ```python
+import json
 from musitu_infra.gateway import Gateway
 
 operator_principal = auth.authenticate(operator_token)  # models:qualify
@@ -79,6 +80,10 @@ gateway.qualify("primary", [
     {"messages": [{"role": "user", "content": "Reply exactly 2"}],
      "expected": "2", "mode": "exact"},
 ], principal=operator_principal, classification="public")
+# The report must have been produced for exactly openai/approved-model.
+with open("evidence/primary-benchmark-report.json", encoding="utf-8") as stream:
+    primary_report = json.load(stream)
+gateway.qualify_quality("primary", "public", primary_report, operator_principal)
 answer = gateway.complete("primary", messages, principal=request_principal, classification="public")
 ```
 
