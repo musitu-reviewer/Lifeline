@@ -50,7 +50,13 @@ class Store:
     """Tenant-scoped KV store. Tenant identity must come from a verified Principal."""
     def __init__(self, dsn: str, principal: Principal):
         if not isinstance(principal, Principal): raise TypeError("verified Principal required")
-        self.dsn, self.principal, self.tenant = dsn, principal, principal.tenant_id
+        self.dsn = dsn
+        self._principal = principal
+        self._tenant_id = principal.tenant_id
+
+    @property
+    def principal(self) -> Principal:
+        return self._principal
 
     @contextmanager
     def _connect(self) -> Iterator[psycopg.Connection]:
@@ -58,7 +64,7 @@ class Store:
         # leak to the next pooled connection/transaction.
         with psycopg.connect(self.dsn, connect_timeout=5,
                 options="-c statement_timeout=10000 -c lock_timeout=3000") as conn:
-            conn.execute("SELECT set_config('app.tenant_id', %s, true)", (self.tenant,))
+            conn.execute("SELECT set_config('app.tenant_id', %s, true)", (self._tenant_id,))
             yield conn
 
     def put(self, key: str, value: Any, expected_version: int | None = None) -> int:
@@ -67,24 +73,24 @@ class Store:
             if expected_version is None:
                 row = c.execute("""INSERT INTO musitu_kv(tenant,key,value) VALUES (%s,%s,%s)
                     ON CONFLICT (tenant,key) DO UPDATE SET value=EXCLUDED.value,version=musitu_kv.version+1
-                    RETURNING version""",(self.tenant,key,Jsonb(value))).fetchone()
+                    RETURNING version""",(self._tenant_id,key,Jsonb(value))).fetchone()
             elif expected_version == 0:
                 row = c.execute("""INSERT INTO musitu_kv(tenant,key,value) VALUES (%s,%s,%s)
-                    ON CONFLICT DO NOTHING RETURNING version""",(self.tenant,key,Jsonb(value))).fetchone()
+                    ON CONFLICT DO NOTHING RETURNING version""",(self._tenant_id,key,Jsonb(value))).fetchone()
             else:
                 row = c.execute("""UPDATE musitu_kv SET value=%s, version=version+1
                     WHERE tenant=%s AND key=%s AND version=%s RETURNING version""",
-                    (Jsonb(value),self.tenant,key,expected_version)).fetchone()
+                    (Jsonb(value),self._tenant_id,key,expected_version)).fetchone()
             if row is None: raise ConflictError("version conflict")
             return row[0]
     def get(self, key: str):
         self.principal.require("store:read")
         with self._connect() as c:
-            return c.execute("SELECT value,version FROM musitu_kv WHERE tenant=%s AND key=%s",(self.tenant,key)).fetchone()
+            return c.execute("SELECT value,version FROM musitu_kv WHERE tenant=%s AND key=%s",(self._tenant_id,key)).fetchone()
     def delete(self, key: str) -> bool:
         self.principal.require("store:delete")
         with self._connect() as c:
-            return c.execute("DELETE FROM musitu_kv WHERE tenant=%s AND key=%s",(self.tenant,key)).rowcount == 1
+            return c.execute("DELETE FROM musitu_kv WHERE tenant=%s AND key=%s",(self._tenant_id,key)).rowcount == 1
 
 class SemanticMemory(Store):
     def __init__(
@@ -110,7 +116,7 @@ class SemanticMemory(Store):
             register_vector(c)
             c.execute("""INSERT INTO musitu_memory(tenant,id,body,embedding,model) VALUES (%s,%s,%s,%s,%s)
                 ON CONFLICT (tenant,id) DO UPDATE SET body=EXCLUDED.body,embedding=EXCLUDED.embedding,model=EXCLUDED.model""",
-                (self.tenant,item_id,body,v,self.model_id))
+                (self._tenant_id,item_id,body,v,self.model_id))
     def search(self, query: str, limit: int=5):
         self.principal.require("memory:read")
         if not query.strip() or not 1 <= limit <= 100: raise ValueError("invalid search")
@@ -119,7 +125,7 @@ class SemanticMemory(Store):
             register_vector(c)
             rows = c.execute("""SELECT id,body,1-(embedding <=> %s) AS similarity
                 FROM musitu_memory WHERE tenant=%s AND model=%s
-                ORDER BY embedding <=> %s,id LIMIT %s""",(v,self.tenant,self.model_id,v,limit)).fetchall()
+                ORDER BY embedding <=> %s,id LIMIT %s""",(v,self._tenant_id,self.model_id,v,limit)).fetchall()
         return [{"id":i,"body":b,"similarity":float(s)} for i,b,s in rows]
     def lexical(self, query: str, limit: int=5):
         self.principal.require("memory:read")
@@ -127,4 +133,4 @@ class SemanticMemory(Store):
         with self._connect() as c:
             return c.execute("""SELECT id,body FROM musitu_memory WHERE tenant=%s
               AND to_tsvector('simple',body) @@ plainto_tsquery('simple',%s)
-              ORDER BY id LIMIT %s""",(self.tenant,query,limit)).fetchall()
+              ORDER BY id LIMIT %s""",(self._tenant_id,query,limit)).fetchall()
