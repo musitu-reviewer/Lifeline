@@ -14,12 +14,6 @@ def fixture_embed(s):
     v[0 if "cat" in s else 1]=1
     return v
 
-@pytest.fixture(scope="module")
-def dsn():
-    value=os.environ["MUSITU_DATABASE_URL"]
-    initialize(value); initialize_checkpoints(value)
-    return value
-
 @pytest.fixture
 def gateway():
     class Handler(BaseHTTPRequestHandler):
