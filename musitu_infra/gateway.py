@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 import litellm
+import math
 
 from .security import Principal
 
@@ -35,6 +36,7 @@ class Gateway:
         failure_threshold: int = 2,
         cooldown_seconds: float = 30,
         require_qualification: bool = True,
+        require_quality_qualification: bool = True,
     ):
         if not models or not 0 < timeout <= 120 or not 1 <= max_tokens <= 8192:
             raise ValueError("invalid gateway limits")
@@ -64,7 +66,9 @@ class Gateway:
         self.timeout, self.max_tokens = timeout, max_tokens
         self.failure_threshold, self.cooldown_seconds = failure_threshold, cooldown_seconds
         self.require_qualification = require_qualification
+        self.require_quality_qualification = require_quality_qualification
         self._qualified: set[tuple[str, str]] = set()
+        self._quality_qualified: set[tuple[str, str]] = set()
         self._failures = {k: 0 for k in self.models}
         self._open_until = {k: 0.0 for k in self.models}
         self._lock = RLock()
@@ -193,6 +197,42 @@ class Gateway:
             "scope": "canary-contract-only",
         }
 
+    def qualify_quality(self, alias: str, classification: str, report: dict, principal: Principal) -> dict:
+        """Authorize a provider only when its same-model Inspect report meets every domain gate."""
+        if not isinstance(principal, Principal):
+            raise TypeError("verified Principal required")
+        principal.require("models:qualify")
+        if alias not in self.models or classification not in self.models[alias]["data_classes"]:
+            raise PermissionError("provider is not approved for this data classification")
+        if (alias, classification) not in self._qualified:
+            raise PermissionError("provider canaries must pass before quality qualification")
+        if not isinstance(report, dict) or report.get("model") != self.models[alias]["model"]:
+            raise ValueError("benchmark report model does not match the configured provider")
+        domains = report.get("domains")
+        thresholds = {
+            "reasoning_benchmark": (0.80, 3),
+            "research_grounding_benchmark": (0.80, 3),
+            "mathematical_reasoning_benchmark": (0.80, 3),
+            "tool_use_benchmark": (0.80, 2),
+        }
+        measured = {}
+        qualified = isinstance(domains, dict)
+        for name, (minimum, minimum_samples) in thresholds.items():
+            item = domains.get(name, {}) if isinstance(domains, dict) else {}
+            try:
+                accuracy = float(item.get("accuracy"))
+                total = int(item.get("total"))
+            except (TypeError, ValueError):
+                accuracy, total = 0.0, 0
+            passed = item.get("status") == "success" and math.isfinite(accuracy) and total >= minimum_samples and accuracy >= minimum
+            measured[name] = {"accuracy": accuracy, "total": total, "minimum_accuracy": minimum, "qualified": passed}
+            qualified = qualified and passed
+        key = (alias, classification)
+        if qualified:
+            self._quality_qualified.add(key)
+        else:
+            self._quality_qualified.discard(key)
+        return {"alias": alias, "classification": classification, "qualified": qualified, "domains": measured}
     def complete(
         self,
         alias: str,
@@ -216,7 +256,8 @@ class Gateway:
             raise PermissionError("no configured provider is approved for this data classification")
         route = [
             candidate for candidate in allowed_route
-            if not self.require_qualification or (candidate, classification) in self._qualified
+            if (not self.require_qualification or (candidate, classification) in self._qualified)
+            and (not self.require_quality_qualification or (candidate, classification) in self._quality_qualified)
         ]
         if not route:
             raise ProviderUnavailable("no provider has passed qualification for this data classification")
