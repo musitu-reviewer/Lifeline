@@ -81,7 +81,7 @@ gateway.qualify("primary", [
      "expected": "2", "mode": "exact"},
 ], principal=operator_principal, classification="public")
 # The report must have been produced for exactly openai/approved-model.
-with open("evidence/primary-benchmark-report.json", encoding="utf-8") as stream:
+with open("evidence/benchmarks/benchmark-report.json", encoding="utf-8") as stream:
     primary_report = json.load(stream)
 gateway.qualify_quality("primary", "public", primary_report, operator_principal)
 answer = gateway.complete("primary", messages, principal=request_principal, classification="public")
