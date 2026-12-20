@@ -24,7 +24,7 @@ async def test_document_to_model_to_persistence_to_event(tmp_path):
     memory.add("warehouse",extracted)
     memory.add("unrelated","A violin is a musical instrument.")
     assert memory.search("warehouse inventory blue boxes",1)[0]["id"]=="warehouse"
-    gateway=Gateway({"local":{"model":"openai/musitu-small","api_key":"local-only","api_base":"http://127.0.0.1:18080/v1","data_classes":["public"]}},timeout=60,max_tokens=128)
+    gateway=Gateway({"local":{"model":"openai/musitu-small","api_key":"local-only","api_base":"http://127.0.0.1:18080/v1","data_classes":["public"]}},timeout=60,max_tokens=128,require_quality_qualification=False)
     gateway.qualify("local",[
         {"messages":[{"role":"user","content":"Reply with exactly the word READY."}],"expected":"READY"},
         {"messages":[{"role":"user","content":"Reply with exactly the number 2."}],"expected":"2"},
