@@ -1,4 +1,5 @@
 import asyncio
+import json
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
 import uuid
@@ -50,5 +51,5 @@ async def test_nats_connection_failure_then_recovery():
         assert await bus.publish("recovery-event", {"ok": True}) == 1
         consumer = await bus.consumer("recovery")
         msg = (await consumer.fetch(1, timeout=5))[0]
-        assert msg.json()["payload"] == {"ok": True}
+        assert json.loads(msg.data)["payload"] == {"ok": True}
         await msg.ack_sync()
