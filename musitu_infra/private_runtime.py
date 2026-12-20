@@ -42,6 +42,16 @@ class PrivateRuntimeUnavailable(RuntimeError):
     pass
 
 
+def _contains_tenant_override(value: Any) -> bool:
+    if isinstance(value, dict):
+        if any(str(key).lower() in {"tenant", "tenant_id", "tenantid"} for key in value):
+            return True
+        return any(_contains_tenant_override(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_tenant_override(item) for item in value)
+    return False
+
+
 class PrivateRuntimeBridge:
     """Authorize every call before delegating to the confidential implementation."""
 
@@ -65,7 +75,7 @@ class PrivateRuntimeBridge:
         if required_scope is None or operation not in self._capabilities:
             raise PermissionError("operation is not registered in the private runtime")
         principal.require(required_scope)
-        if not isinstance(payload, dict) or "tenant_id" in payload:
+        if not isinstance(payload, dict) or _contains_tenant_override(payload):
             raise ValueError("payload must be an object and cannot override tenant identity")
         # Validate serializability/size before crossing the private plugin boundary.
         encoded = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode("utf-8")
