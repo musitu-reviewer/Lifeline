@@ -32,7 +32,7 @@ def test_provider_qualification_and_classification(monkeypatch):
     gateway = Gateway({
         "public-only":{"model":"provider/public","data_classes":["public"]},
         "confidential":{"model":"provider/private","data_classes":["public","confidential"]},
-    })
+    },require_quality_qualification=False)
     operator=make_test_principal("provider-operator")
     with pytest.raises(PermissionError):
         gateway.complete("public-only",[{"role":"user","content":"private"}],operator,"confidential")
@@ -43,7 +43,7 @@ def test_provider_qualification_and_classification(monkeypatch):
 
 def test_classification_specific_qualification_required(monkeypatch):
     monkeypatch.setattr("musitu_infra.gateway.litellm.completion",lambda **kwargs:_response("CANARY_OK"))
-    gateway=Gateway({"only-public":{"model":"provider/public","data_classes":["public"]}})
+    gateway=Gateway({"only-public":{"model":"provider/public","data_classes":["public"]}},require_quality_qualification=False)
     principal=make_test_principal("provider-operator")
     gateway.qualify("only-public",_canaries(),principal,"public")
     with pytest.raises(PermissionError):
@@ -63,6 +63,7 @@ def test_fallback_occurs_only_for_transient_provider_failure(monkeypatch):
         fallbacks={"primary":["backup"]},
         failure_threshold=1,
         cooldown_seconds=10,
+        require_quality_qualification=False,
     )
     principal=make_test_principal("provider-operator")
     gateway.qualify("primary",_canaries(),principal,"public")
