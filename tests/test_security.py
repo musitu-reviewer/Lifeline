@@ -66,3 +66,5 @@ def test_database_runtime_role_is_non_owner_and_rls_denies_missing_context(dsn):
         assert not superuser and not bypass
         # No transaction-local tenant claim means the policy exposes no tenant rows.
         assert conn.execute("SELECT count(*) FROM musitu_kv").fetchone()[0] == 0
+        for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+            assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
