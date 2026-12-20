@@ -118,6 +118,16 @@ jobs:
                   await messages[0].ack_sync()
           asyncio.run(main())
           PY
+      - name: Inject database and event-bus restarts and verify recovery
+        run: |
+          docker compose restart postgres
+          for i in $(seq 1 60); do
+            if docker compose exec -T postgres pg_isready -U musitu_dev -d musitu_core; then break; fi
+            sleep 1
+          done
+          python -m tests.service_restart_recovery database
+          docker compose restart nats
+          python -m tests.service_restart_recovery nats
       - name: Acquire exact model bytes and pin inference server image
         run: |
           mkdir -p "$RUNNER_TEMP/musitu-model"
