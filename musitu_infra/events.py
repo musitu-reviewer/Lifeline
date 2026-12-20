@@ -7,7 +7,7 @@ from .security import Principal
 
 class Events:
     def __init__(self, url: str, namespace="musitu"):
-        if not re.fullmatch(r"[a-z][a-z0-9_]{0,30}",namespace):
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,60}",namespace):
             raise ValueError("invalid namespace")
         self.url,self.namespace=url,namespace
         self.stream=namespace.upper()+"_EVENTS"
