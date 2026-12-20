@@ -25,6 +25,7 @@ jobs:
       HF_HUB_DISABLE_TELEMETRY: "1"
       OPENAI_API_KEY: local-only
       OPENAI_BASE_URL: http://127.0.0.1:18080/v1
+      MUSITU_BENCHMARK_MODEL: openai/musitu-small
     steps:
       - id: source
         name: Fetch and verify exact SHA-256 repository commit
