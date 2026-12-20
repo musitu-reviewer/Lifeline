@@ -1,0 +1,42 @@
+import pytest
+
+from musitu_infra.security import AuthorizationError, AuthenticationError, JWTAuthenticator
+from musitu_infra.persistence import Store
+from musitu_infra.orchestration import thread_config
+from tests.auth_helpers import make_test_principal, _AUTH
+
+
+def test_verified_principal_contains_tenant_and_scopes():
+    principal = make_test_principal("tenant-alpha", {"memory:read", "orchestration:invoke"})
+    assert principal.tenant_id == "tenant-alpha"
+    assert principal.tenant_fingerprint != principal.tenant_id
+    principal.require("memory:read")
+    with pytest.raises(AuthorizationError):
+        principal.require("memory:write")
+
+
+def test_untrusted_tenant_string_is_rejected():
+    with pytest.raises(TypeError):
+        Store("postgresql://unused", "tenant-alpha")
+
+
+def test_orchestration_thread_id_requires_permission():
+    principal = make_test_principal("tenant-alpha", {"memory:read"})
+    with pytest.raises(AuthorizationError):
+        thread_config(principal, "session-1")
+
+
+def test_tampered_token_is_rejected():
+    principal = make_test_principal("tenant-alpha")
+    # Recreate a valid-looking token with a damaged signature segment.
+    import jwt
+    from tests.auth_helpers import _PRIVATE
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    token = jwt.encode(
+        {"iss":"https://tests.musitu.invalid","aud":"musitu-tests","sub":"x",
+         "tenant_id":"tenant-alpha","jti":"tampered","iat":now,"exp":now+timedelta(minutes=5)},
+        _PRIVATE, algorithm="RS256")
+    damaged = token[:-3] + ("abc" if token[-3:] != "abc" else "xyz")
+    with pytest.raises(AuthenticationError):
+        _AUTH.authenticate(damaged)
