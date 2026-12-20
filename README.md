@@ -1,11 +1,119 @@
-# MUSITU infrastructure v1
-Independent, public-safe integration package. No Candidate 02 proprietary code or credentials are included. This branch must never be merged into Hospitality.
+# MUSITU security and qualification layer
 
-The package exposes PostgreSQL/pgvector persistence and semantic retrieval, SentenceTransformers embeddings, LiteLLM gateway, LangGraph PostgreSQL checkpoints, constrained Docker tools, NATS JetStream, Docling, SciPy optimization and Inspect AI evaluation. CI uses synthetic data and local service containers, not paid model calls. The real embedding smoke test downloads a public model. The local HTTP model fixture is not a qualified foundation model.
+This branch adds a production-oriented security and evaluation boundary around the public-safe MUSITU infrastructure adapters. It intentionally contains **no proprietary MUSITU source, prompts, weights, data, or secrets**.
 
-## Install and qualification
-Python 3.11 or 3.12, Docker, PostgreSQL with pgvector, NATS with JetStream. Install with `pip install -e '.[test,ml]'`. Set MUSITU_DATABASE_URL and MUSITU_NATS_URL for integration tests. Use `docker compose up -d` for development services and `docker build -t musitu-tool-worker:dev -f tools/Dockerfile tools`. Run `pytest -q` and `inspect eval evaluation/task.py --model mockllm/model --log-dir evidence/inspect`. The GitHub workflow executes these checks on isolated hosted runners.
+## What is included
 
-Production requirements: separate authenticated encrypted DB and NATS endpoints; least-privilege database identities, tenant authorization at service entry, encrypted storage, backups, pinned build inputs, secrets in runtime only. Initialize schema once by an authorized migration role, not on each request. Do not expose these Python adapters directly as a public API. Use a dedicated Docker daemon/VM for the restricted tool worker; do not give a model access to Docker or arbitrary commands. Configure an explicitly approved model/provider and budget separately. No live trading or external side effects are implemented. The Compose stack binds loopback and is for development only.
+- RS256 JWT verification with issuer, audience, time and claim validation; service operations require explicit scopes.
+- PostgreSQL row-level security on the key-value and semantic-memory tables. Storage objects accept a verified `Principal`, not a caller-supplied tenant string.
+- Tenant-derived JetStream namespaces and tenant-bound LangGraph checkpoint identifiers.
+- Classification-aware model routing, explicit per-classification provider canaries, configured fallback chains, bounded circuit breakers and Prometheus provider counters.
+- Structured request/audit events with pseudonymous tenant identifiers and no request-body or credential logging. Metrics exposition requires an operator scope.
+- A private runtime plugin contract. Proprietary implementations are installed from a private artifact and are never copied into this public repository.
+- Inspect AI tasks for reasoning, source-grounded research, mathematical reasoning and bounded tool use.
+- Concurrency, authorization, storage, transport-failure and recovery tests.
 
-Candidate 02 integration boundary: replace memory and event storage via the adapter methods, use Gateway for model requests, use the graph with a separate checkpointer DB, and use ToolRunner for registered pure tools. The original source is not in GitHub, so these are independently implemented interfaces, not a verified drop-in replacement. Migration of legacy state and full-system qualification remain required. This package is not a frontier benchmark result.
+## Quick start (development only)
+
+Python 3.12 and Docker are required.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[test,ml]'
+docker compose up -d --wait
+docker build -t musitu-tool-worker:dev -f tools/Dockerfile tools
+```
+
+The Compose database account and credentials are local development fixtures, not production identities. For tests with real RLS enforcement, provision a separate non-owner, non-superuser runtime role and set both `MUSITU_MIGRATION_DATABASE_URL` and `MUSITU_DATABASE_URL`. See [deployment instructions](docs/DEPLOYMENT.md).
+
+## Authentication and tenant use
+
+The identity provider must issue a short-lived RS256 access token containing `iss`, `aud`, `exp`, `iat`, `sub`, `jti`, `tenant_id` and a `scopes` list (or space-delimited `scope`). The API edge validates it before constructing storage, event or orchestration clients:
+
+```python
+from musitu_infra.security import JWTAuthenticator
+from musitu_infra.persistence import Store, SemanticMemory
+from musitu_infra.orchestration import thread_config
+
+auth = JWTAuthenticator(
+    public_key=JWT_PUBLIC_KEY_FROM_SECRET_MANAGER,
+    issuer="https://identity.example",
+    audience="musitu-api",
+)
+principal = auth.authenticate(bearer_token)
+store = Store(MUSITU_DATABASE_URL, principal)
+session = thread_config(principal, "conversation-123")
+```
+
+Storage operations enforce `store:read`, `store:write`, `store:delete`, `memory:read` or `memory:write` as appropriate. Production database credentials must be a non-owner role without `SUPERUSER` or `BYPASSRLS`; migrations run separately with a schema-owner identity.
+
+## Provider qualification and routing
+
+A provider must be configured by the service, explicitly qualified for the request's data classification, and included in an approved fallback chain. The canary contract is not a substitute for the full Inspect quality suite.
+
+```python
+from musitu_infra.gateway import Gateway
+
+gateway = Gateway(
+    models={
+        "primary": {
+            "model": "openai/approved-model",
+            "api_key": PRIMARY_KEY_FROM_SECRET_MANAGER,
+            "data_classes": ["public", "internal"],
+        },
+        "backup": {
+            "model": "anthropic/approved-backup",
+            "api_key": BACKUP_KEY_FROM_SECRET_MANAGER,
+            "data_classes": ["public"],
+        },
+    },
+    fallbacks={"primary": ["backup"]},
+    require_qualification=True,
+)
+gateway.qualify("primary", [
+    {"messages": [{"role": "user", "content": "Reply exactly READY"}],
+     "expected": "READY", "mode": "exact"},
+    {"messages": [{"role": "user", "content": "Reply exactly 2"}],
+     "expected": "2", "mode": "exact"},
+], classification="public")
+answer = gateway.complete("primary", messages, classification="public")
+```
+
+Provider fallback is limited to explicit transient-failure classes, qualified candidates, and providers approved for the selected classification. Do not derive a less restrictive classification from user input. Classification must be set by trusted application policy based on the underlying data.
+
+## Inspect AI benchmark pack
+
+The four tasks are registered in `evaluation/benchmarks.py`:
+
+| Domain | Task |
+|---|---|
+| Reasoning | Deduction and transitive ordering |
+| Research | Evidence attribution and conflict handling |
+| Mathematics | Arithmetic, algebra and weighted calculations |
+| Tool use | Model-directed calls to a bounded, side-effect-free addition tool |
+
+Run against an approved provider (or an OpenAI-compatible endpoint):
+
+```bash
+OPENAI_API_KEY="$MODEL_API_KEY" \
+OPENAI_BASE_URL="https://approved-provider.example/v1" \
+inspect eval evaluation/benchmarks.py --model openai/approved-model --log-dir evidence/benchmarks
+python evaluation/benchmark_report.py evidence/benchmarks
+```
+
+The report applies an 80% per-domain threshold to this synthetic suite. It is not a third-party benchmark and does not establish parity with any frontier model. Inspect's provider and custom-tool interfaces are documented at [Inspect AI model providers](https://inspect.aisi.org.uk/providers) and [custom tools](https://inspect.aisi.org.uk/tools-custom.html).
+
+## Private proprietary runtime
+
+The public code defines only the `musitu.private_runtime` entry-point contract in `musitu_infra/private_runtime.py`. Install the private implementation in the private deployment image and register exactly one entry point in the private package's packaging metadata. The bridge verifies the principal, operation scope, registered capability, payload size and tenant context before delegation. Do not publish the private wheel, its source, model artifacts, proprietary prompts, or datasets.
+
+The adapter is a secure integration seam; the proprietary implementation itself is not present in this public branch. Its internal capabilities and migration mappings still require private-side verification before production activation.
+
+## Qualification and evidence
+
+The branch workflow runs the integration suite with a dedicated non-bypass database role, exercises transient database/NATS failures and concurrent optimistic writes, qualifies a pinned local model using live canaries, and runs the four Inspect task domains. It uploads an artifact containing the exact resolved Python dependency manifest, benchmark logs and score report. The model file is revision- and SHA-256-pinned; the inference-server image is digest-pinned.
+
+The workflow is an engineering qualification run, not a production deployment. Production readiness additionally requires a reviewed private adapter, a managed identity provider and key rotation, secrets/KMS, encrypted backups and restore drills, NATS account/subject isolation, service-level monitoring, load tests at target scale, and approved model-provider keys with real benchmark results.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the deployment and release procedure.
