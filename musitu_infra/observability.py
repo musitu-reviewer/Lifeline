@@ -6,6 +6,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 import json
 import logging
+import re
 import time
 import uuid
 
@@ -14,6 +15,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from .security import Principal
 
 logger = logging.getLogger("musitu.audit")
+_SAFE_LABEL = re.compile(r"^[a-z][a-z0-9_.:-]{0,63}$")
 _trace_id: ContextVar[str] = ContextVar("musitu_trace_id", default="")
 
 REQUESTS = Counter(
@@ -57,6 +59,8 @@ def _emit(event: str, principal: Principal | None, **attributes: object) -> None
 @contextmanager
 def request_span(component: str, operation: str, principal: Principal):
     """Record duration/outcome; never accepts or emits request bodies."""
+    if not _SAFE_LABEL.fullmatch(component) or not _SAFE_LABEL.fullmatch(operation):
+        raise ValueError("observability labels must be bounded static identifiers")
     trace = uuid.uuid4().hex
     token = _trace_id.set(trace)
     started = time.monotonic()
@@ -78,7 +82,7 @@ def request_span(component: str, operation: str, principal: Principal):
 
 def audit_event(event: str, principal: Principal, **attributes: object) -> None:
     sensitive_markers = ("prompt", "message", "content", "token", "secret", "password", "tenant", "authorization", "api_key", "document", "query")
-    if not event or len(event) > 96 or any(any(marker in key.lower() for marker in sensitive_markers) for key in attributes):
+    if not re.fullmatch(r"[a-z][a-z0-9_.-]{0,95}", event or "") or any(any(marker in key.lower() for marker in sensitive_markers) for key in attributes):
         raise ValueError("sensitive audit attributes are not permitted")
     _emit(event, principal, **attributes)
 
