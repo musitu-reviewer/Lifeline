@@ -80,3 +80,20 @@ def test_audit_telemetry_rejects_sensitive_fields_and_dynamic_labels():
     with pytest.raises(ValueError):
         with request_span("reasoning", "user prompt text", principal):
             pass
+
+
+def test_overlapping_jwt_keyring_supports_rotation():
+    import jwt
+    from datetime import datetime, timedelta, timezone
+    from tests.auth_helpers import _PRIVATE, _PUBLIC
+    now = datetime.now(timezone.utc)
+    claims = {
+        "iss":"https://tests.musitu.invalid", "aud":"musitu-tests", "sub":"rotating-subject",
+        "tenant_id":"tenant-rotate", "jti":"rotation-test", "iat":now,
+        "exp":now + timedelta(minutes=5), "scopes":["memory:read"], "roles":[],
+    }
+    token = jwt.encode(claims, _PRIVATE, algorithm="RS256", headers={"kid":"key-2"})
+    rotated = JWTAuthenticator({"key-1":_PUBLIC, "key-2":_PUBLIC}, "https://tests.musitu.invalid", "musitu-tests")
+    assert rotated.authenticate(token).tenant_id == "tenant-rotate"
+    with pytest.raises(AuthenticationError):
+        _AUTH.authenticate(token)
