@@ -2,6 +2,7 @@ from types import SimpleNamespace
 import pytest
 
 from musitu_infra.gateway import Gateway, ProviderUnavailable
+from tests.auth_helpers import make_test_principal
 
 
 class ProviderError(Exception):
@@ -34,17 +35,18 @@ def test_provider_qualification_and_classification(monkeypatch):
     })
     with pytest.raises(PermissionError):
         gateway.complete("public-only",[{"role":"user","content":"private"}],"confidential")
-    gateway.qualify("confidential",_canaries(),"confidential")
-    assert gateway.complete("confidential",[{"role":"user","content":"safe"}],"confidential")=="CANARY_OK"
+    operator=make_test_principal("provider-operator")
+    gateway.qualify("confidential",_canaries(),operator,"confidential")
+    assert gateway.complete("confidential",[{"role":"user","content":"safe"}],operator,"confidential")=="CANARY_OK"
     assert calls == ["provider/private","provider/private","provider/private"]
 
 
 def test_classification_specific_qualification_required(monkeypatch):
     monkeypatch.setattr("musitu_infra.gateway.litellm.completion",lambda **kwargs:_response("CANARY_OK"))
     gateway=Gateway({"only-public":{"model":"provider/public","data_classes":["public"]}})
-    gateway.qualify("only-public",_canaries(),"public")
+    principal=make_test_principal("provider-operator")
     with pytest.raises(ProviderUnavailable):
-        gateway.complete("only-public",[{"role":"user","content":"sensitive"}],"confidential")
+        gateway.complete("only-public",[{"role":"user","content":"sensitive"}],principal,"confidential")
 
 
 def test_fallback_occurs_only_for_transient_provider_failure(monkeypatch):
@@ -61,10 +63,11 @@ def test_fallback_occurs_only_for_transient_provider_failure(monkeypatch):
         failure_threshold=1,
         cooldown_seconds=10,
     )
-    gateway.qualify("primary",_canaries())
-    gateway.qualify("backup",_canaries())
+    principal=make_test_principal("provider-operator")
+    gateway.qualify("primary",_canaries(),principal,"public")
+    gateway.qualify("backup",_canaries(),principal,"public")
     state["primary_fails"]=True
-    assert gateway.complete("primary",[{"role":"user","content":"hello"}])=="CANARY_OK"
+    assert gateway.complete("primary",[{"role":"user","content":"hello"}],principal,"public")=="CANARY_OK"
     assert gateway._open_until["primary"]>0
 
 
