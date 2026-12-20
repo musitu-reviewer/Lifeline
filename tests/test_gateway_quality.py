@@ -17,7 +17,7 @@ def _canaries():
 
 
 def _report(model, accuracy):
-    return {"model": model, "domains": {
+    return {"benchmark_suite":"MUSITU synthetic Inspect AI v1", "model": model, "domains": {
         "reasoning_benchmark":{"status":"success","accuracy":accuracy,"total":3},
         "research_grounding_benchmark":{"status":"success","accuracy":1.0,"total":3},
         "mathematical_reasoning_benchmark":{"status":"success","accuracy":1.0,"total":3},
