@@ -5,6 +5,7 @@ import numpy as np
 import psycopg
 from psycopg.types.json import Jsonb
 from pgvector.psycopg import register_vector
+from psycopg import sql
 
 from .security import Principal
 
@@ -30,18 +31,18 @@ def initialize(dsn: str) -> None:
             conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             conn.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
             policy = table + "_tenant_policy"
-            conn.execute(
-                """DO $ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_policies
-                               WHERE schemaname=current_schema() AND tablename=%s AND policyname=%s) THEN
-                    EXECUTE format(
-                        'CREATE POLICY %I ON %I USING (tenant = current_setting(''app.tenant_id'', true)) '
-                        'WITH CHECK (tenant = current_setting(''app.tenant_id'', true))',
-                        %s, %s);
-                END IF;
-                END $""",
-                (table, policy, policy, table),
-            )
+            exists = conn.execute(
+                "SELECT 1 FROM pg_policies WHERE schemaname=current_schema() AND tablename=%s AND policyname=%s",
+                (table, policy),
+            ).fetchone()
+            if not exists:
+                conn.execute(
+                    sql.SQL(
+                        "CREATE POLICY {} ON {} USING "
+                        "(tenant = current_setting('app.tenant_id', true)) "
+                        "WITH CHECK (tenant = current_setting('app.tenant_id', true))"
+                    ).format(sql.Identifier(policy), sql.Identifier(table))
+                )
 
 class ConflictError(RuntimeError): pass
 
