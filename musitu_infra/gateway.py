@@ -7,6 +7,8 @@ from typing import Any
 
 import litellm
 
+from .security import Principal
+
 from .observability import PROVIDER_CALLS, PROVIDER_FALLBACKS
 
 
@@ -134,13 +136,18 @@ class Gateway:
                         self._open_until[alias] = time.monotonic() + self.cooldown_seconds
             raise
 
-    def qualify(self, alias: str, cases: list[dict], classification: str = "public") -> dict:
+    def qualify(self, alias: str, cases: list[dict], principal: Principal, classification: str) -> dict:
         """Run 2-100 exact/substring canaries against this provider without fallback.
 
         Cases have {"messages": [...], "expected": "...", "mode": "contains"|"exact"}.
         This establishes contract fitness only; broad reasoning/research benchmarks are
         separate Inspect AI evaluations.
         """
+        if not isinstance(principal, Principal):
+            raise TypeError("verified Principal required")
+        principal.require("models:qualify")
+        if classification not in {"public", "internal", "confidential", "restricted"}:
+            raise ValueError("invalid data classification")
         if alias not in self.models or not 2 <= len(cases) <= 100:
             raise ValueError("qualification requires a configured provider and 2-100 cases")
         checked = 0
@@ -171,8 +178,14 @@ class Gateway:
         self,
         alias: str,
         messages: list[dict],
-        classification: str = "public",
+        principal: Principal,
+        classification: str,
     ) -> str:
+        if not isinstance(principal, Principal):
+            raise TypeError("verified Principal required")
+        principal.require("models:invoke")
+        if classification not in {"public", "internal", "confidential", "restricted"}:
+            raise ValueError("invalid data classification")
         if alias not in self.models:
             raise ValueError("unapproved model")
         configured_route = [alias] + self.fallbacks.get(alias, [])
