@@ -60,10 +60,20 @@ class Principal:
 class JWTAuthenticator:
     """Validate externally issued access tokens using an RS256 public key."""
 
-    def __init__(self, public_key: str | bytes, issuer: str, audience: str, leeway_seconds: int = 5):
+    def __init__(
+        self, public_key: str | bytes | dict[str, str | bytes], issuer: str,
+        audience: str, leeway_seconds: int = 5,
+    ):
         if not public_key or not issuer or not audience or not 0 <= leeway_seconds <= 30:
             raise ValueError("invalid authentication configuration")
-        self.public_key = public_key
+        if isinstance(public_key, dict):
+            if not all(isinstance(k, str) and k and isinstance(v, (str, bytes)) and v for k, v in public_key.items()):
+                raise ValueError("invalid verification key ring")
+            self.public_keys = dict(public_key)
+            self.public_key = None
+        else:
+            self.public_keys = None
+            self.public_key = public_key
         self.issuer = issuer
         self.audience = audience
         self.leeway_seconds = leeway_seconds
@@ -72,9 +82,19 @@ class JWTAuthenticator:
         if not isinstance(token, str) or not token or len(token) > 16384:
             raise AuthenticationError("invalid bearer token")
         try:
+            header = jwt.get_unverified_header(token)
+            if header.get("alg") != "RS256":
+                raise AuthenticationError("unsupported token algorithm")
+            if self.public_keys is not None:
+                key_id = header.get("kid")
+                if not isinstance(key_id, str) or key_id not in self.public_keys:
+                    raise AuthenticationError("unknown token signing key")
+                verification_key = self.public_keys[key_id]
+            else:
+                verification_key = self.public_key
             claims: dict[str, Any] = jwt.decode(
                 token,
-                self.public_key,
+                verification_key,
                 algorithms=["RS256"],
                 issuer=self.issuer,
                 audience=self.audience,
