@@ -7,6 +7,7 @@ from musitu_infra.gateway import Gateway
 from musitu_infra.orchestration import initialize_checkpoints, reasoning_graph, thread_config
 from musitu_infra.quant import minimum_variance, solve_linear
 from musitu_infra.events import Events
+from tests.auth_helpers import make_test_principal
 
 def fixture_embed(s):
     v=np.zeros(384,dtype=np.float32)
@@ -33,29 +34,36 @@ def gateway():
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
-        yield Gateway({"test":{"model":"openai/fixture","api_key":"fixture-not-a-secret","api_base":f"http://127.0.0.1:{server.server_port}/v1"}})
+        gateway=Gateway({"test":{"model":"openai/fixture","api_key":"fixture-not-a-secret","api_base":f"http://127.0.0.1:{server.server_port}/v1"}})
+        gateway.qualify("test",[
+            {"messages":[{"role":"user","content":"canary one"}],"expected":"local HTTP fixture answer"},
+            {"messages":[{"role":"user","content":"canary two"}],"expected":"local HTTP fixture answer"},
+        ])
+        yield gateway
     finally:
         server.shutdown();server.server_close();thread.join()
 
 def test_distributed_persistence(dsn):
     t=uuid.uuid4().hex
-    a,b=Store(dsn,t),Store(dsn,t)
+    principal=make_test_principal(t)
+    a,b=Store(dsn,principal),Store(dsn,principal)
     assert a.put("key",{"a":1},0)==1
     assert b.get("key")==({"a":1},1)
     assert b.put("key",2,1)==2
     with pytest.raises(ConflictError): a.put("key",3,1)
     assert a.get("key")== (2,2)
-    assert Store(dsn,t+"other").get("key") is None
+    assert Store(dsn,make_test_principal(t+"other")).get("key") is None
     assert a.delete("key") and b.get("key") is None
 
 def test_vector_and_lexical(dsn):
     t=uuid.uuid4().hex
-    m=SemanticMemory(dsn,t,fixture_embed,"test-v1")
+    principal=make_test_principal(t)
+    m=SemanticMemory(dsn,principal,fixture_embed,"test-v1")
     m.add("a","cat companion");m.add("b","car engine")
-    SemanticMemory(dsn,t+"other",fixture_embed,"test-v1").add("private","cat")
+    SemanticMemory(dsn,make_test_principal(t+"other"),fixture_embed,"test-v1").add("private","cat")
     assert [r["id"] for r in m.search("cat")]==["a","b"]
     assert m.lexical("companion")==[("a","cat companion")]
-    assert SemanticMemory(dsn,t,fixture_embed,"different-model").search("cat")==[]
+    assert SemanticMemory(dsn,principal,fixture_embed,"different-model").search("cat")==[]
 
 def test_litellm_http(gateway):
     assert gateway.complete("test",[{"role":"user","content":"test"}])=="local HTTP fixture answer"
@@ -63,14 +71,16 @@ def test_litellm_http(gateway):
 
 def test_graph_checkpoint(dsn,gateway):
     t=uuid.uuid4().hex
-    memory=SemanticMemory(dsn,t,fixture_embed,"test-v1");memory.add("a","cat fact")
-    config=thread_config(t,"session")
+    principal=make_test_principal(t)
+    memory=SemanticMemory(dsn,principal,fixture_embed,"test-v1");memory.add("a","cat fact")
+    config=thread_config(principal,"session")
     with reasoning_graph(dsn,memory,gateway,"test") as graph:
         result=graph.invoke({"question":"cat"},config)
         assert result["answer"]=="local HTTP fixture answer" and result["evidence"][0]["id"]=="a"
     with reasoning_graph(dsn,memory,gateway,"test") as graph:
         assert graph.get_state(config).values["answer"]==result["answer"]
-        assert not graph.get_state(thread_config(t+"other","session")).values
+        other=make_test_principal(t+"other")
+        assert not graph.get_state(thread_config(other,"session")).values
 
 @pytest.mark.asyncio
 async def test_jetstream():
