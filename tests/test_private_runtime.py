@@ -27,5 +27,7 @@ def test_private_runtime_bridge_refuses_tenant_override_and_unknown_actions():
     principal = make_test_principal("tenant-a", {"memory:read", "tools:execute"})
     with pytest.raises(ValueError):
         bridge.invoke(principal, "memory.read", {"tenant_id": "tenant-b"})
+    with pytest.raises(ValueError):
+        bridge.invoke(principal, "memory.read", {"meta": {"tenant_id": "tenant-b"}})
     with pytest.raises(PermissionError):
         bridge.invoke(principal, "tools.execute", {"operation": "shell"})
