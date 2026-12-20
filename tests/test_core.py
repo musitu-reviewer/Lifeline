@@ -6,7 +6,7 @@ from musitu_infra.persistence import initialize, Store, SemanticMemory, Conflict
 from musitu_infra.gateway import Gateway
 from musitu_infra.orchestration import initialize_checkpoints, reasoning_graph, thread_config
 from musitu_infra.quant import minimum_variance, solve_linear
-from musitu_infra.events import Events
+from musitu_infra.events import TenantEvents
 from tests.auth_helpers import make_test_principal
 
 def fixture_embed(s):
@@ -78,12 +78,12 @@ def test_graph_checkpoint(dsn,gateway):
 
 @pytest.mark.asyncio
 async def test_jetstream():
-    ns="musitu_"+uuid.uuid4().hex[:12]
+    principal=make_test_principal(uuid.uuid4().hex)
     url=os.environ["MUSITU_NATS_URL"]
-    async with Events(url,ns) as events:
+    async with TenantEvents(url,principal) as events:
         assert await events.publish("event1",{"value":42})==1
         assert await events.publish("event1",{"value":42})==1
-    async with Events(url,ns) as events:
+    async with TenantEvents(url,principal) as events:
         sub=await events.consumer("worker")
         msgs=await sub.fetch(1,timeout=5)
         assert json.loads(msgs[0].data)=={"event_id":"event1","payload":{"value":42}}
