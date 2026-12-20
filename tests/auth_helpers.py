@@ -29,7 +29,7 @@ def make_test_principal(tenant_id: str, scopes: set[str] | None = None):
             "exp": now + timedelta(minutes=5),
             "scopes": sorted(scopes or {
                 "store:read", "store:write", "store:delete",
-                "memory:read", "memory:write", "orchestration:invoke",
+                "memory:read", "memory:write", "orchestration:invoke", "events:read", "events:write",
             }),
             "roles": ["test"],
         },
