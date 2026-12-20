@@ -82,6 +82,9 @@ def audit_event(event: str, principal: Principal, **attributes: object) -> None:
     _emit(event, principal, **attributes)
 
 
-def metrics_payload() -> tuple[bytes, str]:
-    """Return Prometheus exposition bytes and content type for a protected metrics route."""
+def metrics_payload(principal: Principal) -> tuple[bytes, str]:
+    """Return Prometheus exposition only to explicitly authorized operators."""
+    if not isinstance(principal, Principal):
+        raise TypeError("verified Principal required")
+    principal.require("observability:read")
     return generate_latest(), CONTENT_TYPE_LATEST
