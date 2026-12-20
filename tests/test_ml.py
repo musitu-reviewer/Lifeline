@@ -4,11 +4,12 @@ import pytest
 from musitu_infra.embeddings import SentenceEncoder
 from musitu_infra.persistence import initialize,SemanticMemory
 from musitu_infra.documents import Documents
+from tests.auth_helpers import make_test_principal
 
 def test_real_embedding_retrieval():
     dsn=os.environ["MUSITU_DATABASE_URL"];initialize(dsn)
     enc=SentenceEncoder(revision=os.environ.get("MUSITU_EMBEDDING_REVISION"))
-    m=SemanticMemory(dsn,uuid.uuid4().hex,enc,enc.model_id)
+    m=SemanticMemory(dsn,make_test_principal(uuid.uuid4().hex),enc,enc.model_id)
     m.add("animal","A kitten is a young domestic cat.")
     m.add("machine","An internal combustion engine powers a vehicle.")
     assert m.search("small pet feline",1)[0]["id"]=="animal"
