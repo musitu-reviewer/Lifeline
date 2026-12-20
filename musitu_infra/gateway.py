@@ -10,7 +10,7 @@ import math
 
 from .security import Principal
 
-from .observability import PROVIDER_CALLS, PROVIDER_FALLBACKS
+from .observability import PROVIDER_CALLS, PROVIDER_FALLBACKS, audit_event
 
 
 class ProviderUnavailable(RuntimeError):
@@ -275,11 +275,18 @@ class Gateway:
             try:
                 if candidate != alias:
                     PROVIDER_FALLBACKS.labels(previous, candidate).inc()
-                return self._call(candidate, messages, classification)
+                    audit_event("model.provider.fallback", principal, from_alias=previous,
+                                to_alias=candidate, classification=classification)
+                value = self._call(candidate, messages, classification)
+                audit_event("model.provider.succeeded", principal, provider_alias=candidate,
+                            classification=classification)
+                return value
             except PermissionError:
                 raise
             except Exception as exc:
                 errors.append(exc)
+                audit_event("model.provider.failed", principal, provider_alias=candidate,
+                            classification=classification, retryable=self._retryable(exc))
                 if not self._retryable(exc) and not isinstance(exc, ProviderUnavailable):
                     raise
                 previous = candidate
