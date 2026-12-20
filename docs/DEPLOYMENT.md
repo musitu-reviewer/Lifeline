@@ -69,7 +69,7 @@ Typical scopes:
 | `observability:read` | Prometheus metrics exposition |
 | `research:invoke`, `tools:execute`, `specialists:invoke`, `learning:write`, `voice:invoke`, `multimodal:invoke` | Private runtime bridge operations |
 
-Deny access when a claim, key, signature, issuer, audience, expiry or required scope is missing or invalid. Key rotation is an identity-provider operation: deploy an overlap period where old and new verifier keys are accepted, then remove the retired key. The current authenticator accepts a configured public key; multi-key JWKS rotation and token revocation-list lookup are not implemented in this adapter and must be provided by the API identity layer before high-assurance production use.
+Deny access when a claim, key, signature, issuer, audience, expiry or required scope is missing or invalid. Key rotation is supported through a configured key ring keyed by JWT `kid`: deploy an overlap set containing old and new public keys, then remove the retired key after token expiry. Automatic JWKS retrieval and token revocation-list lookup are not implemented; provide them at the API identity layer before high-assurance production use.
 
 ## 4. Tenant isolation boundaries
 
