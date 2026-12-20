@@ -1,9 +1,12 @@
 from collections.abc import Callable
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator
 import numpy as np
 import psycopg
 from psycopg.types.json import Jsonb
 from pgvector.psycopg import register_vector
+
+from .security import Principal
 
 DIM = 384
 
@@ -22,16 +25,43 @@ def initialize(dsn: str) -> None:
             ON musitu_memory USING gin (to_tsvector('simple',body))""")
         conn.execute("""CREATE INDEX IF NOT EXISTS musitu_memory_cosine
             ON musitu_memory USING hnsw (embedding vector_cosine_ops)""")
+        # FORCE RLS also applies to the table owner (but not superusers/BYPASSRLS roles).
+        for table in ("musitu_kv", "musitu_memory"):
+            conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+            conn.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+            policy = table + "_tenant_policy"
+            conn.execute(
+                """DO $ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_policies
+                               WHERE schemaname=current_schema() AND tablename=%s AND policyname=%s) THEN
+                    EXECUTE format(
+                        'CREATE POLICY %I ON %I USING (tenant = current_setting(''app.tenant_id'', true)) '
+                        'WITH CHECK (tenant = current_setting(''app.tenant_id'', true))',
+                        %s, %s);
+                END IF;
+                END $""",
+                (table, policy, policy, table),
+            )
 
 class ConflictError(RuntimeError): pass
 
 class Store:
-    def __init__(self, dsn: str, tenant: str):
-        if not tenant: raise ValueError("tenant required")
-        self.dsn, self.tenant = dsn, tenant
-    def _connect(self):
-        return psycopg.connect(self.dsn, connect_timeout=5, options="-c statement_timeout=10000 -c lock_timeout=3000")
+    """Tenant-scoped KV store. Tenant identity must come from a verified Principal."""
+    def __init__(self, dsn: str, principal: Principal):
+        if not isinstance(principal, Principal): raise TypeError("verified Principal required")
+        self.dsn, self.principal, self.tenant = dsn, principal, principal.tenant_id
+
+    @contextmanager
+    def _connect(self) -> Iterator[psycopg.Connection]:
+        # Transaction-local setting is consumed by PostgreSQL RLS policies. It cannot
+        # leak to the next pooled connection/transaction.
+        with psycopg.connect(self.dsn, connect_timeout=5,
+                options="-c statement_timeout=10000 -c lock_timeout=3000") as conn:
+            conn.execute("SELECT set_config('app.tenant_id', %s, true)", (self.tenant,))
+            yield conn
+
     def put(self, key: str, value: Any, expected_version: int | None = None) -> int:
+        self.principal.require("store:write")
         with self._connect() as c:
             if expected_version is None:
                 row = c.execute("""INSERT INTO musitu_kv(tenant,key,value) VALUES (%s,%s,%s)
@@ -47,15 +77,17 @@ class Store:
             if row is None: raise ConflictError("version conflict")
             return row[0]
     def get(self, key: str):
+        self.principal.require("store:read")
         with self._connect() as c:
             return c.execute("SELECT value,version FROM musitu_kv WHERE tenant=%s AND key=%s",(self.tenant,key)).fetchone()
     def delete(self, key: str) -> bool:
+        self.principal.require("store:delete")
         with self._connect() as c:
             return c.execute("DELETE FROM musitu_kv WHERE tenant=%s AND key=%s",(self.tenant,key)).rowcount == 1
 
 class SemanticMemory(Store):
-    def __init__(self, dsn: str, tenant: str, embed: Callable[[str], Any], model_id: str):
-        super().__init__(dsn,tenant)
+    def __init__(self, dsn: str, principal: Principal, embed: Callable[[str], Any], model_id: str):
+        super().__init__(dsn,principal)
         if not model_id: raise ValueError("embedding model identity required")
         self.embed, self.model_id = embed,model_id
     def _vector(self, text: str):
@@ -64,6 +96,7 @@ class SemanticMemory(Store):
             raise ValueError("invalid embedding")
         return v
     def add(self, item_id: str, body: str):
+        self.principal.require("memory:write")
         if not body.strip() or len(body)>100000: raise ValueError("invalid memory text")
         v = self._vector(body)
         with self._connect() as c:
@@ -72,6 +105,7 @@ class SemanticMemory(Store):
                 ON CONFLICT (tenant,id) DO UPDATE SET body=EXCLUDED.body,embedding=EXCLUDED.embedding,model=EXCLUDED.model""",
                 (self.tenant,item_id,body,v,self.model_id))
     def search(self, query: str, limit: int=5):
+        self.principal.require("memory:read")
         if not query.strip() or not 1 <= limit <= 100: raise ValueError("invalid search")
         v = self._vector(query)
         with self._connect() as c:
@@ -81,6 +115,7 @@ class SemanticMemory(Store):
                 ORDER BY embedding <=> %s,id LIMIT %s""",(v,self.tenant,self.model_id,v,limit)).fetchall()
         return [{"id":i,"body":b,"similarity":float(s)} for i,b,s in rows]
     def lexical(self, query: str, limit: int=5):
+        self.principal.require("memory:read")
         if not query.strip() or not 1<=limit<=100: raise ValueError("invalid search")
         with self._connect() as c:
             return c.execute("""SELECT id,body FROM musitu_memory WHERE tenant=%s
