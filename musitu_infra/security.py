@@ -46,7 +46,7 @@ class Principal:
     @property
     def tenant_fingerprint(self) -> str:
         """Stable pseudonymous tenant tag for logs; never log tenant identifiers."""
-        return hashlib.sha256(self.tenant_id.encode("utf-8")).hexdigest()[:16]
+        return hashlib.sha256(self.tenant_id.encode("utf-8")).hexdigest()[:32]
 
     def require(self, scope: str) -> None:
         if scope not in self.scopes:
