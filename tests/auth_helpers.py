@@ -13,7 +13,7 @@ _PUBLIC = _PRIVATE.public_key().public_bytes(
     serialization.Encoding.PEM,
     serialization.PublicFormat.SubjectPublicKeyInfo,
 ).decode()
-_AUTH = JWTAuthenticator(_PUBLIC, issuer="https://tests.musitu.invalid", audience="musitu-tests")
+_AUTH = JWTAuthenticator({"test-key-1": _PUBLIC}, issuer="https://tests.musitu.invalid", audience="musitu-tests")
 
 
 def make_test_principal(tenant_id: str, scopes: set[str] | None = None):
@@ -35,5 +35,6 @@ def make_test_principal(tenant_id: str, scopes: set[str] | None = None):
         },
         _PRIVATE,
         algorithm="RS256",
+        headers={"kid": "test-key-1"},
     )
     return _AUTH.authenticate(token)
