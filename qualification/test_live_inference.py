@@ -5,7 +5,7 @@ from musitu_infra.embeddings import SentenceEncoder
 from musitu_infra.persistence import initialize,SemanticMemory,Store
 from musitu_infra.gateway import Gateway
 from musitu_infra.orchestration import initialize_checkpoints,reasoning_graph,thread_config
-from musitu_infra.events import Events
+from musitu_infra.events import TenantEvents
 from tests.auth_helpers import make_test_principal
 import pytest
 
@@ -41,7 +41,7 @@ async def test_document_to_model_to_persistence_to_event(tmp_path):
     store.put("answer",{"answer":result["answer"],"evidence_id":"warehouse"},0)
     assert Store(dsn,principal).get("answer")[0]["evidence_id"]=="warehouse"
     tenant=principal.tenant_id
-    async with Events(os.environ["MUSITU_NATS_URL"],"musitu_"+tenant[:12]) as bus:
+    async with TenantEvents(os.environ["MUSITU_NATS_URL"],principal) as bus:
         await bus.publish("answer1",{"evidence_id":"warehouse","answer":result["answer"]})
         consumer=await bus.consumer("qualification")
         msg=(await consumer.fetch(1,timeout=5))[0]
