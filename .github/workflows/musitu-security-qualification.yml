@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           git init --object-format=sha256
           git remote add origin https://github.com/musitu-reviewer/Lifeline.git
-          git -c protocol.version=2 fetch --depth=1 --no-tags origin refs/heads/musitu/security-qualification-v1
+          git -c protocol.version=2 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git status --porcelain
