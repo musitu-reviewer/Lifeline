@@ -20,7 +20,7 @@ async def test_document_to_model_to_persistence_to_event(tmp_path):
     extracted=Documents(tmp_path).convert("inventory.html")["markdown"]
     assert "42 blue boxes" in extracted
     enc=SentenceEncoder()
-    memory=SemanticMemory(dsn,principal,enc,enc.model_id)
+    memory=SemanticMemory(dsn,principal,enc,enc.model_id,data_classification="public")
     memory.add("warehouse",extracted)
     memory.add("unrelated","A violin is a musical instrument.")
     assert memory.search("warehouse inventory blue boxes",1)[0]["id"]=="warehouse"
@@ -28,7 +28,7 @@ async def test_document_to_model_to_persistence_to_event(tmp_path):
     gateway.qualify("local",[
         {"messages":[{"role":"user","content":"Reply with exactly the word READY."}],"expected":"READY"},
         {"messages":[{"role":"user","content":"Reply with exactly the number 2."}],"expected":"2"},
-    ])
+    ], principal=principal, classification="public")
     # Require a genuine live response, and correctness on a narrow retrieval contract.
     config=thread_config(principal,"inventory")
     with reasoning_graph(dsn,memory,gateway,"local") as graph:
