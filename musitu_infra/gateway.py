@@ -206,8 +206,12 @@ class Gateway:
             raise PermissionError("provider is not approved for this data classification")
         if (alias, classification) not in self._qualified:
             raise PermissionError("provider canaries must pass before quality qualification")
-        if not isinstance(report, dict) or report.get("model") != self.models[alias]["model"]:
-            raise ValueError("benchmark report model does not match the configured provider")
+        if (
+            not isinstance(report, dict)
+            or report.get("benchmark_suite") != "MUSITU synthetic Inspect AI v1"
+            or report.get("model") != self.models[alias]["model"]
+        ):
+            raise ValueError("benchmark report suite/model does not match the configured provider")
         domains = report.get("domains")
         thresholds = {
             "reasoning_benchmark": (0.80, 3),
