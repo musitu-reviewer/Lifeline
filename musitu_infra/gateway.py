@@ -62,7 +62,7 @@ class Gateway:
         self.timeout, self.max_tokens = timeout, max_tokens
         self.failure_threshold, self.cooldown_seconds = failure_threshold, cooldown_seconds
         self.require_qualification = require_qualification
-        self._qualified: set[str] = set()
+        self._qualified: set[tuple[str, str]] = set()
         self._failures = {k: 0 for k in self.models}
         self._open_until = {k: 0.0 for k in self.models}
         self._lock = RLock()
@@ -157,7 +157,7 @@ class Gateway:
             if not ok:
                 raise ProviderUnavailable("provider failed a qualification assertion")
             checked += 1
-        self._qualified.add(alias)
+        self._qualified.add((alias, classification))
         return {
             "alias": alias,
             "qualified": True,
@@ -175,13 +175,13 @@ class Gateway:
     ) -> str:
         if alias not in self.models:
             raise ValueError("unapproved model")
-        if self.require_qualification and alias not in self._qualified:
+        if self.require_qualification and (alias, classification) not in self._qualified:
             raise PermissionError("provider has not passed qualification")
         route = [alias] + self.fallbacks.get(alias, [])
         errors: list[Exception] = []
         previous = alias
         for candidate in route:
-            if self.require_qualification and candidate not in self._qualified:
+            if self.require_qualification and (candidate, classification) not in self._qualified:
                 continue
             if classification not in self.models[candidate]["data_classes"]:
                 continue
