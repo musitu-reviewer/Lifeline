@@ -1,3 +1,5 @@
+import os
+import psycopg
 import pytest
 
 from musitu_infra.security import AuthorizationError, AuthenticationError, JWTAuthenticator
@@ -51,3 +53,16 @@ def test_metrics_route_requires_operator_scope():
     )
     assert b"musitu_requests_total" in payload
     assert "text/plain" in content_type
+
+
+@pytest.mark.skipif(os.getenv("MUSITU_REQUIRE_RLS_RUNTIME") != "1", reason="requires dedicated non-bypass runtime DB role")
+def test_database_runtime_role_is_non_owner_and_rls_denies_missing_context(dsn):
+    principal = make_test_principal("tenant-rls-check")
+    Store(dsn, principal).put("private", {"value": "scoped"}, expected_version=0)
+    with psycopg.connect(dsn) as conn:
+        superuser, bypass = conn.execute(
+            "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user"
+        ).fetchone()
+        assert not superuser and not bypass
+        # No transaction-local tenant claim means the policy exposes no tenant rows.
+        assert conn.execute("SELECT count(*) FROM musitu_kv").fetchone()[0] == 0
