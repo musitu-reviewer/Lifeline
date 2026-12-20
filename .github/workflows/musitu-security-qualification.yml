@@ -85,6 +85,39 @@ jobs:
         run: docker build -t musitu-tool-worker:dev -f tools/Dockerfile tools
       - name: Security, isolation, concurrency, recovery and integration tests
         run: python -m pytest -q tests
+      - name: Inject database and event-bus restarts and verify recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose restart postgres
+          for i in $(seq 1 60); do
+            if docker compose exec -T postgres pg_isready -U musitu_dev -d musitu_core; then break; fi
+            sleep 1
+          done
+          python - <<'PY'
+          import os, uuid
+          from musitu_infra.persistence import Store
+          from tests.auth_helpers import make_test_principal
+          principal = make_test_principal(uuid.uuid4().hex)
+          store = Store(os.environ["MUSITU_DATABASE_URL"], principal)
+          store.put("restart-recovery", {"recovered": True}, expected_version=0)
+          assert store.get("restart-recovery")[0]["recovered"] is True
+          PY
+          docker compose restart nats
+          python - <<'PY'
+          import asyncio, json, os, uuid
+          from musitu_infra.events import TenantEvents
+          from tests.auth_helpers import make_test_principal
+          async def main():
+              principal = make_test_principal(uuid.uuid4().hex)
+              async with TenantEvents(os.environ["MUSITU_NATS_URL"], principal) as bus:
+                  await bus.publish("restart-recovery", {"recovered": True})
+                  consumer = await bus.consumer("restart-recovery")
+                  messages = await consumer.fetch(1, timeout=5)
+                  assert json.loads(messages[0].data)["payload"]["recovered"] is True
+                  await messages[0].ack_sync()
+          asyncio.run(main())
+          PY
       - name: Acquire exact model bytes and pin inference server image
         run: |
           mkdir -p "$RUNNER_TEMP/musitu-model"
