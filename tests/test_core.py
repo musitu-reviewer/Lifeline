@@ -28,11 +28,11 @@ def gateway():
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
-        gateway=Gateway({"test":{"model":"openai/fixture","api_key":"fixture-not-a-secret","api_base":f"http://127.0.0.1:{server.server_port}/v1"}})
+        gateway=Gateway({"test":{"model":"openai/fixture","api_key":"fixture-not-a-secret","api_base":f"http://127.0.0.1:{server.server_port}/v1","data_classes":["confidential"]}})
         gateway.qualify("test",[
             {"messages":[{"role":"user","content":"canary one"}],"expected":"local HTTP fixture answer"},
             {"messages":[{"role":"user","content":"canary two"}],"expected":"local HTTP fixture answer"},
-        ])
+        ], principal=make_test_principal("gateway-operator"), classification="confidential")
         yield gateway
     finally:
         server.shutdown();server.server_close();thread.join()
@@ -60,8 +60,9 @@ def test_vector_and_lexical(dsn):
     assert SemanticMemory(dsn,principal,fixture_embed,"different-model").search("cat")==[]
 
 def test_litellm_http(gateway):
-    assert gateway.complete("test",[{"role":"user","content":"test"}])=="local HTTP fixture answer"
-    with pytest.raises(ValueError):gateway.complete("unknown",[])
+    principal=make_test_principal("gateway-caller")
+    assert gateway.complete("test",[{"role":"user","content":"test"}],principal=principal,classification="confidential")=="local HTTP fixture answer"
+    with pytest.raises(ValueError):gateway.complete("unknown",[],principal=principal,classification="confidential")
 
 def test_graph_checkpoint(dsn,gateway):
     t=uuid.uuid4().hex
