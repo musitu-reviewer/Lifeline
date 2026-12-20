@@ -1,0 +1,112 @@
+name: MUSITU security and provider qualification
+
+on:
+  push:
+    branches: [musitu/security-qualification-v1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: musitu-security-qualification-v1
+  cancel-in-progress: false
+
+jobs:
+  qualification:
+    if: github.repository == 'musitu-reviewer/Lifeline' && github.ref == 'refs/heads/musitu/security-qualification-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MUSITU_MIGRATION_DATABASE_URL: postgresql://musitu_dev:musitu_dev_only@127.0.0.1:5432/musitu_core
+      MUSITU_NATS_URL: nats://127.0.0.1:4222
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      LITELLM_TELEMETRY: "False"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OPENAI_API_KEY: local-only
+      OPENAI_BASE_URL: http://127.0.0.1:18080/v1
+    steps:
+      - id: source
+        name: Fetch and verify exact SHA-256 repository commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          git remote add origin https://github.com/musitu-reviewer/Lifeline.git
+          git -c protocol.version=2 fetch --depth=1 --no-tags origin refs/heads/musitu/security-qualification-v1
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git status --porcelain
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Install project and verify dependency consistency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[test,ml]'
+          python -m pip check
+          python -m pip freeze > evidence-dependencies.txt
+      - name: Start isolated integration services
+        run: docker compose up -d --wait
+      - name: Create a non-owner, non-superuser database runtime role
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::$APP_PASSWORD"
+          echo "MUSITU_DATABASE_URL=postgresql://musitu_app:${APP_PASSWORD}@127.0.0.1:5432/musitu_core" >> "$GITHUB_ENV"
+          echo "MUSITU_REQUIRE_RLS_RUNTIME=1" >> "$GITHUB_ENV"
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -v app_password="$APP_PASSWORD" -U musitu_dev -d musitu_core <<'SQL'
+          CREATE ROLE musitu_app LOGIN PASSWORD :'app_password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE musitu_core TO musitu_app;
+          GRANT USAGE ON SCHEMA public TO musitu_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE musitu_dev IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO musitu_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE musitu_dev IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO musitu_app;
+          SQL
+      - name: Build bounded network-disabled tool worker
+        run: docker build -t musitu-tool-worker:dev -f tools/Dockerfile tools
+      - name: Security, isolation, concurrency, recovery and integration tests
+        run: python -m pytest -q tests
+      - name: Acquire exact model bytes and pin inference server image
+        run: |
+          mkdir -p "$RUNNER_TEMP/musitu-model"
+          python evaluation/acquire_model.py "$RUNNER_TEMP/musitu-model"
+          docker pull ghcr.io/ggml-org/llama.cpp:server@sha256:b5197d09c3a2c93bd2b8348b4e9c1080975213ed101f3af1b96276f27ab9a30b
+          docker run -d --name musitu-live-model --pull=never --memory 4g --cpus 2 \
+            -p 127.0.0.1:18080:8080 \
+            -v "$RUNNER_TEMP/musitu-model:/models:ro" \
+            ghcr.io/ggml-org/llama.cpp:server@sha256:b5197d09c3a2c93bd2b8348b4e9c1080975213ed101f3af1b96276f27ab9a30b \
+            -m /models/model.gguf --alias musitu-small --host 0.0.0.0 --port 8080 \
+            -c 2048 -t 2 -ngl 0 --jinja
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:18080/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs --tail 100 musitu-live-model
+          exit 1
+      - name: Live provider canaries and full document reasoning integration
+        run: python -m pytest -q -s qualification/test_live_inference.py
+      - name: Run Inspect AI reasoning, research, mathematics and tool-use benchmarks
+        run: |
+          mkdir -p evidence/benchmarks
+          inspect eval evaluation/benchmarks.py --model openai/musitu-small --log-dir evidence/benchmarks
+          python evaluation/benchmark_report.py evidence/benchmarks
+      - name: Upload reproducible qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: musitu-qualification-${{ github.sha }}
+          path: |
+            evidence/benchmarks/
+            evidence/inspect/
+            evidence-dependencies.txt
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Clean up isolated services
+        if: always() && steps.source.outcome == 'success'
+        run: |
+          docker rm -f musitu-live-model 2>/dev/null || true
+          docker compose down -v
