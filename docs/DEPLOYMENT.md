@@ -49,7 +49,7 @@ initialize(MUSITU_MIGRATION_DATABASE_URL)
 initialize_checkpoints(MUSITU_MIGRATION_DATABASE_URL)
 ```
 
-The migration installs forced row-level security policies on the KV and semantic-memory tables. Each storage connection sets the transaction-local `app.tenant_id` from a `Principal` produced by successful JWT validation. Do not connect the application as the table owner or a superuser: those roles bypass row security.
+The migrations install forced row-level security policies on the KV and semantic-memory tables, plus LangGraph checkpoint, checkpoint-blob and checkpoint-write tables. Checkpoint thread IDs carry a tenant-derived prefix, and the checkpointer connection sets a tenant-specific startup parameter consumed by those RLS policies. Each storage connection sets the transaction-local `app.tenant_id` from a `Principal` produced by successful JWT validation. Do not connect the application as the table owner or a superuser: those roles bypass row security.
 
 The database runtime role must not be exposed to untrusted SQL execution. RLS is a defense-in-depth control, not a substitute for parameterized queries, safe query construction, application authorization or protection against arbitrary SQL execution.
 
@@ -74,7 +74,7 @@ Deny access when a claim, key, signature, issuer, audience, expiry or required s
 
 - Storage accepts a verified `Principal`, not a raw tenant identifier.
 - Postgres RLS policies cover the current KV and semantic-memory tables. New tenant-bearing tables must be added to the migration policy set before application use.
-- The reasoning checkpoint thread ID is a deterministic hash of the verified tenant ID and session ID; never pass client-selected raw checkpoint IDs to LangGraph.
+- The reasoning checkpoint thread ID carries a tenant-derived pseudonymous prefix plus a hash of the session ID; RLS policies on checkpoints, checkpoint blobs and checkpoint writes enforce that prefix. Never pass client-selected raw checkpoint IDs to LangGraph.
 - `TenantEvents` derives the NATS namespace from the authenticated tenant and requires event scopes. Do not use the low-level `Events` class in request handlers.
 - The private adapter bridge rejects caller-provided `tenant_id`, applies operation scopes and supplies tenant context from the verified principal.
 - Every new cache, object store, search index, trace, background queue and file path must receive an equivalent tenant partition and authorization check. This release does not yet claim coverage of arbitrary future resources.
