@@ -55,6 +55,8 @@ A provider must be configured by the service, explicitly qualified for the reque
 ```python
 from musitu_infra.gateway import Gateway
 
+operator_principal = auth.authenticate(operator_token)  # models:qualify
+request_principal = auth.authenticate(request_token)    # models:invoke
 gateway = Gateway(
     models={
         "primary": {
@@ -76,8 +78,8 @@ gateway.qualify("primary", [
      "expected": "READY", "mode": "exact"},
     {"messages": [{"role": "user", "content": "Reply exactly 2"}],
      "expected": "2", "mode": "exact"},
-], classification="public")
-answer = gateway.complete("primary", messages, classification="public")
+], principal=operator_principal, classification="public")
+answer = gateway.complete("primary", messages, principal=request_principal, classification="public")
 ```
 
 Provider fallback is limited to explicit transient-failure classes, qualified candidates, and providers approved for the selected classification. Do not derive a less restrictive classification from user input. Classification must be set by trusted application policy based on the underlying data.
