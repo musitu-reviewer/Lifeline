@@ -12,7 +12,8 @@ import pytest
 @pytest.mark.asyncio
 async def test_document_to_model_to_persistence_to_event(tmp_path):
     dsn=os.environ["MUSITU_DATABASE_URL"]
-    initialize(dsn);initialize_checkpoints(dsn)
+    migration_dsn=os.environ.get("MUSITU_MIGRATION_DATABASE_URL",dsn)
+    initialize(migration_dsn);initialize_checkpoints(migration_dsn)
     principal=make_test_principal(uuid.uuid4().hex)
     doc=tmp_path/"inventory.html"
     doc.write_text("<html><body><h1>Warehouse report</h1><p>The warehouse contains exactly 42 blue boxes.</p></body></html>")
