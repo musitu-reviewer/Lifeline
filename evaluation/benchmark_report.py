@@ -1,5 +1,6 @@
 """Summarize Inspect logs by benchmark domain and apply explicit release thresholds."""
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -56,6 +57,7 @@ def main() -> None:
 
     result = {
         "benchmark_suite": "MUSITU synthetic Inspect AI v1",
+        "model": os.environ.get("MUSITU_BENCHMARK_MODEL", ""),
         "model_scope": "the configured evaluation model only",
         "frontier_claim": False,
         "domains": domains,
