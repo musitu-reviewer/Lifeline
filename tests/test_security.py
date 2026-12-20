@@ -6,7 +6,7 @@ from musitu_infra.security import AuthorizationError, AuthenticationError, JWTAu
 from musitu_infra.persistence import Store
 from musitu_infra.orchestration import thread_config
 from tests.auth_helpers import make_test_principal, _AUTH
-from musitu_infra.observability import metrics_payload
+from musitu_infra.observability import metrics_payload, audit_event, request_span
 
 
 def test_verified_principal_contains_tenant_and_scopes():
@@ -68,3 +68,15 @@ def test_database_runtime_role_is_non_owner_and_rls_denies_missing_context(dsn):
         assert conn.execute("SELECT count(*) FROM musitu_kv").fetchone()[0] == 0
         for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
             assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+
+
+
+def test_audit_telemetry_rejects_sensitive_fields_and_dynamic_labels():
+    principal = make_test_principal("tenant-alpha")
+    with pytest.raises(ValueError):
+        audit_event("request.finished", principal, tenant_id="tenant-alpha")
+    with pytest.raises(ValueError):
+        audit_event("request.finished", principal, prompt="must-not-be-logged")
+    with pytest.raises(ValueError):
+        with request_span("reasoning", "user prompt text", principal):
+            pass
