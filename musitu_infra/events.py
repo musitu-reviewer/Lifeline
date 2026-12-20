@@ -1,7 +1,9 @@
-import json, re
+import json, re, hashlib
 import nats
 from nats.js.api import StreamConfig, StorageType
 from nats.js.errors import NotFoundError
+
+from .security import Principal
 
 class Events:
     def __init__(self, url: str, namespace="musitu"):
@@ -34,3 +36,20 @@ class Events:
     async def consumer(self,durable: str):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",durable): raise ValueError("invalid durable")
         return await self.js.pull_subscribe(self.subject,durable=durable,stream=self.stream)
+
+
+class TenantEvents(Events):
+    """Tenant-derived namespace and scoped event operations for application use."""
+    def __init__(self, url: str, principal: Principal):
+        if not isinstance(principal, Principal):
+            raise TypeError("verified Principal required")
+        super().__init__(url, "tenant_" + hashlib.sha256(principal.tenant_id.encode()).hexdigest()[:20])
+        self.principal = principal
+
+    async def publish(self, event_id: str, payload: dict):
+        self.principal.require("events:write")
+        return await super().publish(event_id, payload)
+
+    async def consumer(self, durable: str):
+        self.principal.require("events:read")
+        return await super().consumer(durable)
