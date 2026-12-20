@@ -43,7 +43,7 @@ class TenantEvents(Events):
     def __init__(self, url: str, principal: Principal):
         if not isinstance(principal, Principal):
             raise TypeError("verified Principal required")
-        super().__init__(url, "tenant_" + hashlib.sha256(principal.tenant_id.encode()).hexdigest()[:20])
+        super().__init__(url, "tenant_" + principal.tenant_fingerprint)
         self._principal = principal
 
     async def publish(self, event_id: str, payload: dict):
@@ -51,5 +51,5 @@ class TenantEvents(Events):
         return await super().publish(event_id, payload)
 
     async def consumer(self, durable: str):
-        self.principal.require("events:read")
+        self._principal.require("events:read")
         return await super().consumer(durable)
