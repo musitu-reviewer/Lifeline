@@ -28,7 +28,7 @@ def gateway():
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
-        gateway=Gateway({"test":{"model":"openai/fixture","api_key":"fixture-not-a-secret","api_base":f"http://127.0.0.1:{server.server_port}/v1","data_classes":["confidential"]}})
+        gateway=Gateway({"test":{"model":"openai/fixture","api_key":"fixture-not-a-secret","api_base":f"http://127.0.0.1:{server.server_port}/v1","data_classes":["confidential"]}},require_quality_qualification=False)
         gateway.qualify("test",[
             {"messages":[{"role":"user","content":"canary one"}],"expected":"local HTTP fixture answer"},
             {"messages":[{"role":"user","content":"canary two"}],"expected":"local HTTP fixture answer"},
